@@ -160,7 +160,7 @@ function commitStep(x) {
   const jerseyLabel = 'Jersey';
   const plan = k => {
     const steps = planSteps(k, { fee: x.prices.fee, jerseyLabel }).map(s => s.replace(/^(Jersey \+ ₱[\d,]+|₱[\d,]+)/, '<b>$1</b>'));
-    const perk = k === 'full' ? `<div class="sgn-perk"><span>${ic.star}First pick of your jersey number</span><span>${ic.star}A free Papawis run</span><span>${ic.star}Done. No reminders all season</span></div>` : '';
+    const perk = k === 'full' ? `<div class="sgn-perk"><span>${ic.star}Pick your jersey number before installment payers</span><span>${ic.star}A free Papawis run</span><span>${ic.star}Done. No reminders all season</span></div>` : '';
     return `<label class="sgn-plan"><input type="radio" name="payment_plan" value="${k}"${checked(d.payment_plan === k)}>
       <span class="sgn-plan__h"><span class="sgn-rad"></span><span class="sgn-plan__t">${esc(PLAN_LABEL[k])}</span><span class="sgn-plan__a">${k === 'full' ? `${peso(x.prices.fee)} + jersey` : `${k === 'dp1' ? 2 : 3} payments`}</span></span>
       <span class="sgn-plan__steps">${steps.map(s => `<span>${s}</span>`).join('')}</span>${perk}</label>`;
@@ -621,6 +621,7 @@ export function signupHowScreen(kind, { base, season, prevSeason }) {
   <div class="sgn-card sgn-how">
     <p><b>These help:</b> playing both league and Papawis, and helping run the league.</p>
     <p><b>When two players are otherwise equal:</b> paying in full first, then more games played.</p>
+    <p><b>Other players get a say.</b> Players you shared a court with (Season ${esc(String(prevSeason))} teammates and opponents, and players from your Papawis runs in the last 12 months) can name up to 5 players they’d rather not play with again. Only admins see it, including who named whom, and the player named is never told. If more than one player names you, you may not get a spot, even with a clean record. It isn’t a conduct case: admins weigh it with everything else.</p>
     <p><b>Serious conduct cases</b> (two or more fines, a suspension, a disqualification) are decided by the admins before any spot. See the <a href="${esc(L.conduct)}">conduct rules</a>.</p>
     <p><b>Admins make the final call</b> and read every sign-up. What you write about your role and the team matters.</p>
     <p><b>Once you’re picked:</b> your first payment (jersey + down payment or the full fee) is due on the first payday at least 5 days after we confirm you. Miss it and your spot goes to the next player.</p>

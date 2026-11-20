@@ -24329,8 +24329,12 @@ function sendSignup(req, res, kind, body, { title = 'Season sign-up', status = 2
 }
 
 // Whether sign-ups are open (Season → Set up → Sign-ups → Open to members). → { open }
+// They also close on their own at the end of the deadline day, Manila time (Fable audit,
+// 2026-11-20): a sign-up sent after "Last day: Dec 15" can't be claimed because an admin
+// hadn't switched it off yet. A deadline that doesn't read as a date leaves it to the toggle.
 function signupAccess() {
-  return { open: getSetting('season_signup_open', '0') === '1' };
+  const end = signupDeadlineMs(getSetting('season_signup_deadline', ''));
+  return { open: getSetting('season_signup_open', '0') === '1' && (end == null || Date.now() <= end) };
 }
 
 // ── Promoting the sign-up (app-only sign-ups, Paolo 2026-11-09; mockup
