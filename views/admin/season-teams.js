@@ -45,7 +45,9 @@ function normalise(p, teams = []) {
     pos: positions.filter(Boolean).slice(0, 2).join('/'),
     primary: positions[0] || '',
     ovr: num(p.rating), off: num(p.off_rating), def: num(p.def_rating),
-    isNew: (p.career_games ?? 0) === 0,
+    isNew: !p._custom && (p.career_games ?? 0) === 0,
+    // Typed in on the Sandbox (not a real sign-up or player): tagged ADDED, removable.
+    custom: !!p._custom,
     sizes,
     realTeam: p.real_team || '',
     // Chose "stay with my team": the season team with their old team's name ('' if none).
@@ -59,8 +61,8 @@ function normalise(p, teams = []) {
 // the pool and the × in a team.
 function playerItem(p, color, locked) {
   const sub = [p.pos || 'No position', p.sizes].filter(Boolean).join(' · ');
-  return `<li class="atb-p" data-id="${attr(p.id)}" data-name="${attr(p.name.toLowerCase())}" data-display="${attr(p.name)}" data-pos="${attr(p.primary)}" data-ovr="${p.ovr ?? ''}" data-off="${p.off ?? ''}" data-def="${p.def ?? ''}" data-real-team="${attr(p.realTeam)}"${p.stayTeam ? ` data-stay-team="${attr(p.stayTeam)}"` : ''}${locked ? '' : ' draggable="true"'}>
-    <span class="atb-p__main"${locked ? '' : ` role="button" tabindex="0" data-atb-move aria-haspopup="menu" aria-label="Move ${attr(p.name)} to…"`}>${avatar(p.name, color, { size: 32, playerId: p.playerId })}<span class="atb-p__who"><span class="atb-p__name"><span class="atb-p__n">${escHtml(p.name)}</span>${p.isNew ? '<span class="atb-new">NEW</span>' : ''}${p.stayName ? `<span class="atb-new atb-stay" title="Chose to stay with ${attr(p.stayName)}">STAY</span>` : ''}</span><span class="atb-p__sub">${escHtml(sub)}</span></span></span>
+  return `<li class="atb-p" data-id="${attr(p.id)}" data-name="${attr(p.name.toLowerCase())}" data-display="${attr(p.name)}" data-pos="${attr(p.primary)}" data-ovr="${p.ovr ?? ''}" data-off="${p.off ?? ''}" data-def="${p.def ?? ''}" data-real-team="${attr(p.realTeam)}"${p.stayTeam ? ` data-stay-team="${attr(p.stayTeam)}"` : ''}${p.custom ? ' data-custom' : ''}${locked ? '' : ' draggable="true"'}>
+    <span class="atb-p__main"${locked ? '' : ` role="button" tabindex="0" data-atb-move aria-haspopup="menu" aria-label="Move ${attr(p.name)} to…"`}>${avatar(p.name, color, { size: 32, playerId: p.playerId })}<span class="atb-p__who"><span class="atb-p__name"><span class="atb-p__n">${escHtml(p.name)}</span>${p.isNew ? '<span class="atb-new">NEW</span>' : ''}${p.custom ? '<span class="atb-new atb-added" title="Added by hand on the Sandbox">ADDED</span>' : ''}${p.stayName ? `<span class="atb-new atb-stay" title="Chose to stay with ${attr(p.stayName)}">STAY</span>` : ''}</span><span class="atb-p__sub">${escHtml(sub)}</span></span></span>
     <b class="atb-num atb-p__ovr">${p.ovr ?? '–'}</b><span class="atb-num atb-p__off">${p.off ?? '–'}</span><span class="atb-num atb-p__def">${p.def ?? '–'}</span>
     ${locked ? '' : `<button type="button" class="atb-icon atb-p__move" data-atb-move aria-haspopup="menu" tabindex="-1" aria-hidden="true">Move</button>
     <button type="button" class="atb-icon atb-p__out" data-atb-out aria-label="Send ${attr(p.name)} back to the pool">×</button>`}
@@ -90,13 +92,25 @@ function teamCard(team, players, locked) {
   </article>`;
 }
 
-function poolPanel(pool, locked) {
+// One pool row, for a player just added by hand on the Sandbox (POST .../sandbox/custom).
+export function sandboxPoolItem(p) { return playerItem(normalise(p), '', false); }
+
+// Sandbox only: type a name (position and OVR optional) to put someone in the pool.
+const customForm = () => `<form class="atb-custom" data-atb-custom autocomplete="off">
+      <input class="aui-input atb-custom__name" name="name" maxlength="40" placeholder="Add a player by name" aria-label="New player's name" required>
+      <select class="aui-input atb-custom__pos" name="pos" aria-label="Position"><option value="">Pos</option>${POSITIONS.map(p => `<option>${p}</option>`).join('')}</select>
+      <input class="aui-input atb-custom__ovr" name="ovr" type="number" min="0" max="99" inputmode="numeric" placeholder="OVR" aria-label="OVR (optional)">
+      ${button('Add', { type: 'submit', size: 'sm' })}
+    </form>`;
+
+function poolPanel(pool, locked, isSandbox = false) {
   const sorted = pool.slice().sort((a, b) => (b.ovr ?? -1) - (a.ovr ?? -1));
   return `<section class="atb-pool" aria-label="Not on a team">
     <div class="atb-pool__head">
       <div class="atb-pool__title"><b>Not on a team</b><span class="aui-badge aui-badge--amber" data-atb-pool-count>${pool.length}</span></div>
       <label class="aui-search atb-pool__search"><span class="aui-search__icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="6" r="4.5"/><path d="M9.5 9.5 13 13"/></svg></span><input type="search" placeholder="Search players" aria-label="Search players" data-atb-search autocomplete="off"></label>
       <div class="atb-pos" role="group" aria-label="Filter by position">${POSITIONS.map(p => `<button type="button" aria-pressed="false" data-atb-pos="${p}">${p}</button>`).join('')}</div>
+      ${isSandbox && !locked ? customForm() : ''}
     </div>
     <div class="atb-cols" role="group" aria-label="Sort the pool">
       <button type="button" data-atb-sort="name">Player</button>
@@ -232,7 +246,7 @@ export function adminSeasonTeamsBody({ sigSeason = '', players = [], teams = [],
     </div>` : '';
 
   const board = `<div class="atb-board${locked ? ' is-locked' : ''}">
-      <div class="atb-side">${compareHtml}${poolPanel(pool, locked)}</div>
+      <div class="atb-side">${compareHtml}${poolPanel(pool, locked, isSandbox)}</div>
       <section class="atb-teams" aria-label="Teams">
         ${emptyTeams}
         ${teams.map(t => teamCard(t, byTeam[t.id] || [], locked)).join('')}

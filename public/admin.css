@@ -2646,6 +2646,10 @@ a.agd-name:hover { color: var(--amber-ink); }
 .atb-p__sub { font-size: 11.5px; color: var(--text-2); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .atb-new { flex: none; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: .04em; background: var(--aui-green-bg); color: var(--aui-green); }
 .atb-stay { background: var(--aui-amber-bg); color: var(--amber-ink); }
+.atb-added { background: rgba(var(--ink),.08); color: var(--text-2); }
+/* Sandbox: add a player by name (position and OVR optional). */
+.atb-custom { display: grid; grid-template-columns: minmax(0, 1fr) 72px 64px auto; gap: 6px; align-items: center; }
+.atb-custom .aui-input { min-width: 0; }
 .atb-p .atb-num { text-align: right; font-size: 15px; color: var(--text-2); }
 .atb-p .atb-p__ovr { font-size: 16px; font-weight: 700; color: var(--amber-ink); }
 .atb-team .atb-p .atb-p__ovr { color: var(--text-2); font-weight: 600; font-size: 15px; }
@@ -2678,12 +2682,16 @@ a.agd-name:hover { color: var(--amber-ink); }
    tinted amber with an amber edge; a "Bench" divider sits above the 6th. Drag within a team
    (or Move up / Move down) to change them. The amber line marks where a drop lands. */
 .atb-team .atb-list:has(.atb-p)::before { content: 'Starting 5'; display: block; padding: 8px 14px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--amber-ink); line-height: 1; }
-.atb-team .atb-p:nth-child(-n+5 of .atb-p) { background: rgba(245,147,50,.07); box-shadow: inset 3px 0 0 var(--amber); }
-.atb-team .atb-p:nth-child(-n+5 of .atb-p):hover { background: rgba(245,147,50,.11); }
+/* The five rows read as one amber box: fill, outline on the outer edges, rounded ends
+   (the last row closes the box when a team has fewer than 5). */
+.atb-team .atb-p:nth-child(-n+5 of .atb-p) { margin: 0 8px; padding-left: 10px; padding-right: 10px; background: rgba(245,147,50,.14); border-top-color: rgba(245,147,50,.18); border-left: 1px solid rgba(245,147,50,.45); border-right: 1px solid rgba(245,147,50,.45); }
+.atb-team .atb-p:nth-child(1 of .atb-p) { border-top: 1px solid rgba(245,147,50,.45); border-radius: 10px 10px 0 0; }
+.atb-team .atb-p:nth-child(5 of .atb-p), .atb-team .atb-p:nth-child(-n+5 of .atb-p):nth-last-child(1 of .atb-p) { border-bottom: 1px solid rgba(245,147,50,.45); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.atb-team .atb-p:nth-child(1 of .atb-p):nth-last-child(1 of .atb-p) { border-radius: 10px; }
+.atb-team .atb-p:nth-child(-n+5 of .atb-p):hover { background: rgba(245,147,50,.2); }
 .atb-team .atb-p:nth-child(6 of .atb-p) { position: relative; margin-top: 22px; }
 .atb-team .atb-p:nth-child(6 of .atb-p)::before { content: 'Bench'; position: absolute; left: 14px; top: -17px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); line-height: 1; }
 .atb-team .atb-p.is-drop-before { box-shadow: inset 0 2px 0 var(--amber); }
-.atb-team .atb-p:nth-child(-n+5 of .atb-p).is-drop-before { box-shadow: inset 0 2px 0 var(--amber), inset 3px 0 0 var(--amber); }
 .atb-drop.is-drop-before { border-color: var(--amber); border-style: solid; }
 .atb-drop { margin: 8px 14px 14px; min-height: 44px; border-radius: 10px; border: 1px dashed rgba(var(--ink),.12); display: flex; align-items: center; justify-content: center; padding: 0 12px; font-size: 12px; color: var(--text-muted); text-align: center; line-height: 1.3; }
 .atb-drop__tap { display: none; }

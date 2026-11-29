@@ -243,6 +243,14 @@
       back.addEventListener('click', function () { closeMoveMenu(); moveTo(li, ''); });
       box.appendChild(back);
     }
+    if (li.hasAttribute('data-custom')) {
+      // Typed in on the Sandbox: can be taken off it altogether.
+      var sep2 = document.createElement('div'); sep2.className = 'aui-menu__sep'; box.appendChild(sep2);
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'aui-menu__item is-danger'; del.setAttribute('role', 'menuitem');
+      del.textContent = 'Remove from the Sandbox';
+      del.addEventListener('click', function () { closeMoveMenu(); removeCustom(li); });
+      box.appendChild(del);
+    }
     document.body.appendChild(box);
     var r = btn.getBoundingClientRect();
     var w = box.offsetWidth, h = box.offsetHeight;
@@ -254,6 +262,38 @@
     menuEl = box; menuFor = btn;
     btn.setAttribute('aria-expanded', 'true');
     var first = box.querySelector('button:not([disabled])'); if (first) first.focus();
+  }
+
+  // ── Players added by hand (Sandbox) ───────────────────────────────────────────────
+  function addCustom(form) {
+    var btn = form.querySelector('[type="submit"]'); if (btn) btn.disabled = true;
+    post('/admin/season/teams/sandbox/custom', { name: form.elements.name.value, pos: form.elements.pos.value, ovr: form.elements.ovr.value })
+      .then(function (d) {
+        var tmp = document.createElement('ul'); tmp.innerHTML = d.html;
+        var li = tmp.firstElementChild;
+        pool().appendChild(li);
+        if (snapshot) snapshot.at[d.id] = '';
+        form.reset(); form.elements.name.focus();
+        refresh();
+        ui().toast(li.getAttribute('data-display') + ' added to the pool.');
+      })
+      .catch(function (e) { ui().toast(e.message, { tone: 'error' }); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+  function removeCustom(li) {
+    var name = li.getAttribute('data-display');
+    ui().confirm({ title: 'Remove ' + name + '?', body: 'They come off the Sandbox pool and any Sandbox team. Real sign-ups aren’t touched.', sendLabel: 'Remove' })
+      .then(function (ok) {
+        if (!ok) return;
+        return post('/admin/season/teams/sandbox/custom/remove', { id: li.getAttribute('data-id') }).then(function () {
+          var id = li.getAttribute('data-id');
+          li.remove();
+          if (snapshot) { delete snapshot.at[id]; Object.keys(snapshot.order || {}).forEach(function (t) { snapshot.order[t] = snapshot.order[t].filter(function (x) { return x !== id; }); }); }
+          refresh();
+          ui().toast(name + ' removed.');
+        });
+      })
+      .catch(function (e) { ui().toast(e.message, { tone: 'error' }); });
   }
 
   // ── Auto-balance ──────────────────────────────────────────────────────────────────────
@@ -373,6 +413,12 @@
   }
 
   // ── Delegated handlers (bound once) ──────────────────────────────────────────────────
+  document.addEventListener('submit', function (e) {
+    var form = e.target.closest && e.target.closest('[data-atb-custom]');
+    if (!form || !root || !root.contains(form)) return;
+    e.preventDefault();
+    addCustom(form);
+  });
   document.addEventListener('click', function (e) {
     if (!root || !document.body.contains(root)) return;
     var t = e.target;

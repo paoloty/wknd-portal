@@ -25468,7 +25468,7 @@ import { adminAssessmentReviewsListBody } from './views/admin/season-assessment-
 import { adminAssessmentReviewBody } from './views/admin/assessment-review.js';
 import { adminLivenessReviewBody } from './views/admin/liveness-review.js';
 import { adminLivenessListBody } from './views/admin/liveness-list.js';
-import { adminSeasonTeamsBody } from './views/admin/season-teams.js';
+import { adminSeasonTeamsBody, sandboxPoolItem } from './views/admin/season-teams.js';
 import { returningToPlace } from './lib/season-signup.js';
 import { adminSeasonReviewBody } from './views/admin/season-review.js';
 
@@ -26142,6 +26142,43 @@ function sandboxPool(source, season) {
     });
 }
 
+// Players typed in by hand on the Sandbox (2026-11-30): a name, optional position and OVR.
+// Kept in one setting, in every pool source, never copied to the real builder (they aren't
+// sign-ups). Ids start "cp_" so saved sandbox roster rows can point at them.
+const SANDBOX_CUSTOM_KEY = 'sandbox_custom_players';
+function getSandboxCustom() {
+  try { const v = JSON.parse(getSetting(SANDBOX_CUSTOM_KEY, '[]')); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+const sandboxCustomToPool = c => ({
+  id: c.id, player_id: '', full_name: c.name, positions: JSON.stringify(c.pos ? [c.pos] : []),
+  rating: c.ovr ?? null, off_rating: null, def_rating: null, career_games: 0,
+  status: 'confirmed', jersey_top: null, jersey_shorts: null, _sandbox: true, _custom: true,
+});
+
+app.post('/admin/season/teams/sandbox/custom', requireAuth, express.json(), (req, res) => {
+  const name = String(req.body?.name || '').replace(/s+/g, ' ').trim().slice(0, 40);
+  if (!name) return res.status(400).json({ error: 'Type a name first.' });
+  const pos = ['PG', 'SG', 'SF', 'PF', 'C'].includes(req.body?.pos) ? req.body.pos : '';
+  const raw = req.body?.ovr;
+  const ovr = raw === '' || raw == null ? null : Math.round(Number(raw));
+  if (ovr != null && !(ovr >= 0 && ovr <= 99)) return res.status(400).json({ error: 'OVR is a number from 0 to 99.' });
+  const list = getSandboxCustom();
+  if (list.length >= 40) return res.status(400).json({ error: 'That’s 40 added players already. Remove some first.' });
+  const c = { id: `cp_${randomBytes(5).toString('hex')}`, name, pos, ovr };
+  list.push(c);
+  setSetting(SANDBOX_CUSTOM_KEY, JSON.stringify(list));
+  res.json({ ok: true, id: c.id, html: sandboxPoolItem(sandboxCustomToPool(c)) });
+});
+
+app.post('/admin/season/teams/sandbox/custom/remove', requireAuth, express.json(), (req, res) => {
+  const id = String(req.body?.id || '');
+  const list = getSandboxCustom();
+  if (!id.startsWith('cp_') || !list.some(c => c.id === id)) return res.status(404).json({ error: 'That player is already gone.' });
+  setSetting(SANDBOX_CUSTOM_KEY, JSON.stringify(list.filter(c => c.id !== id)));
+  removeFromSeasonRoster(id);   // their saved sandbox team slot (cp_ ids exist only there)
+  res.json({ ok: true });
+});
+
 app.get('/admin/season/teams/sandbox', requireAuth, (req, res) => {
   const currentSeason = getPortalCurrentSeason();
   const sigSeason     = getSetting('signup_target_season', '');
@@ -26151,7 +26188,7 @@ app.get('/admin/season/teams/sandbox', requireAuth, (req, res) => {
   const savedSigSeason = req.query.source ? '' : getSandboxSignupSeason();
   const source        = ['signups', 'waitlist', 'players'].includes(req.query.source) ? req.query.source : (savedSigSeason ? 'waitlist' : 'players');
   const season        = String(req.query.season || (source === 'players' ? currentSeason : savedSigSeason || sigSeason || currentSeason));
-  const players       = sandboxPool(source, season);
+  const players       = [...sandboxPool(source, season), ...getSandboxCustom().map(sandboxCustomToPool)];
 
   // Source option lists
   const gameSeasons    = getGameSeasons();   // ['3','2','1'] newest-first
