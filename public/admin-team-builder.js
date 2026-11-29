@@ -31,16 +31,25 @@
 
   // ── State ───────────────────────────────────────────────────────────────────────────
   function readState() {
-    var at = {}, meta = {};
+    var at = {}, meta = {}, order = {};
     $$('.atb-p').forEach(function (li) { at[li.getAttribute('data-id')] = teamOf(li); });
-    teams().forEach(function (t) { meta[t.getAttribute('data-team-id')] = t.getAttribute('data-name') + '|' + t.getAttribute('data-color'); });
-    return { at: at, meta: meta };
+    teams().forEach(function (t) {
+      var id = t.getAttribute('data-team-id');
+      meta[id] = t.getAttribute('data-name') + '|' + t.getAttribute('data-color');
+      order[id] = playersIn(t).map(function (li) { return li.getAttribute('data-id'); });
+    });
+    return { at: at, meta: meta, order: order };
   }
   function changes() {
     if (!snapshot) return 0;
     var now = readState(), c = 0;
     Object.keys(now.at).forEach(function (id) { if ((snapshot.at[id] || '') !== now.at[id]) c++; });
     Object.keys(now.meta).forEach(function (id) { if (snapshot.meta[id] !== now.meta[id]) c++; });
+    // A team reordered with the same players on it (moves in or out are counted above).
+    Object.keys(now.order).forEach(function (id) {
+      var a = now.order[id], b = (snapshot.order || {})[id] || [];
+      if (a.join() !== b.join() && a.slice().sort().join() === b.slice().sort().join()) c++;
+    });
     return c;
   }
   function isDirty() { return !!(cfg && !cfg.locked && changes() > 0); }
@@ -104,7 +113,6 @@
         m.querySelector('.atb-meter__fill').style.width = (s[k] || 0) + '%';
         m.querySelector('b').textContent = s[k] == null ? '–' : s[k];
       });
-      sortList(t.querySelector('.atb-list'), 'ovr', -1);
       return s;
     });
     var p = pool();
@@ -177,10 +185,13 @@
   }
 
   // ── Moves ───────────────────────────────────────────────────────────────────────────
-  function moveTo(li, teamId) {
+  // before: the player to land in front of (a team keeps its order: top 5 = starting 5);
+  // none = the end of the team. The pool sorts itself.
+  function moveTo(li, teamId, before) {
     var list = teamId ? root.querySelector('.atb-team[data-team-id="' + CSS.escape(teamId) + '"] .atb-list') : pool();
     if (!list) return;
-    list.insertBefore(li, list.querySelector('.atb-drop'));
+    if (before === li) return;
+    list.insertBefore(li, before && before.parentNode === list ? before : list.querySelector('.atb-drop'));
     li.hidden = false;
     var t = li.closest('.atb-team');
     ring(li, t ? t.getAttribute('data-color') : '');
@@ -216,6 +227,16 @@
     });
     if (!teams().length) { var none = document.createElement('div'); none.className = 'atb-movemenu__none'; none.textContent = 'Add a team first.'; box.appendChild(none); }
     if (here) {
+      // Reorder on the team without a mouse (the top 5 are the starting 5).
+      var mates = playersIn(li.closest('.atb-list')), at = mates.indexOf(li);
+      var sep0 = document.createElement('div'); sep0.className = 'aui-menu__sep'; box.appendChild(sep0);
+      [['Move up', at - 1, at > 0], ['Move down', at + 2, at < mates.length - 1]].forEach(function (m) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'aui-menu__item'; b.setAttribute('role', 'menuitem');
+        b.textContent = m[0];
+        b.disabled = !m[2];
+        b.addEventListener('click', function () { closeMoveMenu(); moveTo(li, here, mates[m[1]] || null); btn.focus(); });
+        box.appendChild(b);
+      });
       var sep = document.createElement('div'); sep.className = 'aui-menu__sep'; box.appendChild(sep);
       var back = document.createElement('button'); back.type = 'button'; back.className = 'aui-menu__item'; back.setAttribute('role', 'menuitem');
       back.textContent = 'Back to the pool';
@@ -284,6 +305,7 @@
     });
     tl.forEach(function (t, k) {
       var list = t.querySelector('.atb-list');
+      out[k].sort(byOvr);   // best first, so the starting 5 starts as the top 5 by OVR
       out[k].forEach(function (li) { list.insertBefore(li, list.querySelector('.atb-drop')); li.hidden = false; ring(li, t.getAttribute('data-color')); });
     });
     refresh();
@@ -514,26 +536,39 @@
     li.classList.add('is-dragging');
     if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', li.getAttribute('data-id')); } catch (err) { /* old browser */ } }
   });
+  // Where a drop lands on a team: in front of the first player whose middle is below the
+  // pointer (null = the end). A line shows the spot.
+  function dropSpot(zone, y) {
+    var items = playersIn(zone).filter(function (li) { return li !== dragging; });
+    for (var i = 0; i < items.length; i++) { var r = items[i].getBoundingClientRect(); if (y < r.top + r.height / 2) return items[i]; }
+    return null;
+  }
+  function clearSpot() { $$('.is-drop-before').forEach(function (el) { el.classList.remove('is-drop-before'); }); }
   document.addEventListener('dragover', function (e) {
     if (!dragging) return;
     var zone = e.target.closest && e.target.closest('[data-atb-zone]');
     $$('.atb-list.is-over').forEach(function (z) { if (z !== zone) z.classList.remove('is-over'); });
+    clearSpot();
     if (!zone) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     zone.classList.add('is-over');
+    if (zone.getAttribute('data-atb-zone')) {
+      var mark = dropSpot(zone, e.clientY) || zone.querySelector('.atb-drop');
+      if (mark) mark.classList.add('is-drop-before');
+    }
   });
   document.addEventListener('drop', function (e) {
     if (!dragging) return;
     var zone = e.target.closest && e.target.closest('[data-atb-zone]');
     if (!zone) return;
     e.preventDefault();
-    var li = dragging;
-    moveTo(li, zone.getAttribute('data-atb-zone'));
+    var li = dragging, team = zone.getAttribute('data-atb-zone');
+    moveTo(li, team, team ? dropSpot(zone, e.clientY) : null);
   });
   document.addEventListener('dragend', function () {
     if (dragging) dragging.classList.remove('is-dragging');
-    dragging = null;
+    dragging = null; clearSpot();
     $$('.atb-list.is-over').forEach(function (z) { z.classList.remove('is-over'); });
   });
 

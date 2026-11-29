@@ -26020,7 +26020,7 @@ app.get('/admin/season/teams', requireAuth, (req, res) => {
     const player = signupById[row.signup_id];
     if (!player || player.status !== 'confirmed') continue;
     if (!rosterMap[row.team_id]) rosterMap[row.team_id] = [];
-    rosterMap[row.team_id].push(player);
+    rosterMap[row.team_id].push({ ...player, _order: row.sort_order || 0 });   // place on the team (1–5 = starting 5)
   }
 
   res.send(renderAdminPage(req, {
@@ -26169,7 +26169,7 @@ app.get('/admin/season/teams/sandbox', requireAuth, (req, res) => {
     if (!teamIds.has(row.team_id)) continue;
     const player = playerById.get(row.signup_id);
     if (!player) { otherPool++; continue; }
-    (rosterMap[row.team_id] ||= []).push(player);
+    (rosterMap[row.team_id] ||= []).push({ ...player, _order: row.sort_order || 0 });
   }
 
   // "Sandbox vs the real draft": the real season's teams with their average OVR, and which

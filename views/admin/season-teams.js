@@ -51,6 +51,7 @@ function normalise(p, teams = []) {
     // Chose "stay with my team": the season team with their old team's name ('' if none).
     stayTeam: stayTeamId(p, teams),
     stayName: p.team_pref === 'stick' ? String(p.prev_team_name || '') : '',
+    order: Number(p._order) || 0,
   };
 }
 
@@ -73,8 +74,10 @@ function meters(players) {
   }).join('')}</div>`;
 }
 
+// A team keeps the order it was saved in (drag to reorder; the top 5 are the starting 5).
+// Players with no saved place (older rosters, auto-placed stayers) go after, best OVR first.
 function teamCard(team, players, locked) {
-  const sorted = players.slice().sort((a, b) => (b.ovr ?? -1) - (a.ovr ?? -1));
+  const sorted = players.slice().sort((a, b) => (a.order || Infinity) - (b.order || Infinity) || (b.ovr ?? -1) - (a.ovr ?? -1));
   const opts = locked ? '' : `<details class="aui-menu"><summary class="aui-menu__btn" aria-label="${attr(team.name)} options">⋯</summary><div class="aui-menu__list" role="menu">
       <button type="button" role="menuitem" class="aui-menu__item" data-atb-edit>Rename or recolour…</button>
       <div class="aui-menu__sep" role="separator"></div>
