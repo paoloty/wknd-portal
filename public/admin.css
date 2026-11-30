@@ -2684,13 +2684,13 @@ a.agd-name:hover { color: var(--amber-ink); }
 .atb-team .atb-list:has(.atb-p)::before { content: 'Starting 5'; display: block; padding: 8px 14px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--amber-ink); line-height: 1; }
 /* The five rows read as one amber box: fill, outline on the outer edges, rounded ends
    (the last row closes the box when a team has fewer than 5). */
-.atb-team .atb-p:nth-child(-n+5 of .atb-p) { margin: 0 8px; padding-left: 10px; padding-right: 10px; background: rgba(245,147,50,.14); border-top-color: rgba(245,147,50,.18); border-left: 1px solid rgba(245,147,50,.45); border-right: 1px solid rgba(245,147,50,.45); }
-.atb-team .atb-p:nth-child(1 of .atb-p) { border-top: 1px solid rgba(245,147,50,.45); border-radius: 10px 10px 0 0; }
-.atb-team .atb-p:nth-child(5 of .atb-p), .atb-team .atb-p:nth-child(-n+5 of .atb-p):nth-last-child(1 of .atb-p) { border-bottom: 1px solid rgba(245,147,50,.45); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
-.atb-team .atb-p:nth-child(1 of .atb-p):nth-last-child(1 of .atb-p) { border-radius: 10px; }
-.atb-team .atb-p:nth-child(-n+5 of .atb-p):hover { background: rgba(245,147,50,.2); }
-.atb-team .atb-p:nth-child(6 of .atb-p) { position: relative; margin-top: 22px; }
-.atb-team .atb-p:nth-child(6 of .atb-p)::before { content: 'Bench'; position: absolute; left: 14px; top: -17px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); line-height: 1; }
+.atb-team .atb-p:nth-child(-n+5) { margin: 0 8px; padding-left: 10px; padding-right: 10px; background: rgba(245,147,50,.14); border-top-color: rgba(245,147,50,.18); border-left: 1px solid rgba(245,147,50,.45); border-right: 1px solid rgba(245,147,50,.45); }
+.atb-team .atb-p:nth-child(1) { border-top: 1px solid rgba(245,147,50,.45); border-radius: 10px 10px 0 0; }
+.atb-team .atb-p:nth-child(5), .atb-team .atb-p:nth-child(-n+5):not(:has(~ .atb-p)) { border-bottom: 1px solid rgba(245,147,50,.45); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.atb-team .atb-p:nth-child(1):not(:has(~ .atb-p)) { border-radius: 10px; }
+.atb-team .atb-p:nth-child(-n+5):hover { background: rgba(245,147,50,.2); }
+.atb-team .atb-p:nth-child(6) { position: relative; margin-top: 22px; }
+.atb-team .atb-p:nth-child(6)::before { content: 'Bench'; position: absolute; left: 14px; top: -17px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); line-height: 1; }
 .atb-team .atb-p.is-drop-before { box-shadow: inset 0 2px 0 var(--amber); }
 .atb-drop.is-drop-before { border-color: var(--amber); border-style: solid; }
 .atb-drop { margin: 8px 14px 14px; min-height: 44px; border-radius: 10px; border: 1px dashed rgba(var(--ink),.12); display: flex; align-items: center; justify-content: center; padding: 0 12px; font-size: 12px; color: var(--text-muted); text-align: center; line-height: 1.3; }
