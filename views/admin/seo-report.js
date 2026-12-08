@@ -6,9 +6,9 @@ import { pageHeader, section, badge, button, field, fieldGrid, toggleRow, banner
 
 const attr = s => escHtml(String(s ?? ''));
 const fmtDay = ymd => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—');
-const TONE = { reached: 'green', ontrack: 'green', behind: 'amber', waiting: 'gray' };
+const TONE = { reached: 'green', ontrack: 'green', behind: 'amber', stalled: 'amber', slipping: 'red', waiting: 'gray', watch: 'gray' };
 
-export function adminSeoReportBody({ report, settings, gscReady, cities, runs, changes, trendByQuery = {}, running = false, facts = [], factsRun = null }) {
+export function adminSeoReportBody({ report, settings, gscReady, cities, runs, changes, trendByQuery = {}, running = false, facts = [], factsRun = null, strategy = null }) {
   const r = report;
   const head = pageHeader({
     eyebrow: 'Search results',
@@ -47,13 +47,21 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
     r.caption ? `<p class="aseo-alert"><b>This week’s Facebook caption:</b><br>${escHtml(r.caption)}</p>` : '',
   ].filter(Boolean).join('');
 
+  // Goal searches, then the venue names we only watch. The numbers are the last 7 days; the
+  // status is judged on 28 days against where the search started (lib/seo-report.js).
+  const targetRow = t => {
+    const tr = trendByQuery[t.query] || [];
+    return `<tr><td>${escHtml(t.query)}${t.shownPage ? `<br><span class="aui-muted aseo-sub">Google shows ${escHtml(t.shownPage)}</span>` : t.other ? `<br><span class="aui-muted aseo-sub">also ${escHtml(t.other.path)} #${t.other.position}</span>` : ''}</td><td class="aseo-num">${t.position ?? '—'}</td><td>${t.change ? `<span class="aseo-${t.change > 0 ? 'up' : 'down'}">${t.change > 0 ? '▲' : '▼'}${Math.abs(t.change)}</span>` : ''}</td><td>${t.impressions}</td><td>${t.clicks}</td><td>${t.position28 ?? '—'}</td><td>${t.started ?? '—'}</td><td>${t.watch ? '—' : `Top ${t.goal} by ${fmtDay(t.by)}`}</td><td>${badge(t.status.label, TONE[t.status.key])}</td><td>${tr.length > 1 ? sparkline(tr.map(x => -x)) : ''}</td></tr>`;
+  };
+  const targetTable = rows => `<table class="aseo-table"><thead><tr><th>Search</th><th>Position</th><th>Change</th><th>Seen</th><th>Clicks</th><th>28 days</th><th>Began at</th><th>Goal</th><th>Status</th><th>12 weeks</th></tr></thead><tbody>${rows.map(targetRow).join('')}</tbody></table>`;
+  const goalRows = r.targets.filter(t => !t.watch), nameRows = r.targets.filter(t => t.watch);
   const targets = r.targets.length
-    ? `<div class="aui-panel aseo-scroll"><table class="aseo-table"><thead><tr><th>Search</th><th>Position</th><th>Change</th><th>Seen</th><th>Clicks</th><th>Goal</th><th>Status</th><th>12 weeks</th></tr></thead><tbody>${r.targets.map(t => {
-      const tr = trendByQuery[t.query] || [];
-      return `<tr><td>${escHtml(t.query)}${t.shownPage ? `<br><span class="aui-muted aseo-sub">Google shows ${escHtml(t.shownPage)}</span>` : t.other ? `<br><span class="aui-muted aseo-sub">also ${escHtml(t.other.path)} #${t.other.position}</span>` : ''}</td><td class="aseo-num">${t.position ?? '—'}</td><td>${t.change ? `<span class="aseo-${t.change > 0 ? 'up' : 'down'}">${t.change > 0 ? '▲' : '▼'}${Math.abs(t.change)}</span>` : ''}</td><td>${t.impressions}</td><td>${t.clicks}</td><td>Top ${t.goal} by ${fmtDay(t.by)}</td><td>${badge(t.status.label, TONE[t.status.key])}</td><td>${tr.length > 1 ? sparkline(tr.map(x => -x)) : ''}</td></tr>`;
-    }).join('')}</tbody></table>
-      <p class="aui-muted aseo-foot">Last 7 days of Google data, through ${fmtDay(r.through)}. Position is Google’s average (1 is the top). Change compares with the 7 days before. The trend line goes up when we climb.</p></div>`
+    ? `<div class="aui-panel aseo-scroll">${targetTable(goalRows)}
+      <p class="aui-muted aseo-foot">Position, change, seen and clicks are the last 7 days of Google data, through ${fmtDay(r.through)} (1 is the top). The status looks at the last 28 days against where the search began: “No movement” = under half a place better than 4 weeks ago, “Slipping” = a place or more worse. The trend line goes up when we climb.</p></div>`
     : emptyState({ title: 'No ranking data yet', sub: 'Shows up the day after Search Console is connected (Google’s numbers run 2–3 days behind).' });
+  const names = nameRows.length && r.through ? `<div class="aui-panel aseo-scroll">${targetTable(nameRows)}</div>` : '';
+  const k = r.clicks;
+  const clicks = k ? `<div class="aui-panel"><p class="aseo-alert"><b class="aseo-big">${k.cur.search}</b> clicks from Google searches in the last 28 days <span class="aui-muted">(${k.prev.search} in the 28 days before)</span></p><p class="aui-muted aseo-foot">Not counting ${k.cur.brand} from people searching our name.${k.goal ? ` Goal: ${k.goal} by ${fmtDay(k.by)}, twice the ${k.start} when the project began.` : ''}</p></div>` : '';
 
   const pages = `<div class="aui-panel aseo-scroll"><table class="aseo-table"><thead><tr><th>Page</th><th>Seen (7 days)</th><th>Week before</th><th>Clicks</th><th>Position</th><th>Our check</th><th>Google index</th></tr></thead><tbody>${r.pages.length ? r.pages.map(p => {
     const url = `${r.origin}${p.path === '/' ? '/' : p.path}`;
@@ -71,6 +79,8 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
 
   const settingsForm = `<form id="seo-settings" class="aui-panel" data-json-action="/admin/seo/report/settings" data-done="Saved." data-dirty-watch>
     ${toggleRow({ label: 'Run the SEO jobs', help: 'Daily at 7am Manila on the live site: Search Console pull, page checks, the email. Mondays: weekly court notes and Google index check. The 1st: link check and title suggestions.', name: 'seo_jobs_enabled', on: settings.enabled })}
+    ${toggleRow({ label: 'Monthly review that adjusts the plan', help: 'First SEO run of each month: rules add and retire target searches, then Claude reviews the numbers and may rewrite a court page’s search title or description (3 pages a month at most, from facts on file, undone by itself if views fall). The email lists every change. Off: targets stay as they are and you get title suggestions on the 1st instead.', name: 'seo_strategy_enabled', on: settings.strategy })}
+    ${toggleRow({ label: 'Let the review look at Google results', help: 'Up to 8 web searches a month so Claude can see who ranks above us for a stalled search.', name: 'seo_strategy_web', on: settings.strategyWeb })}
     ${toggleRow({ label: 'Daily email', help: 'Off: Mondays only.', name: 'seo_email_daily', on: settings.daily })}
     ${toggleRow({ label: 'Weekly court notes', help: 'A dated “Lately at <court>” paragraph on each court page with games in the last 7 days, written from the scores and fact-checked. Never touches the About text.', name: 'seo_weekly_notes', on: settings.notes })}
     ${fieldGrid(field({ label: 'Send the report to', name: 'seo_report_email', type: 'email', value: settings.email, placeholder: settings.defaultEmail, help: `Blank = ${settings.defaultEmail}.` }))}
@@ -87,10 +97,45 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
   const factsBody = `<div class="aui-panel">${facts.length ? `<ul class="aseo-list">${factRows}</ul>` : `<p class="aui-muted aseo-ok">Nothing to review.</p>`}
     <p class="aui-muted">${escHtml(factsRun ? `Last check ${ago(factsRun.at) === 'now' ? 'just now' : `${ago(factsRun.at)} ago`}: ${factsRun.summary}` : 'Runs every Monday: reads each court’s own website and booking page. A matching rate moves the “checked” date by itself; anything different waits here.')}</p></div>`;
 
+  // The strategy that adjusts itself (lib/seo-strategy.js): the last monthly review, the
+  // titles and descriptions it wrote (with Undo), and what the checks turned down.
+  const STATE = { applied: ['Live', 'green'], kept: ['Live, kept after 28 days', 'green'], reverted: ['Taken off: views fell', 'amber'], expired: ['Taken off: facts changed', 'gray'], superseded: ['Replaced in admin', 'gray'], replaced: ['Replaced by a newer one', 'gray'], undone: ['Undone', 'gray'] };
+  const st = strategy?.run?.data?.day ? strategy.run.data : null;
+  const dayOf = at => fmtDay(new Date(at + 8 * 3600e3).toISOString().slice(0, 10));
+  const goalText = a => `top ${a.goal} by ${fmtDay(a.by)}`;
+  const moves = st ? [
+    ...st.rules.add.map(a => `Now a target: <b>${escHtml(a.query)}</b> <span class="aui-muted">${escHtml(goalText(a))} · ${escHtml(a.note)} (rules)</span>`),
+    ...st.rules.retire.map(a => `Dropped as a target: <b>${escHtml(a.query)}</b> <span class="aui-muted">${escHtml(a.note)} (rules)</span>`),
+    ...st.applied.filter(a => a.type === 'add_target').map(a => `Now a target: <b>${escHtml(a.query)}</b> <span class="aui-muted">${escHtml(goalText(a))} · ${escHtml(a.reason)}</span>`),
+    ...st.applied.filter(a => a.type === 'retire_target').map(a => `Dropped as a target: <b>${escHtml(a.query)}</b> <span class="aui-muted">${escHtml(a.reason)}</span>`),
+    ...st.applied.filter(a => a.type === 'set_goal').map(a => `New goal: <b>${escHtml(a.query)}</b> <span class="aui-muted">${escHtml(goalText(a))} · ${escHtml(a.reason)}</span>`),
+  ] : [];
+  const ul = items => `<ul class="aseo-list">${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const part = (label, html) => `<p class="aseo-part">${label}</p>${html}`;
+  const copyActions = strategy?.actions || [];
+  const strategyBody = strategy ? `<div class="aui-panel">
+    ${strategy.run && !strategy.run.ok ? `<p class="aseo-alert">${escHtml(strategy.run.summary)}</p>` : ''}
+    ${st?.summary ? `<p class="aseo-alert">${escHtml(st.summary)}</p>` : !st ? `<p class="aui-muted aseo-ok">${strategy.on ? 'No review yet. The first one runs with the next morning’s SEO jobs, then on the first run of each month.' : 'Switched off in Settings below.'}</p>` : ''}
+    ${st?.flags.length ? part('Only you can do these', ul(st.flags.map(f => `${escHtml(f.text)}${f.page ? ` <span class="aui-muted">${escHtml(f.page)}</span>` : ''}`))) : ''}
+    ${moves.length ? part('Target searches', ul(moves)) : ''}
+    ${st?.findings.length ? part('What it saw', ul(st.findings.map(x => escHtml(x)))) : ''}
+    ${st?.rejected.length ? part('Turned down by the checks', ul(st.rejected.map(x => `${escHtml(x.type.replace('_', ' '))}${x.page ? ` · ${escHtml(x.page)}` : ''}${x.query ? ` · ${escHtml(x.query)}` : ''}${x.text ? `<br>${escHtml(x.text)}` : ''}<br><span class="aseo-miss">${escHtml(x.why)}</span>`))) : ''}
+    ${st ? `<p class="aui-muted aseo-foot">Reviewed ${fmtDay(st.day)}${st.model ? ` by ${escHtml(st.model)}, ${st.searches} web search${st.searches === 1 ? '' : 'es'}` : ''}. Next one: the first SEO run of next month.</p>` : ''}
+    <div class="aseo-actions">${running ? '' : button('Run the review now', { kind: 'secondary', size: 'sm', attrs: 'data-post-json="/admin/seo/strategy/run" data-done="Started." data-confirm data-confirm-title="Run the monthly review now?" data-confirm-body="Runs the usual SEO jobs, then the rules and Claude’s review. Targets, court titles and descriptions can change on the live site right away. You get the email when it’s done." data-confirm-send="Run"' })}</div>
+  </div>` : '';
+  const copyBody = copyActions.length
+    ? `<div class="aui-panel aseo-scroll"><table class="aseo-table"><thead><tr><th>When</th><th>Page</th><th>What</th><th>Text</th><th>Status</th><th></th></tr></thead><tbody>${copyActions.map(a => `<tr><td>${dayOf(a.at)}</td><td><a href="${attr(a.page)}" target="_blank" rel="noopener">${escHtml(a.page.replace('/courts/', ''))}</a></td><td>${escHtml(a.kind)}</td><td class="aseo-wrap">${escHtml(a.after)}${a.reason ? `<br><span class="aui-muted aseo-sub">Why: ${escHtml(a.reason)}</span>` : ''}${a.outcome?.why ? `<br><span class="aui-muted aseo-sub">${escHtml(a.outcome.why)}</span>` : ''}</td><td>${badge(...(STATE[a.state] || [a.state, 'gray']))}</td><td>${a.state === 'applied' || a.state === 'kept' ? button('Undo', { kind: 'secondary', size: 'sm', attrs: `data-post-json="/admin/seo/strategy/undo" data-body='${attr(JSON.stringify({ id: a.id }))}' data-done="Undone."` }) : ''}</td></tr>`).join('')}</tbody></table>
+      <p class="aui-muted aseo-foot">Written by the monthly review from the court’s facts on file. Each is taken off by itself when those facts change, when you type your own on the court’s admin page, or when 28 days of Google data show views fell.</p></div>`
+    : '';
+
   return `${head}${setup}
     ${section({ title: 'Needs a look', bodyHtml: alerts })}
+    ${strategyBody ? section({ title: 'Monthly review', id: 'strategy', note: 'The plan adjusts itself: rules rotate the targets, then Claude reviews the numbers and the live Google results. What it changes is in the email.', bodyHtml: strategyBody }) : ''}
+    ${copyBody ? section({ title: 'Titles and descriptions it wrote', bodyHtml: copyBody }) : ''}
     ${section({ title: 'Venue facts', id: 'facts', note: 'From the venues’ own pages. Nothing changes on the site until you apply it.', bodyHtml: factsBody })}
-    ${section({ title: 'Target searches', note: 'The goals and dates from the plan. “Seen” is how often Google showed us for that search.', bodyHtml: targets })}
+    ${clicks ? section({ title: 'Clicks from search', note: 'The number the targets serve.', bodyHtml: clicks }) : ''}
+    ${section({ title: 'Target searches', note: 'Searches that say what the person is after, each with a goal and a date. “Seen” is how often Google showed us for that search.', bodyHtml: targets })}
+    ${names ? section({ title: 'Venue names', note: 'Watch only, no goal: people typing a venue’s name want the venue, so these rarely click. Listed to catch a drop.', bodyHtml: names }) : ''}
     ${section({ title: 'Tracked pages', bodyHtml: pages })}
     ${section({ title: 'Close to page 1', note: 'Positions 8–20 over 28 days, with the page that ranks and the search words its title and description lack.', bodyHtml: nearWins })}
     ${section({ title: 'Our pages competing', note: 'Two of our pages showing for the same search. “New” = not in last Monday’s email. Fix: the right page’s title says it, the other page links to it.', bodyHtml: competing })}
@@ -107,6 +152,7 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
       .aseo-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
       .aseo-table td:first-child { white-space: nowrap; }
       .aseo-num { font-weight: 600; }
+      .aseo-big { font-family: 'Saira Condensed', sans-serif; font-size: 22px; font-weight: 700; }
       .aseo-up { color: #22c55e; } .aseo-down { color: #ef4444; }
       .aseo-alert { margin: 0 0 6px; font-size: 13px; color: var(--text); }
       .aseo-alert:last-child, .aseo-ok { margin: 0; }
@@ -118,6 +164,8 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
       .aseo-list li + li { margin-top: 8px; }
       .aseo-miss { font-size: 12px; color: #f59332; }
       .aseo-sub { font-size: 11px; }
+      .aseo-part { margin: 14px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+      .aseo-table td.aseo-wrap { white-space: normal; min-width: 260px; max-width: 460px; }
       .aseo-running { font-size: 13px; color: var(--text-muted); }
     </style>
     <script>

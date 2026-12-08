@@ -603,7 +603,10 @@ const SCRIPT = `<script>
 function nearbySection(p, nearby) {
   if (!nearby?.length) return '';
   const sameCity = p.city && nearby.every(c => c.city === p.city);
-  return `<section class="crt-sec" id="crt-nearby" aria-labelledby="crt-nearby-h">${sh(sameCity ? `More basketball courts in ${p.city}` : 'More basketball courts nearby', { id: 'crt-nearby-h' })}
+  // The link to the city page, in words Google can read ("Basketball courts in Mandaluyong").
+  const citySlug = cityPageSlug(p.city);
+  const link = citySlug ? `<a class="section-header__link" href="/courts/${citySlug}" data-cta="court-city">Basketball courts in ${escHtml(p.city)}</a>` : '';
+  return `<section class="crt-sec" id="crt-nearby" aria-labelledby="crt-nearby-h">${sh(sameCity ? `More basketball courts in ${p.city}` : 'More basketball courts nearby', { id: 'crt-nearby-h', link })}
     <div class="crt-index crt-index--compact">${nearby.map(c => `<a class="card crt-tile" href="/courts/${encodeURIComponent(c.slug)}" data-cta="court-nearby">
       <span class="crt-tile__img">${c.photo ? `<img src="${escHtml(c.photo.src)}" alt="${escHtml(c.photo.alt)}" loading="lazy">` : ''}</span>
       <span class="crt-tile__body"><span class="crt-kicker">${escHtml(c.city || 'Metro Manila')}</span><b>${escHtml(c.name)}</b>
@@ -674,8 +677,8 @@ export function courtsIndexPage({ courts, cities = [] }) {
   <header class="crt-index__head">
     <nav class="crt-crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span>Courts</span></nav>
     <span class="crt-kicker">Papawis · League</span>
-    <h1 class="crt-h1">Basketball courts in ${escHtml(where)}</h1>
-    <p class="crt-muted">Where WKND Basketball plays: league games and Papawis pickup runs, with photos, prices per player and stats from every game.</p>
+    <h1 class="crt-h1">Basketball courts in Metro Manila</h1>
+    <p class="crt-muted">Where WKND Basketball plays in ${escHtml(where)}: league games and Papawis pickup runs, with photos, prices per player and stats from every game.</p>
     ${cityLinks(cities)}
   </header>
   <div class="crt-index">${courts.map(courtTile).join('')}</div>

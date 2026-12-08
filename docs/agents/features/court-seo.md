@@ -33,11 +33,42 @@ From a keyword audit and an automation audit by Fable. The cluster to win is the
 - **Run now** starts in the background and the admin page updates itself when it's done; "Run with monthly steps" adds the link check, outreach line and suggestions.
 - **Monthly outreach line**: which venue websites link to wkndbasketball.com (home page only; Facebook and Instagram block bots). **Monday caption**: plain text for the soonest run in the next 7 days at a live court, linking its court page, only when one exists.
 
+## Reset 2026-12-08: honest status, intent targets, clicks as the goal
+
+Seven weeks in, nothing had moved and the report said "On track" on every row. What the numbers showed (Search Console through Nov 23, then the Dec 5 email):
+
+- Every court page sat at position 8-9 for its venue's name, the three we worked on and the four we didn't (Double Play 7.4, Upper Deck 8.0, Cloverleaf 8.4, Activate 8.6, Gameville Central Park 8.6). The position comes from the site's standing (age, links), not the page.
+- Bare venue names don't click: "gameville central park" was shown 1,898 times in 28 days for 1 click. Searches that say what the person is after do (…basketball court at 4.7, "activate pioneer" at 5.6), and so does `/papawis`.
+- The three city pages were "URL is unknown to Google" on Nov 22, so "basketball court mandaluyong" showed `/courts` (position 24-31) or a court page instead.
+
+What changed:
+
+- **Status** (`targetStatus`, lib/seo-report.js, tested in test/seo-target-status.test.js): judged on 28 days against where the search began (`started`: the 4 weeks before the target was set and the 2 after), not on a line from position 50. New labels: "No movement" (off the line and under half a place better than 4 weeks ago), "Slipping" (a place or more worse), "Page not on Google" (the index check failed for the target page). "Reached" needs 10 views in 28 days, so the brand search counts. Mondays put the flat and slipping searches in "Needs a look".
+- **Targets**: goals are on intent searches across six court pages, the brand, two city searches and the three pickup searches. The bare venue names are `watch: true`: listed under "Venue names · watch only", no goal, flagged only when they slip.
+- **Clicks**: the email and admin page lead with clicks from searches that aren't our name over 28 days, against the 28 days before, with a goal of twice the starting number by 2027-03-15 (`SEO_CLICK_GOAL`). The email subject carries it.
+- **City pages**: `/courts` is now "Basketball Courts in Metro Manila" (title and H1) so it stops competing with the city pages; every court page's "More basketball courts…" header links its city page; the "unknown to Google" alert now says to request indexing in Search Console (no API can do that for these pages).
+
+## Monthly review: rules, then Claude (2026-12-08)
+
+The strategy adjusts itself once a month, on the first SEO run of the month (`seoStrategyDue`, setting `seo_strategy_last_month`), or from "Run the review now" on `/admin/seo/report`. Switches: `seo_strategy_enabled` (default on) and `seo_strategy_web` (web search during the review). While it is on, the older monthly title suggestions (`seoSuggestTitles`) don't run.
+
+- **Targets are data**: `seo_targets` (lib/seo-targets.js), seeded once from the reset list. `pinned` rows (brand, city, pickup) are never retired by the rules; `watch` rows have no goal.
+- **Step 1, rules** (`planRotation`, lib/seo-strategy.js, `ROTATION`): adds up to 4 searches a month that say what the person wants, shown 15+ times in 28 days at position 4-12 on a court page, goal 12 weeks out; retires a target with no views for 56 days; never more than 20 goal targets.
+- **Step 2, Claude** (`claudeAnalysis`, lib/ai.js; `claude-opus-5-5`, env `ANTHROPIC_ANALYST_MODEL`; up to 8 web searches): reads the packet (clicks, targets with status, top searches per page, each court page's facts and current title and description, past changes and how they did) and hands back a summary, findings and a list of actions through the `submit_review` tool. Allowed actions: add a target, retire one, change a goal, write a court page's title or description, or flag something only Paolo can do.
+- **Checks before anything is applied** (`checkReviewActions`, `copyProblems`, then `seoCopyFactCheck`): court pages only; length limits (title 25-60, description 80-158); the venue's name in it; no exclamation marks, emoji or all-caps words; every number must be in the page's facts; a second AI check against the facts; one change per page per 28 days (`CHANGE_LOCK_DAYS`); at most 3 pages a month; pinned targets can't be retired. What fails is listed as "turned down" in the admin report.
+- **Titles and descriptions go live by themselves** (Paolo, 2026-12-08: automate it, tell him by email). They are written to the court's `seo_title` / `seo_description` and logged in `seo_actions` with the text before. The email's "This month's review" section lists each one with what it replaced and why. A title or description Paolo typed himself in admin is never replaced.
+- **Daily guard** (`seoStrategyGuard`): takes a change off if the court's facts changed so a number in it is gone, or if someone edited the field by hand (then the log just notes it); 28 days on it compares views and clicks with the 28 days before (`judgeChange`) and reverts when views fell 30% or more with no more clicks, otherwise keeps it. Each of these goes in the next email. Undo any change on `/admin/seo/report` ("Titles and descriptions it wrote").
+- **If Claude can't be reached** the rules still run and the email says the review didn't happen. Tests: test/seo-strategy.test.js.
+
+Not tested against the live API at build time (the local key had expired): the first real run is the one to watch.
+
 ## Main pages (reset 2026-11-11)
 
 `/`, Gameville Central Park, Activate Hoop Arena, Delta Sports Arena. Gameville has the most searches (1,132 a quarter for its bare name, at #10.5), Activate converts best, Delta is small but winnable.
 
 ## Targets (`lib/seo-report.js` `SEO_TARGETS`)
+
+The list in the code is current (reset 2026-12-08, above); the table below is the 2026-11-11 list, kept for the starting positions.
 
 Reset 2026-11-11 from 90 days of Search Console data and a second Fable audit. For a venue's bare name, its own Facebook, site and booking page hold the top 3 under the Maps pack, so the realistic goal is the first result that isn't the venue (#5-6). The longer searches (…basketball court, …reviews, …parking) and the small venues can reach the top 3. Each target names the page that should rank (`page`).
 
@@ -93,7 +124,8 @@ Still human: links from Activate's site/Facebook and WKND's own posts to the cou
 
 ## Stays human
 
-- The About text and the titles.
+- The About text. (Titles and descriptions of court pages are written by the monthly review since 2026-12-08; other pages' titles stay human.)
+- Pressing Request indexing in Search Console for a page Google doesn't know.
 - Replying to reviews.
 - The Activate relationship: tag @activatehooparena and @activatesportsph, and send a personal DM linking `/courts/activate-hoop-arena/partner`.
 - Asking for links: Activate, FB groups.
