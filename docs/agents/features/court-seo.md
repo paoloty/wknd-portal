@@ -48,6 +48,8 @@ What changed:
 - **Clicks**: the email and admin page lead with clicks from searches that aren't our name over 28 days, against the 28 days before, with a goal of twice the starting number by 2027-03-15 (`SEO_CLICK_GOAL`). The email subject carries it.
 - **City pages**: `/courts` is now "Basketball Courts in Metro Manila" (title and H1) so it stops competing with the city pages; every court page's "More basketball courts…" header links its city page; the "unknown to Google" alert now says to request indexing in Search Console (no API can do that for these pages).
 
+**2026-12-10, after the first email:** the target tables (email and admin) show the last 28 days, not 7. A week is 2-9 views a search, so the weekly position jumped (the brand search read 14.3 on 3 views) and disagreed with the status beside it. Admin keeps the week as one small column with its views. Status changes: "Just set" for a target under 14 days old, "Too few views" under 10 views in 28 days, and "Slipping" / "No movement" need 20+ views in both 28-day windows.
+
 ## Monthly review: rules, then Claude (2026-12-08)
 
 The strategy adjusts itself once a month, on the first SEO run of the month (`seoStrategyDue`, setting `seo_strategy_last_month`), or from "Run the review now" on `/admin/seo/report`. Switches: `seo_strategy_enabled` (default on) and `seo_strategy_web` (web search during the review). While it is on, the older monthly title suggestions (`seoSuggestTitles`) don't run.

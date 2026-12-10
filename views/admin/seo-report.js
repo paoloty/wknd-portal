@@ -47,17 +47,17 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
     r.caption ? `<p class="aseo-alert"><b>This week’s Facebook caption:</b><br>${escHtml(r.caption)}</p>` : '',
   ].filter(Boolean).join('');
 
-  // Goal searches, then the venue names we only watch. The numbers are the last 7 days; the
-  // status is judged on 28 days against where the search started (lib/seo-report.js).
+  // Goal searches, then the venue names we only watch. The numbers are the last 28 days, the
+  // same days the status is judged on (lib/seo-report.js); the last week is one small column.
   const targetRow = t => {
     const tr = trendByQuery[t.query] || [];
-    return `<tr><td>${escHtml(t.query)}${t.shownPage ? `<br><span class="aui-muted aseo-sub">Google shows ${escHtml(t.shownPage)}</span>` : t.other ? `<br><span class="aui-muted aseo-sub">also ${escHtml(t.other.path)} #${t.other.position}</span>` : ''}</td><td class="aseo-num">${t.position ?? '—'}</td><td>${t.change ? `<span class="aseo-${t.change > 0 ? 'up' : 'down'}">${t.change > 0 ? '▲' : '▼'}${Math.abs(t.change)}</span>` : ''}</td><td>${t.impressions}</td><td>${t.clicks}</td><td>${t.position28 ?? '—'}</td><td>${t.started ?? '—'}</td><td>${t.watch ? '—' : `Top ${t.goal} by ${fmtDay(t.by)}`}</td><td>${badge(t.status.label, TONE[t.status.key])}</td><td>${tr.length > 1 ? sparkline(tr.map(x => -x)) : ''}</td></tr>`;
+    return `<tr><td>${escHtml(t.query)}${t.shownPage ? `<br><span class="aui-muted aseo-sub">Google shows ${escHtml(t.shownPage)}</span>` : t.other ? `<br><span class="aui-muted aseo-sub">also ${escHtml(t.other.path)} #${t.other.position}</span>` : ''}</td><td class="aseo-num">${t.position28 ?? '—'}</td><td>${t.change28 && t.views28 >= 10 ? `<span class="aseo-${t.change28 > 0 ? 'up' : 'down'}">${t.change28 > 0 ? '▲' : '▼'}${Math.abs(t.change28)}</span>` : ''}</td><td>${t.views28}</td><td>${t.clicks28}</td><td class="aui-muted">${t.position != null ? `${t.position} <span class="aseo-sub">(${t.impressions})</span>` : '—'}</td><td>${t.started ?? '—'}</td><td>${t.watch ? '—' : `Top ${t.goal} by ${fmtDay(t.by)}`}</td><td>${badge(t.status.label, TONE[t.status.key])}</td><td>${tr.length > 1 ? sparkline(tr.map(x => -x)) : ''}</td></tr>`;
   };
-  const targetTable = rows => `<table class="aseo-table"><thead><tr><th>Search</th><th>Position</th><th>Change</th><th>Seen</th><th>Clicks</th><th>28 days</th><th>Began at</th><th>Goal</th><th>Status</th><th>12 weeks</th></tr></thead><tbody>${rows.map(targetRow).join('')}</tbody></table>`;
+  const targetTable = rows => `<table class="aseo-table"><thead><tr><th>Search</th><th>Position</th><th>Change</th><th>Seen</th><th>Clicks</th><th>Last 7 days</th><th>Began at</th><th>Goal</th><th>Status</th><th>12 weeks</th></tr></thead><tbody>${rows.map(targetRow).join('')}</tbody></table>`;
   const goalRows = r.targets.filter(t => !t.watch), nameRows = r.targets.filter(t => t.watch);
   const targets = r.targets.length
     ? `<div class="aui-panel aseo-scroll">${targetTable(goalRows)}
-      <p class="aui-muted aseo-foot">Position, change, seen and clicks are the last 7 days of Google data, through ${fmtDay(r.through)} (1 is the top). The status looks at the last 28 days against where the search began: “No movement” = under half a place better than 4 weeks ago, “Slipping” = a place or more worse. The trend line goes up when we climb.</p></div>`
+      <p class="aui-muted aseo-foot">Position, change, seen and clicks are the last 28 days of Google data, through ${fmtDay(r.through)} (1 is the top); change is against the 28 days before. “Last 7 days” is the week’s position with its views in brackets: a handful of views, so it jumps around. The status compares with where the search began: “No movement” = under half a place better than 4 weeks ago, “Slipping” = a place or more worse (both need 20+ views), “Just set” = a target under 2 weeks old, “Too few views” = under 10 in the 28 days. The trend line goes up when we climb.</p></div>`
     : emptyState({ title: 'No ranking data yet', sub: 'Shows up the day after Search Console is connected (Google’s numbers run 2–3 days behind).' });
   const names = nameRows.length && r.through ? `<div class="aui-panel aseo-scroll">${targetTable(nameRows)}</div>` : '';
   const k = r.clicks;
