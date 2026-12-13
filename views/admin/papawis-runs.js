@@ -36,7 +36,7 @@ function slotsCell(g) {
 // Everything owed across runs: unpaid charges on completed runs and submitted payments
 // waiting for a confirm. Oldest first. Kept as a plain table (not a second grid) so the
 // runs grid owns the page's ?view/sort params.
-function moneyToChase(unpaidSignups, pendingPayments, unlinkedByPlayer, reusableByPlayer, colorById) {
+function moneyToChase(unpaidSignups, pendingPayments, colorById) {
   const rows = [
     ...unpaidSignups.map(s => ({ date: s.game_date, kind: 'unpaid', s })),
     ...pendingPayments.map(t => ({ date: t.date, kind: 'pending', t })),
@@ -47,13 +47,11 @@ function moneyToChase(unpaidSignups, pendingPayments, unlinkedByPlayer, reusable
     if (r.kind === 'unpaid') {
       const s = r.s;
       const name = displayPlayerName(s.player_name);
-      const cands = (unlinkedByPlayer[s.player_id] || []).filter(c => c.date >= s.game_date);
-      const reuse = (reusableByPlayer[s.player_id] || []).filter(c => c.date >= s.game_date);
       return `<tr class="aui-grid__row">
         <td class="is-primary" data-label="Player"><span class="aui-who">${avatar(name, colorById[s.player_id] || '', { playerId: s.player_id })}<span class="aui-cell__stack"><span class="aui-cell__title">${escHtml(name)}</span>${s.guest_name ? `<span class="aui-cell__sub">for guest ${escHtml(s.guest_name)}</span>` : ''}</span></span></td>
         <td class="is-bare" data-label="Run"><a class="aui-link" href="/admin/papawis/${attr(s.game_id)}?tab=money">${escHtml(s.game_title || 'Papawis')}</a></td>
         <td class="is-num is-bare" data-label="Amount">${peso(s.price_per_player)}</td>
-        <td class="is-bare" data-label="Status">${paidCell({ id: s.game_id }, s, cands, reuse, { unpaidBadge: false })}</td>
+        <td class="is-bare" data-label="Status">${paidCell({ id: s.game_id, price_per_player: s.price_per_player }, s, {}, { unpaidBadge: false })}</td>
       </tr>`;
     }
     const t = r.t;
@@ -87,7 +85,7 @@ export function adminPapawisSwitches({ papawisEnabled = false, remindersEnabled 
 }
 
 export function adminPapawisRunsBody({
-  games = [], pendingPayments = [], unpaidSignups = [], unpaidUnlinkedByPlayer = {}, unpaidReusableByPlayer = {}, courts = [],
+  games = [], pendingPayments = [], unpaidSignups = [], courts = [],
   todos = [], today = '', query = {}, colorById = {},
 }) {
   const upcoming = games.filter(g => g.status === 'open' && g.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -152,7 +150,7 @@ export function adminPapawisRunsBody({
     ${pageHeader({ title: 'Runs', sub: status, actionsHtml: button('+ New run', { kind: 'primary', attrs: 'data-drawer-open="new-run"' }) })}
     ${needsYou(needs)}
     ${grid}
-    ${section({ id: 'money-to-chase', title: 'Money to chase', note: '· every run, oldest first', asideHtml: '<a class="aui-link" href="/admin/ledger">Open the ledger</a>', bodyHtml: moneyToChase(unpaidSignups, pendingPayments, unpaidUnlinkedByPlayer, unpaidReusableByPlayer, colorById) })}
+    ${section({ id: 'money-to-chase', title: 'Money to chase', note: '· every run, oldest first', asideHtml: '<a class="aui-link" href="/admin/ledger">Open the ledger</a>', bodyHtml: moneyToChase(unpaidSignups, pendingPayments, colorById) })}
     ${newRun}
   </div>
   <script src="/admin-papawis.js" defer></script>`;

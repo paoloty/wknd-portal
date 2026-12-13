@@ -233,7 +233,7 @@
           complete.disabled = true; complete.textContent = 'Charging…';
           var p = payload(); p.price_per_player = price;
           post('/admin/papawis/' + cfg.id + '/complete', p)
-            .then(function () { reloadWith('Run closed out: ' + count + ' players charged ' + peso(price) + '.'); })
+            .then(function (r) { var n = r && r.charged != null ? r.charged : count; reloadWith('Run closed out: ' + n + ' charged ' + peso(price) + (r && r.freeRuns ? ', ' + r.freeRuns + ' free run' + (r.freeRuns === 1 ? '' : 's') : '') + '.'); })
             .catch(function (e) { ui().toast(e.message, { tone: 'error' }); complete.disabled = false; complete.textContent = 'Close out and charge…'; });
         });
     });

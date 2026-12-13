@@ -159,8 +159,8 @@ import {
   setGamePick, setGamePickMargin, getGamePickMargin, getGamePickCounts, getPlayerGamePicks,
   getAllGamePicks, getGamePicksWithPlayers, getAllGamePickSettings, setGamePickClosed, setGamePickHideOdds, claimGamePickSettle,
   getGamePreview, saveGamePreview, getGamePreviewIds,
-  getPapawisSignupById, markPapawisSignupPaid, markPapawisSignupUnpaid, getUnlinkedPapawisPayments, getSameDayOtherPayments, fileTxUnderPapawis, getPendingRunPayments,
-  getReusablePapawisPayments, getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
+  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePapawisSlots,
+  getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
   createNotification, getNotificationsForPlayer, getUnreadNotificationCount, markNotificationsRead,
   bumpPageView, prunePageViews, bumpCtaClick, getCtaClickTotals, getGuestPageViews,
   bumpEntityView, getEntityViews, getEntityViewsFor, getCtaRefClicksFor, pruneEntityViews, getTopGuestPaths, getGuestViewsTotal, bumpCtaRefClick, getCtaRefClicks, markPlayerCta, playerCtaDone, setRegistrationLastSeen, clickNotification, getOwnNotificationLink,
@@ -184,6 +184,7 @@ import {
 } from './lib/portal-db.js';
 import { RATING_CATEGORY_KEYS, RATING_COOLDOWN_MS, ALIAS_FALLBACK_POOL, summarizePeerRatings } from './lib/peer-ratings.js';
 import { playerSlug, teamSlug, gameSlug, slugify } from './lib/slugs.js';
+import { isPapawisCategory } from './lib/papawis-season.js';
 import { generateText, generateJson, filterPbpForRecap, aiAvailable, setAiCallRecorder, pingAiProvider, aiProviderInfo, claudeAnalysis } from './lib/ai.js';
 import { recordAiCall, aiCallStats, aiLastAnswered } from './lib/ai-health.js';
 import { pickVoice, aiTemperature, getVoiceConfig, saveVoiceConfig, resetVoiceConfig, AI_WRITING_FEATURES, CREATIVITY_LEVELS, VOICE_LIMITS, voiceFlavor, voiceProblems, voiceTraits, DEFAULT_VOICES } from './lib/ai-voices.js';
@@ -8727,6 +8728,14 @@ function pwConfirmWaitlisted(run, playedIds) {
     if (s.status !== 'waitlist' || s.guest_name || !playedIds.has(s.player_id)) continue;
     if (setPapawisSignupStatus(s.id, 'confirmed', { overCap: true, notes: 'played from the waitlist' }).error) continue;
     moved.push(s.player_id);
+    // Finished after the close-out: the close-out's charge never reached them, so charge here.
+    const fresh = getPapawisGame(run.id);
+    if (fresh?.status === 'completed' && Number(fresh.price_per_player) > 0) {
+      const notes = `Papawis — ${fresh.title || 'Pickup game'} (${fresh.date}) — played from the waitlist`;
+      recordTransaction({ id: randomBytes(6).toString('hex'), player_id: s.player_id, amount: Number(fresh.price_per_player), type: 'charge',
+        payment_method: '', date: manilaTodayStr(), status: 'confirmed', notes, reference_no: fresh.id, season: '', category: 'Papawis' });
+      notifyLedgerEvent({ playerId: s.player_id, type: 'charge', amount: Number(fresh.price_per_player), notes });
+    }
     createNotification({ playerId: s.player_id, type: 'papawis_promoted', title: `You played ${run.title || 'Papawis'} from the waitlist`,
       body: 'You’re on the confirmed list now, and you pay for the run like everyone who played.', link: `/papawis#pw-game-${run.id}` });
   }
@@ -10652,7 +10661,9 @@ app.get('/app/settle', requireApp, (req, res) => {
     balance, runs, pending, deposit,
     amount: deposit ? (minDeposit || '') : balance > 0 ? balance : '',
     presets: deposit ? depositPresets(minDeposit) : [],
-    category: asked || (runs.length ? 'Papawis' : 'Other'), categories: PAYMENT_CATEGORIES,
+    // Papawis only when runs are all they owe: a payment for a mixed balance (fee + runs) is
+    // sorted by the admin at confirm, not filed whole under Papawis (money audit 2026-12-13).
+    category: asked || (runs.length && runs.reduce((t, r) => t + r.amount, 0) >= balance ? 'Papawis' : 'Other'), categories: PAYMENT_CATEGORIES,
     gcash: { name: getSetting('gcash_name', ''), number: getSetting('gcash_number', ''), hasQr: !!payload, amountInQr: !!qrPhWithAmount(payload, 1) },
   }) });
 });
@@ -10921,14 +10932,14 @@ app.get('/app/admin/papawis/:id', requireApp, (req, res) => {
       price: g.min_per_player ? roundTo10(g.min_per_player) : total && n ? roundTo10(total / n) : defaultPapawisPrice(n) || '' };
   }
   if (tab === 'money' && completed) {
-    // The site's "possible match": a payment the player already sent, to link instead of
-    // recording a second one (see /admin/papawis/:id for why only on/after the run's date).
-    for (const s of d.confirmed) {
-      if (s.paid) continue;
-      const c = pwPaymentCandidates(s.playerId, g);
-      s.match = c.length;
-      if (c.length === 1) Object.assign(s, { matchId: c[0].id, matchAmount: c[0].amount, matchCat: pwOtherCategory(c[0]), matchPending: c[0].status === 'pending', matchMethod: c[0].payment_method || '', matchDate: manilaFormat(Date.parse(`${c[0].date}T12:00:00+08:00`), { month: 'short', day: 'numeric' }) });
-    }
+    // Everyone charged (late drops nobody replaced too), as the site's Money tab (pwSlotMoney).
+    const money = pwSlotMoney(g, signups);
+    const charged = [...signups.filter(s => s.status === 'confirmed'), ...signups.filter(s => s.status !== 'confirmed' && s.late_outcome === 'charged')];
+    d.charged = charged.map(s => {
+      const m = money[s.id] || {}, p = m.pending?.[0];
+      return { ...row(s), lateCharged: s.status !== 'confirmed', free: !!m.free, undoable: !!m.undoable, pendingCount: m.pending?.length || 0,
+        ...(p ? { pendingId: p.id, pendingAmount: p.amount, pendingMethod: p.payment_method || '', pendingDate: manilaFormat(Date.parse(`${p.date}T12:00:00+08:00`), { month: 'short', day: 'numeric' }) } : {}) };
+    });
   }
   if (tab === 'messages') {
     if (open) d.broadcast = { state: papawisBroadcastState(), preview: !g.announced_at && !locked ? papawisAnnouncementPreview(g) : null, alerts: getPapawisSlotAlerts(g.id), regularsRule: `${REGULAR_MIN_GAMES} of the last ${REGULAR_WINDOW} games` };
@@ -13813,6 +13824,15 @@ function notifyLedgerEvent({ playerId, type, amount, notes }) {
   });
 }
 
+// The season a ledger row is saved under (money audit, Paolo 2026-12-13). Papawis money takes
+// the run date's season by itself (recordTransaction), a Season Fee always has a season (the
+// current one if none was picked), anything else can have no season ('').
+function ledgerSeasonFor(category, season) {
+  if (isPapawisCategory(category)) return '';
+  if (category === 'Season Fee') return String(season || getPortalCurrentSeason());
+  return String(season || '');
+}
+
 app.post('/admin/ledger/transaction', requireAuth, express.json(), (req, res) => {
   const { player_id, amount, type, payment_method, date, status, notes, reference_no, season, category } = req.body;
   if (!player_id || !amount || !date) return res.status(400).json({ error: 'player_id, amount, and date are required.' });
@@ -13827,15 +13847,17 @@ app.post('/admin/ledger/transaction', requireAuth, express.json(), (req, res) =>
   // ledger while their signup stays stuck pending forever, silently.
   const finalStatus = category === 'Papawis Deposit' ? 'pending' : status;
   const id = randomBytes(6).toString('hex');
-  recordTransaction({ id, player_id, amount: parsed, type, payment_method: payment_method || '', date, status: finalStatus, notes: notes || '', reference_no: reference_no || '', season: season || '', category: category || '' });
+  recordTransaction({ id, player_id, amount: parsed, type, payment_method: payment_method || '', date, status: finalStatus, notes: notes || '', reference_no: reference_no || '', season: ledgerSeasonFor(category, season), category: category || '' });
   if (finalStatus === 'confirmed') notifyLedgerEvent({ playerId: player_id, type, amount: parsed, notes });
   res.json({ ok: true, id });
 });
 
 
 app.post('/admin/ledger/transaction/:id/confirm', requireAuth, express.json(), (req, res) => {
+  // A category sent with the confirm is applied, "No category" ('') included; the season follows
+  // it (setTransactionCategory).
   const category = req.body?.category;
-  if (category) setTransactionCategory(req.params.id, String(category).trim());
+  if (category != null) setTransactionCategory(req.params.id, String(category).trim());
   const tx = getTransactionById(req.params.id);
   const ok = confirmTransaction(req.params.id);
   if (!ok) return res.status(400).json({ error: 'Transaction not found or not pending.' });
@@ -13867,6 +13889,9 @@ app.post('/admin/ledger/transaction/:id/void', requireAuth, (req, res) => {
 });
 
 app.delete('/admin/ledger/transaction/:id', requireAuth, (req, res) => {
+  // A confirmed row is part of someone's balance and may be what paid a run or a fine: void it,
+  // which keeps the record. Delete is for pending and voided rows only.
+  if (getTransactionById(req.params.id)?.status === 'confirmed') return res.status(400).json({ error: 'Confirmed entries can’t be deleted. Void it instead: it stays in the history but stops counting.' });
   const ok = deleteTransaction(req.params.id);
   if (!ok) return res.status(404).json({ error: 'Transaction not found.' });
   res.json({ ok: true });
@@ -13901,7 +13926,7 @@ app.post('/admin/ledger/bulk-charge', requireAuth, express.json(), (req, res) =>
   const ids = [...new Set([].concat(player_ids).map(String).filter(Boolean))];
   for (const pid of ids) {
     const id = randomBytes(6).toString('hex');
-    recordTransaction({ id, player_id: pid, amount: parsed, type: txType, payment_method: payment_method || '', date, status: finalStatus, notes: notes || '', reference_no: reference_no || '', season: season || '', category: category || '' });
+    recordTransaction({ id, player_id: pid, amount: parsed, type: txType, payment_method: payment_method || '', date, status: finalStatus, notes: notes || '', reference_no: reference_no || '', season: ledgerSeasonFor(category, season), category: category || '' });
     if (finalStatus === 'confirmed') notifyLedgerEvent({ playerId: pid, type: txType, amount: parsed, notes });
   }
   const n = ids.length;
@@ -13912,7 +13937,9 @@ app.post('/admin/ledger/bulk-charge', requireAuth, express.json(), (req, res) =>
 app.get('/admin/finance', requireAuth, (req, res) => {
   const seasons = getLedgerSeasons();
   const season  = ledgerSeasonFromQuery(req.query.season, seasons);
-  const summary = season ? getSeasonSummary(season) : {};
+  const summary = season ? getSeasonSummary(season) : getAllSummary();
+  // Money with no season shows under All time, with how much of it is general (no season).
+  const noSeason = season ? null : getSeasonSummary('');
   const quota   = season ? getSeasonQuota(season) : 0;
   // Balances are never season-scoped, same rule as /admin/ledger: a payment logged without
   // a season (or under another one) still pays down a season-tagged charge, so a
@@ -13934,13 +13961,13 @@ app.get('/admin/finance', requireAuth, (req, res) => {
   // show progress toward the target from payments that have nothing to do with it.
   const quotaPaid = season ? getSeasonFeePaid(season) : 0;
   const pending = getPendingTransactions();
-  const categoryTotals = season ? getCategoryTotals(season) : [];
-  const teamTotals     = season ? getTeamTotals() : [];
+  const categoryTotals = getCategoryTotals(season);
+  const teamTotals     = getTeamTotals();
   const recentTx       = getRecentTransactions();
   res.send(renderAdminPage(req, {
     title: 'Money',
     currentPath: '/admin/finance',
-    body: adminFinanceDashBody({ seasons, season, summary, quota, quotaPlayerCount, quotaPaid, balMap, players, allPlayers, pending, categoryTotals, teamTotals, recentTx, colorById: adminTeamColorByPlayer() }),
+    body: adminFinanceDashBody({ seasons, season, summary, noSeason, quota, quotaPlayerCount, quotaPaid, balMap, players, allPlayers, pending, categoryTotals, teamTotals, recentTx, colorById: adminTeamColorByPlayer() }),
   }));
 });
 
@@ -27897,13 +27924,10 @@ app.post('/papawis/:id/join', (req, res) => {
   if (suspensionStanding(playerId).active) {
     return res.status(403).json({ error: 'You’re suspended, so no Papawis runs until it’s served. See My conduct.' });
   }
-  // Blocks on a specific unpaid slot from an already-closed-out game, not a netted ledger
-  // balance — a season fee or other non-Papawis balance was already excluded before this,
-  // but even within Papawis a netted balance could read <= 0 (one game's overpayment
-  // offsetting another's unpaid charge) while a real, concrete debt still sits unreconciled
-  // on one specific game. This checks the same paid_at admin actually sets via "Mark Paid".
+  // An unpaid run blocks joining. Paid follows the ledger (settlePapawisSlots): a run is unpaid
+  // only while the player owes Papawis money and owes overall.
   if (hasUnpaidCompletedPapawis(playerId)) {
-    return res.status(403).json({ error: "You have an unpaid Papawis game — clear it with an admin before joining." });
+    return res.status(403).json({ error: 'You still owe for a Papawis run. Settle your balance, then join.' });
   }
   // A probationary player with enough standing credit already on file (from a previous
   // deposit) skips the hold entirely — the floor is already covered, so there's nothing
@@ -28087,6 +28111,9 @@ app.post('/fines/:id/appeal-vote', requireHead, express.json(), (req, res) => {
 app.get('/team', requireHead, (req, res) => {
   const season = getPortalCurrentSeason();
   const balances = new Map(getSeasonBalances(season).map(r => [r.player_id, r]));
+  // Overall balance too: a fee paid under another category or season still leaves the player
+  // square (or in credit), and showing them "partial" then was wrong (money audit 2026-12-13).
+  const overall = new Map(getAllBalances().map(r => [r.player_id, Number(r.balance) || 0]));
   const quota = season ? getSeasonQuota(season) : 0;
 
   const teams = getHeadTeamIds(req.session.playerPlayerId).map(teamId => {
@@ -28095,7 +28122,7 @@ app.get('/team', requireHead, (req, res) => {
       const bal = balances.get(player.id);
       let status = 'not_charged';
       if (bal && bal.charged > 0) {
-        if (bal.balance <= 0) status = 'paid';
+        if (bal.balance <= 0 || (overall.get(player.id) ?? 1) <= 0) status = 'paid';
         else if (bal.paid > 0) status = 'partial';
         else status = 'owing';
       }
@@ -28691,27 +28718,16 @@ app.get('/admin/papawis', requireAuth, (req, res) => {
   // of admin having to open each game (or the whole Ledger) to spot them.
   const pendingPayments = getPendingTransactions().filter(t => /^papawis/i.test(t.category || ''));
 
-  // Every confirmed-but-never-paid slot on a completed game, across every game — distinct
-  // from pendingPayments above (that's a submitted payment awaiting confirmation; this is a
-  // charge with no payment on file at all yet). Same possible-match/reuse suggestion lookup
-  // the per-game detail page uses, just keyed by player once and reused across all of that
-  // player's unpaid rows rather than one lookup per game.
+  // Every charged slot still unpaid on a closed-out run, across every run (paid follows the
+  // ledger: settlePapawisSlots). Distinct from pendingPayments above: a payment sent in, waiting.
   const unpaidSignups = getAllUnpaidCompletedPapawisSignups();
-  const unpaidUnlinkedByPlayer = {};
-  const unpaidReusableByPlayer = {};
-  for (const pid of new Set(unpaidSignups.map(s => s.player_id))) {
-    const unlinked = getUnlinkedPapawisPayments(pid);
-    if (unlinked.length) unpaidUnlinkedByPlayer[pid] = unlinked;
-    const reusable = getReusablePapawisPayments(pid);
-    if (reusable.length) unpaidReusableByPlayer[pid] = reusable;
-  }
 
   res.send(renderAdminPage(req, {
     title: 'Runs',
     currentPath: '/admin/papawis',
     settings: adminPapawisSwitches({ papawisEnabled: getSetting('papawis_enabled', '0') === '1', remindersEnabled: papawisRemindersEnabled, slotAlertsEnabled: papawisSlotAlertsEnabled, regularsCount: getFrequentPapawisPlayers(REGULAR_WINDOW, REGULAR_MIN_GAMES).length }),
     body: adminPapawisRunsBody({
-      games, courts: getActivePapawisCourts(), pendingPayments, unpaidSignups, unpaidUnlinkedByPlayer, unpaidReusableByPlayer,
+      games, courts: getActivePapawisCourts(), pendingPayments, unpaidSignups,
       todos: papawisRunTodos(games), today: manilaTodayStr(), query: req.query,
       colorById: adminTeamColorByPlayer(),
     }),
@@ -29196,32 +29212,7 @@ app.get('/admin/papawis/:id', requireAuth, (req, res) => {
   const gameDate = new Date(game.date + 'T00:00:00');
   const daysLeft = Math.round((gameDate - today) / 86400000);
 
-  // "Possible match" suggestions for still-unpaid players — only worth checking once the
-  // game is completed (paid tracking doesn't mean anything before that). One lookup per
-  // distinct unpaid player rather than per signup row, since a sponsor + their guest slot
-  // share the same player_id and would otherwise re-run the same query twice.
-  //
-  // Both lists are filtered to payments dated on/after this game's date — a payment from
-  // before this game existed almost certainly belongs to an earlier game that was never
-  // properly linked, not this one, and showing it as a "match" here was actively misleading.
-  //
-  // reusableByPlayer covers "one payment, two games" — e.g. two games back-to-back, paid in
-  // one lump sum on the second game's day: the payment is already linked to the earlier
-  // game's signup, and this surfaces it as a candidate to *also* link here. The actual
-  // guard — that the combined price of every game it ends up covering equals what was
-  // actually paid — is enforced server-side in the link-payment route below, not here;
-  // this is just the candidate list.
-  let unlinkedByPlayer = {};
-  let reusableByPlayer = {};
-  if (game.status === 'completed') {
-    const unpaidPlayerIds = [...new Set(signups.filter(s => s.status === 'confirmed' && !s.paid_at).map(s => s.player_id))];
-    for (const pid of unpaidPlayerIds) {
-      const unlinked = pwPaymentCandidates(pid, game);
-      if (unlinked.length) unlinkedByPlayer[pid] = unlinked;
-      const reusable = getReusablePapawisPayments(pid).filter(c => c.date >= game.date);
-      if (reusable.length) reusableByPlayer[pid] = reusable;
-    }
-  }
+  const moneyBySignup = game.status === 'completed' ? pwSlotMoney(game, signups) : {};
 
   // Feeds the "Close out" calculator when the game's (free-text) location happens to match a
   // known court by name — its hourly rate becomes the calculator's starting point instead of
@@ -29242,7 +29233,7 @@ app.get('/admin/papawis/:id', requireAuth, (req, res) => {
     title: game.title || 'Papawis',
     currentPath: '/admin/papawis',
     body: adminPapawisRunBody({
-      game, signups, players: playersWithTeam, activity, daysLeft, unlinkedByPlayer, reusableByPlayer, courtRate, minDeposit, unconfirmedDepositByPlayer, courts: getActivePapawisCourts(),
+      game, signups, players: playersWithTeam, activity, daysLeft, moneyBySignup, courtRate, minDeposit, unconfirmedDepositByPlayer, courts: getActivePapawisCourts(),
       tab: String(req.query.tab || 'roster'), ver: CSS_VER, lateDrops: getPapawisLateDrops(game.id), superAdmin: isSuperAdminReq(req),
       teamRoster: req.query.tab === 'teams' ? getPapawisConfirmedForTeams(game.id) : [],
       colorByTeam, colorById: adminTeamColorByPlayer(),
@@ -29452,6 +29443,10 @@ app.post('/admin/papawis/:id/signups/:signupId/confirm-deposit', requireAuth, ex
       return res.status(400).json({ error: `Deposit must be at least ₱${minDeposit.toLocaleString()} — the highest papawis price on record.` });
     }
     if (amount > 0) {
+      // A deposit they sent but for a different amount: this one replaces it, so the old one is
+      // voided rather than left in To confirm to be confirmed (and counted) later.
+      const sent = getUnconfirmedPapawisDeposit(signup.player_id);
+      if (sent) voidTransaction(sent.id);
       recordTransaction({
         id: randomBytes(6).toString('hex'), player_id: signup.player_id, amount, type: 'payment',
         payment_method: '', date: manilaTodayStr(), status: 'confirmed',
@@ -29483,16 +29478,25 @@ app.post('/admin/papawis/:id/signups/:signupId/status', requireAuth, express.jso
   res.json({ ok: true });
 });
 
-// A run's possible payment matches for a player: their unlinked Papawis payments from the
-// run's day on, plus any payment recorded under another category on the run's day itself.
-// None confirmed: the player's payments still waiting for an admin (status 'pending'), which
-// Confirm & link posts and links in one go.
-function pwPaymentCandidates(pid, run) {
-  const confirmed = [...getUnlinkedPapawisPayments(pid).filter(x => x.date >= run.date), ...getSameDayOtherPayments(pid, run.date)];
-  return confirmed.length ? confirmed : getPendingRunPayments(pid, run.date);
+// What a closed-out run's Money tab needs per charged slot (site and app). Paid follows the ledger
+// (settlePapawisSlots), so there is nothing to link: an unpaid slot shows the player's own payment
+// still waiting for a confirm, if any (Confirm), else Record payment. undoable: paid by this row's
+// own Record payment, which nothing else shares, so Undo can remove it. free: a free-run voucher.
+function pwSlotMoney(game, signups) {
+  const out = {};
+  const pendingFor = {};
+  for (const s of signups) {
+    if (!(s.status === 'confirmed' || s.late_outcome === 'charged')) continue;
+    const m = { pending: [], undoable: false, free: getVoucherForSignup(s.id)?.status === 'used' };
+    if (!s.paid_at) m.pending = pendingFor[s.player_id] ??= getPendingRunPayments(s.player_id, game.date);
+    else if (s.paid_tx_id) {
+      const tx = getTransactionById(s.paid_tx_id);
+      m.undoable = !!tx && tx.status === 'confirmed' && tx.type === 'payment' && tx.reference_no === game.id && getPapawisSignupsByTxId(tx.id).length === 1;
+    }
+    out[s.id] = m;
+  }
+  return out;
 }
-// The category a candidate is filed under, when it isn't Papawis ('' otherwise).
-const pwOtherCategory = tx => (/^papawis/i.test(String(tx.category || '')) ? '' : String(tx.category || 'no category'));
 
 // No-show / DNP (Paolo, 2026-10-31): marked on the day or after, also once the run is closed
 // out or locked. Both are still charged; neither counts as a run played (lib/portal-db.js).
@@ -29596,6 +29600,9 @@ app.post('/admin/papawis/:id/estimate', requireAuth, express.json(), (req, res) 
 app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) => {
   const game = getPapawisGame(req.params.id);
   if (!game) return res.status(404).json({ error: 'Not found.' });
+  // Once only: a second tap (site and app at once, or a retry) used to charge everyone again.
+  // Everything below is synchronous, so no second request can slip in before the status flips.
+  if (game.status !== 'open') return res.status(400).json({ error: game.status === 'completed' ? 'This run is already closed out.' : 'This run was cancelled.' });
   const price = Number(req.body.price_per_player);
   if (!price || price <= 0) return res.status(400).json({ error: 'Enter a valid price per player.' });
   // Calculator breakdown — record-keeping only (see completePapawisGame), doesn't affect the
@@ -29634,14 +29641,6 @@ app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) 
       reference_no: game.id, season: '', category: 'Papawis',
     });
     notifyLedgerEvent({ playerId: s.player_id, type: 'charge', amount: price, notes: chargeNotes });
-    // Auto-settle from existing credit — if this player (or a guest's sponsor) already had
-    // enough credit on file to absorb the charge, that money already covers it; no separate
-    // payment to collect, so there's nothing for "Mark Paid" to wait on. A charge that only
-    // partially draws down credit leaves a real balance owed, same as today — this only
-    // fires when the charge is fully covered.
-    if (getPlayerPapawisBalance(s.player_id) <= 0) {
-      markPapawisSignupPaid(s.id, '');
-    }
   }
   // Late drops no one took: the run's price, like everyone who played (late drops, above).
   pwReconcile(game.id);
@@ -29655,10 +29654,11 @@ app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) 
     setPapawisLateOutcome(d.id, 'charged');
     createNotification({ playerId: d.player_id, type: 'papawis_late_drop', title: 'No one took your slot',
       body: `${game.title || 'Papawis'}: ${pwPeso(price)} added to your balance for the slot you held.`, link: '/settle-balance' });
-    if (getPlayerPapawisBalance(d.player_id) <= 0) markPapawisSignupPaid(d.id, '');
     lateCharged++;
   }
   completePapawisGame(req.params.id, price, breakdown);
+  // Who's paid follows the ledger: credit already on file covers the new charge.
+  for (const pid of new Set([...confirmed, ...getPapawisLateDrops(game.id)].map(x => x.player_id))) settlePapawisSlots(pid);
   res.json({ ok: true, charged: confirmed.length - freeRuns + lateCharged, freeRuns, lateCharged });
   if (getSetting('papawis_reminders_enabled', '0') === '1') {
     sendPapawisCompletionEmails(req.params.id, price).then(({ sent, errors }) => {
@@ -29670,109 +29670,59 @@ app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) 
   }
 });
 
-// Paid tracking is only meaningful once a game is completed (that's when the charge
-// transactions actually exist) — mirrors the charge loop above but per-signup and using
-// type:'payment' instead of 'charge', same reference_no/category convention so it shows
-// up correctly in the ledger. Un-marking voids the exact transaction this created rather
-// than searching for one, so it can't accidentally void an unrelated payment.
+// Record payment: the player paid an admin directly (cash, GCash) and didn't send it on the site.
+// Records a confirmed payment of the run's price under this run; the slot (and anything else it
+// covers) turns paid through settlePapawisSlots. Undo (paid: false) voids only a payment this
+// button recorded for this slot alone; anything else is changed in the ledger.
 app.post('/admin/papawis/:id/signups/:signupId/paid', requireAuth, express.json(), (req, res) => {
   const game = getPapawisGame(req.params.id);
   if (!game) return res.status(404).json({ error: 'Not found.' });
-  if (game.status !== 'completed') return res.status(400).json({ error: 'Game must be completed first.' });
+  if (game.status !== 'completed') return res.status(400).json({ error: 'Close out the run first.' });
   const signup = getPapawisSignupById(req.params.signupId);
   if (!signup || signup.game_id !== req.params.id) return res.status(404).json({ error: 'Not found.' });
 
-  const markPaid = req.body.paid !== false;
-  if (markPaid) {
-    if (!signup.paid_at) {
-      const price = Number(game.price_per_player) || 0;
-      let txId = '';
-      if (price > 0) {
-        txId = randomBytes(6).toString('hex');
-        const notes = signup.guest_name
-          ? `Papawis payment — ${game.title || 'Pickup game'} (${game.date}) — guest: ${signup.guest_name}`
-          : `Papawis payment — ${game.title || 'Pickup game'} (${game.date})`;
-        recordTransaction({
-          id: txId, player_id: signup.player_id, amount: price, type: 'payment',
-          payment_method: '', date: manilaTodayStr(), status: 'confirmed',
-          notes, reference_no: game.id, season: '', category: 'Papawis',
-        });
-        notifyLedgerEvent({ playerId: signup.player_id, type: 'payment', amount: price, notes });
-      }
-      markPapawisSignupPaid(signup.id, txId);
-    }
-  } else {
-    if (signup.paid_tx_id) voidTransaction(signup.paid_tx_id);
-    markPapawisSignupUnpaid(signup.id);
-  }
-  res.json({ ok: true });
-});
-
-// Adopts an *existing* confirmed payment (e.g. one the player submitted through
-// /settle-balance, or an admin entered directly in the ledger) as this signup's paid
-// evidence — unlike the /paid route above, this never creates a new transaction. tx_id
-// comes from the client rather than re-deriving "the" candidate server-side, but is
-// re-validated right before accepting it (that it's really this player's confirmed papawis
-// payment), so a stale suggestion (two browser tabs, or someone else already acted on it)
-// can't slip through between when the page rendered and when this fires.
-//
-// A payment already linked to another signup is allowed to be linked again — "one payment,
-// two games" (e.g. two games back-to-back, paid in one lump sum on the second game's day)
-// — but only when the combined price_per_player of every game it would then cover exactly
-// equals what was actually paid. Otherwise a payment could get silently stretched across
-// more games than it really settled.
-app.post('/admin/papawis/:id/signups/:signupId/link-payment', requireAuth, express.json(), (req, res) => {
-  const game = getPapawisGame(req.params.id);
-  if (!game) return res.status(404).json({ error: 'Not found.' });
-  if (game.status !== 'completed') return res.status(400).json({ error: 'Game must be completed first.' });
-  const signup = getPapawisSignupById(req.params.signupId);
-  if (!signup || signup.game_id !== req.params.id) return res.status(404).json({ error: 'Not found.' });
-  if (signup.paid_at) return res.status(400).json({ error: 'Already marked paid.' });
-
-  const txId = String(req.body.tx_id || '');
-  const tx = getTransactionById(txId);
-  const isPlayersConfirmedPapawisPayment = tx && tx.player_id === signup.player_id
-    && tx.type === 'payment' && tx.status === 'confirmed' && String(tx.category || '').toLowerCase() === 'papawis';
-  // Or the player's payment from the run's day under another category (pwPaymentCandidates):
-  // filed under Papawis as it's linked.
-  const sameDayOther = !isPlayersConfirmedPapawisPayment && getSameDayOtherPayments(signup.player_id, game.date).some(x => x.id === txId);
-  if (!isPlayersConfirmedPapawisPayment && !sameDayOther) return res.status(400).json({ error: 'That payment is no longer available to link — refresh and try again.' });
-
-  const alreadyLinked = getPapawisSignupsByTxId(txId);
-  if (alreadyLinked.length) {
-    const linkedTotal = alreadyLinked.reduce((sum, s) => sum + (Number(getPapawisGame(s.game_id)?.price_per_player) || 0), 0);
-    const combined = linkedTotal + (Number(game.price_per_player) || 0);
-    if (combined !== Number(tx.amount)) {
-      return res.status(400).json({
-        error: `This payment (₱${Number(tx.amount).toLocaleString()}) doesn't match the combined price of the games it would cover (₱${combined.toLocaleString()}).`,
+  if (req.body.paid !== false) {
+    if (signup.paid_at) return res.status(400).json({ error: 'Already paid. Refresh the page.' });
+    const price = Number(game.price_per_player) || 0;
+    const txId = randomBytes(6).toString('hex');
+    if (price > 0) {
+      const notes = signup.guest_name
+        ? `Papawis payment — ${game.title || 'Pickup game'} (${game.date}) — guest: ${signup.guest_name}`
+        : `Papawis payment — ${game.title || 'Pickup game'} (${game.date})`;
+      recordTransaction({
+        id: txId, player_id: signup.player_id, amount: price, type: 'payment',
+        payment_method: String(req.body.method || '').slice(0, 30), date: manilaTodayStr(), status: 'confirmed',
+        notes, reference_no: game.id, season: '', category: 'Papawis',
       });
+      notifyLedgerEvent({ playerId: signup.player_id, type: 'payment', amount: price, notes });
     }
+    markPapawisSignupPaid(signup.id, price > 0 ? txId : '');
+    settlePapawisSlots(signup.player_id);
+    console.log(`[papawis] ${currentAdminActor(req).name} recorded ${price} paid by ${signup.player_id} for run=${game.id} signup=${signup.id}`);
+    return res.json({ ok: true });
   }
-
-  if (sameDayOther) {
-    fileTxUnderPapawis(txId);
-    console.log(`[papawis] ${currentAdminActor(req).name} linked tx=${txId} (was ${tx.category || 'no category'}) to run=${game.id} signup=${signup.id}, filed under Papawis`);
-  }
-  markPapawisSignupPaid(signup.id, txId);
+  const tx = signup.paid_tx_id ? getTransactionById(signup.paid_tx_id) : null;
+  const undoable = tx && tx.status === 'confirmed' && tx.type === 'payment' && tx.reference_no === game.id && getPapawisSignupsByTxId(tx.id).length === 1;
+  if (!undoable) return res.status(400).json({ error: 'This run was paid from their balance, not a payment recorded here. Change it in the ledger.' });
+  voidTransaction(tx.id);
+  console.log(`[papawis] ${currentAdminActor(req).name} removed payment tx=${tx.id} (${tx.amount}) for run=${game.id} signup=${signup.id}`);
   res.json({ ok: true });
 });
 
-// Confirm & link: a payment the player sent (still pending) is confirmed in the ledger, filed
-// under Papawis, and marks their slot paid, in one step (Paolo, 2026-10-31).
+// Confirm a payment the player sent (still pending) from the run's Money tab: filed under
+// Papawis and confirmed; the run turns paid through settlePapawisSlots.
 app.post('/admin/papawis/:id/signups/:signupId/confirm-link', requireAuth, express.json(), (req, res) => {
   const game = getPapawisGame(req.params.id);
   if (!game) return res.status(404).json({ error: 'Not found.' });
   if (game.status !== 'completed') return res.status(400).json({ error: 'Close out the run first.' });
   const signup = getPapawisSignupById(req.params.signupId);
   if (!signup || signup.game_id !== game.id) return res.status(404).json({ error: 'Not found.' });
-  if (signup.paid_at) return res.status(400).json({ error: 'Already marked paid.' });
   const tx = getPendingRunPayments(signup.player_id, game.date).find(x => x.id === String(req.body?.tx_id || ''));
   if (!tx) return res.status(400).json({ error: 'That payment is no longer waiting. Refresh and try again.' });
   setTransactionCategory(tx.id, 'Papawis');
   if (!confirmTransaction(tx.id)) return res.status(400).json({ error: 'Could not confirm that payment.' });
   notifyLedgerEvent({ playerId: tx.player_id, type: tx.type, amount: tx.amount, notes: tx.notes });
-  markPapawisSignupPaid(signup.id, tx.id);
-  console.log(`[papawis] ${currentAdminActor(req).name} confirmed tx=${tx.id} (${tx.amount}, was ${tx.category || 'no category'}) and linked it to run=${game.id} signup=${signup.id}`);
+  console.log(`[papawis] ${currentAdminActor(req).name} confirmed tx=${tx.id} (${tx.amount}, was ${tx.category || 'no category'}) from run=${game.id}`);
   res.json({ ok: true });
 });
 
@@ -29795,6 +29745,9 @@ app.post('/admin/papawis/:id/send-payment-emails', requireAuth, async (req, res)
 });
 
 app.post('/admin/papawis/:id/cancel', requireAuth, (req, res) => {
+  const game = getPapawisGame(req.params.id);
+  if (!game) return res.status(404).json({ error: 'Not found.' });
+  if (game.status === 'completed') return res.status(400).json({ error: 'This run is closed out and charged; it can’t be cancelled.' });
   cancelPapawisGame(req.params.id);
   res.json({ ok: true });
   if (getSetting('papawis_reminders_enabled', '0') === '1') {
@@ -29805,6 +29758,9 @@ app.post('/admin/papawis/:id/cancel', requireAuth, (req, res) => {
 });
 
 app.delete('/admin/papawis/:id', requireAuth, (req, res) => {
+  const game = getPapawisGame(req.params.id);
+  // A closed-out run's charges and payments live in the ledger; deleting the run would orphan them.
+  if (game?.status === 'completed') return res.status(400).json({ error: 'This run is closed out and charged, so it can’t be deleted.' });
   deletePapawisGame(req.params.id);
   res.json({ ok: true });
 });

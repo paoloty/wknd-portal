@@ -50,9 +50,23 @@
         ? (type === 'charge' ? 'Charge ' + Math.max(n, 1) + ' player' + (many ? 's' : '') : 'Record ' + Math.max(n, 1) + ' payment' + (many ? 's' : ''))
         : (type === 'charge' ? 'Add charge' : 'Record payment');
     }
+    // Season follows the category until the admin picks one (views/admin/ledger.js chargeDrawer).
+    var seasonEl = form.querySelector('[data-alg-season]');
+    if (seasonEl) {
+      var catVal = cat ? cat.value : '';
+      var papawis = /^papawis/i.test(catVal);
+      seasonEl.disabled = papawis;
+      seasonEl.title = papawis ? 'Set from the run date' : '';
+      if (papawis) seasonEl.value = '';
+      else if (!seasonEl.hasAttribute('data-touched')) seasonEl.value = catVal === 'Season Fee' || catVal === 'Equipment' ? (seasonEl.getAttribute('data-current') || '') : '';
+      if (!seasonEl.hasAttribute('data-wired')) {
+        seasonEl.setAttribute('data-wired', '');
+        seasonEl.addEventListener('change', function () { seasonEl.setAttribute('data-touched', ''); });
+      }
+    }
     var note = form.querySelector('[data-alg-note]');
     if (note) note.textContent = deposit
-      ? 'A Papawis deposit is always saved as pending. Confirming it later is what gives the player their spot.'
+      ? 'Deposits wait in To confirm. Confirming one gives the player their spot.'
       : (type === 'charge'
         ? 'Confirmed charges notify the player and show on their balance right away.'
         : 'Confirmed payments notify the player. Pending ones wait in To confirm.');

@@ -38,36 +38,29 @@ function runStatus(game, confirmedCount) {
   return ['Open', 'green'];
 }
 
-// Paid status for a confirmed signup on a completed run, with the "possible match" and
-// "one payment, two games" suggestions the old page had (see the route for how they're found).
-export function paidCell(game, s, candidates = [], reusable = [], { unpaidBadge = true } = {}) {
-  const unpaid = unpaidBadge ? badge('Unpaid', 'red') : '';
+// Paid status for a charged slot on a closed-out run. Paid follows the ledger (server.js
+// settlePapawisSlots): a payment confirmed anywhere marks the run paid, so there's nothing to link.
+// money (server.js pwSlotMoney): { pending: the player's payments waiting for a confirm, undoable:
+// paid by this row's own Record payment, free: a free-run voucher }.
+export function paidCell(game, s, money = {}, { unpaidBadge = true } = {}) {
   const base = `/admin/papawis/${game.id}/signups/${s.id}`;
+  if (money.free) return badge('Free run', 'gray');
   if (s.paid_at) {
-    return postBtn('Paid ✓', `${base}/paid`, { kind: 'done', data: { paid: false }, done: `${signupName(s)} marked unpaid.`,
-      confirm: { title: 'Unmark as paid?', body: 'This voids the recorded payment in the ledger.', send: 'Unmark' } });
+    if (!money.undoable) return badge('Paid', 'green');
+    return postBtn('Paid ✓', `${base}/paid`, { kind: 'done', data: { paid: false }, done: 'Payment removed.',
+      confirm: { title: 'Remove this payment?', body: `The ${peso(game.price_per_player)} payment recorded here is voided in the ledger and the run shows unpaid again.`, send: 'Remove payment' } });
   }
-  const mark = label => postBtn(label, `${base}/paid`, { kind: 'secondary', data: { paid: true }, done: `${signupName(s)} marked paid.` });
-  const reuse = reusable.map(c => `<span class="pw-hint pw-hint--blue">Also covers ${peso(c.amount)} paid ${escHtml(fmtDay(c.date))}, already linked to ${escHtml(c.linked_game_title || 'another game')}
-      ${postBtn('Link here too', `${base}/link-payment`, { kind: 'secondary', data: { tx_id: c.id }, done: 'Payment linked.' })}</span>`).join('');
-  // A payment the player sent that's still pending (server.js pwPaymentCandidates): Confirm & link.
-  if (candidates.length === 1 && candidates[0].status === 'pending') {
-    const c = candidates[0];
-    return `<div class="pw-paid">${unpaid}<span class="pw-hint">Sent ${peso(c.amount)} on ${escHtml(fmtDay(c.date))}${c.payment_method ? ` · ${escHtml(c.payment_method)}` : ''} · waiting to confirm</span>
-      <span class="aui-row">${postBtn('Confirm & link', `${base}/confirm-link`, { kind: 'primary', data: { tx_id: c.id }, done: 'Payment confirmed and linked.',
-        confirm: { title: `Confirm ${peso(c.amount)} from ${signupName(s)}?`, body: 'It’s posted to the ledger under Papawis and marks them paid for this run.', send: 'Confirm & link' } })}${mark('Mark paid instead')}</span>${reuse}</div>`;
+  const unpaid = unpaidBadge ? badge('Unpaid', 'red') : '';
+  const pending = money.pending || [];
+  if (pending.length) {
+    const c = pending[0];
+    const more = pending.length > 1 ? ` · <a class="aui-link" href="/admin/ledger/${attr(s.player_id)}" target="_blank" rel="noopener">${pending.length - 1} more</a>` : '';
+    return `<div class="pw-paid">${unpaid}<span class="pw-hint">Sent ${peso(c.amount)} on ${escHtml(fmtDay(c.date))}${c.payment_method ? ` · ${escHtml(c.payment_method)}` : ''} · waiting${more}</span>
+      ${postBtn('Confirm', `${base}/confirm-link`, { kind: 'primary', data: { tx_id: c.id }, done: 'Payment confirmed.',
+        confirm: { title: `Confirm ${peso(c.amount)} from ${signupName(s)}?`, body: 'Only if it arrived. It’s posted to the ledger under Papawis.', send: 'Confirm' } })}</div>`;
   }
-  if (candidates.length === 1) {
-    const c = candidates[0];
-    // Same-day payment under another category (server.js pwPaymentCandidates): linking files it under Papawis.
-    const other = /^papawis/i.test(String(c.category || '')) ? '' : String(c.category || 'no category');
-    return `<div class="pw-paid">${unpaid}<span class="pw-hint">Possible match: ${peso(c.amount)} paid ${escHtml(fmtDay(c.date))}${other ? ` · filed as ${escHtml(other)}` : ''}</span>
-      <span class="aui-row">${postBtn('Link', `${base}/link-payment`, { kind: 'primary', data: { tx_id: c.id }, done: other ? 'Payment linked and filed under Papawis.' : 'Payment linked.' })}${mark('Mark paid instead')}</span>${reuse}</div>`;
-  }
-  if (candidates.length > 1) {
-    return `<div class="pw-paid">${unpaid}<a class="aui-link" href="/admin/ledger/${attr(s.player_id)}" target="_blank" rel="noopener">${candidates.length} unconfirmed payments: check the ledger</a>${mark('Mark paid')}${reuse}</div>`;
-  }
-  return `<div class="pw-paid">${unpaid}${reuse}${mark('Mark paid')}</div>`;
+  return `<div class="pw-paid">${unpaid}${postBtn('Record payment', `${base}/paid`, { kind: 'secondary', data: { paid: true }, done: `${signupName(s)}’s payment recorded.`,
+    confirm: { title: `Record ${peso(game.price_per_player)} from ${signupName(s)}?`, body: 'Use this when they paid you directly (cash or GCash) and didn’t send it on the site.', send: 'Record payment' } })}</div>`;
 }
 
 // Late drops (server.js, 2026-11-01): between the 3-day lock and tip-off, removing a confirmed
@@ -78,7 +71,7 @@ const inLateWindow = (game, s) => game.status === 'open' && s.status === 'confir
   && papawisRunOn(game, game.confirmedNow); // a short run isn't locked: leaving is free
 const LATE_LABEL = { open: ['Slot open', 'amber'], replaced: ['Slot taken', 'green'], charged: ['Charged', 'red'], excused: ['Excused', 'gray'] };
 
-function rosterRow(game, s, { canManage, isConfirmedFull, n, colorByTeam, showPaid, unlinkedByPlayer, reusableByPlayer }) {
+function rosterRow(game, s, { canManage, isConfirmedFull, n, colorByTeam, showPaid, moneyBySignup = {} }) {
   const name = signupName(s);
   const late = inLateWindow(game, s);
   const canNotify = canManage && game.teams_final_at && !s.guest_name && s.status === 'confirmed' && s.team && !s.team_notified_at;
@@ -116,7 +109,7 @@ function rosterRow(game, s, { canManage, isConfirmedFull, n, colorByTeam, showPa
     <td class="pw-roster__n">${canManage ? '<span class="pw-handle" aria-hidden="true" title="Drag to reorder">⠿</span>' : ''}<span class="aui-num">${n}</span></td>
     <td class="is-primary" data-label="Player"><span class="aui-who">${avatar(name, s.guest_name ? '' : colorByTeam[s.team_name] || '', { playerId: s.guest_name ? '' : s.player_id })}<span class="aui-cell__stack"><span class="aui-cell__title">${escHtml(name)}${att ? ` ${badge(att, att === 'No-show' ? 'red' : 'gray')}` : ''}${s.late_outcome === 'charged' ? ` ${badge('Late drop', 'red')}` : ''}</span>${sub ? `<span class="aui-cell__sub">${escHtml(sub)}</span>` : ''}</span>${side ? `<span class="pw-side-inline">${sideBadge(side)}</span>` : ''}</span></td>
     <td class="is-bare is-desk" data-label="Side">${sideBadge(side)}</td>
-    ${showPaid ? `<td class="is-bare" data-label="Paid">${paidCell(game, s, (unlinkedByPlayer[s.player_id] || []), (reusableByPlayer[s.player_id] || []))}</td>` : ''}
+    ${showPaid ? `<td class="is-bare" data-label="Paid">${paidCell(game, s, moneyBySignup[s.id])}</td>` : ''}
     <td class="is-num is-desk" data-label="Signed up">${escHtml(fmtTime(s.signed_up_at))}</td>
     <td class="pw-roster__actions">${actions.join('')}</td>
     <td class="aui-grid__menu">${menu(cleanMenu)}</td>
@@ -227,19 +220,20 @@ function teamsTab(game, roster, { isOpen, isLocked, daysLeft, superAdmin, short 
     ${unassigned.length ? `<section class="pw-team"><header class="pw-team__head"><span>${final ? 'New, no side yet' : 'Unassigned'}</span></header><ul class="pw-team__list"${final ? '' : ' data-team-list=""'}>${unassigned.map(item).join('')}</ul></section>` : ''}`;
 }
 
-function moneyTab(game, { confirmed, isOpen, isCompleted, courtRate, unlinkedByPlayer, reusableByPlayer, colorByTeam }) {
+function moneyTab(game, { confirmed, isOpen, isCompleted, courtRate, moneyBySignup, colorByTeam }) {
   if (game.status === 'cancelled') return emptyState({ title: 'Cancelled', sub: 'No charges were made for this run.' });
   if (isCompleted) {
-    const paid = confirmed.filter(s => s.paid_at).length;
+    const billed = confirmed.filter(s => !moneyBySignup[s.id]?.free);
+    const paid = billed.filter(s => s.paid_at).length;
     const breakdown = game.actual_total
       ? `${peso(game.court_rate_per_hour)}/hr × ${game.session_hours || 0} h${game.has_referee ? ` + referee ${peso(game.referee_rate_per_hour)}/hr × ${game.session_hours || 0} h` : ''} = ${peso(game.actual_total)}${game.min_per_player ? ` · minimum ${peso(game.min_per_player)} per player` : ''}` : '';
-    return `${statStrip([{ label: 'Per player', value: peso(game.price_per_player) }, { label: 'Charged', value: String(confirmed.length) }, { label: 'Paid', value: String(paid), of: `/${confirmed.length}` },
-        { label: 'Still owed', value: peso((confirmed.length - paid) * (game.price_per_player || 0)) }])}
+    return `${statStrip([{ label: 'Per player', value: peso(game.price_per_player) }, { label: 'Charged', value: String(billed.length) }, { label: 'Paid', value: String(paid), of: `/${billed.length}` },
+        { label: 'Still owed', value: peso((billed.length - paid) * (game.price_per_player || 0)) }])}
       ${breakdown ? `<p class="aui-muted" style="margin:0">${escHtml(breakdown)}</p>` : ''}
       ${section({ title: 'Payments', asideHtml: postBtn('Email payment reminders', `/admin/papawis/${game.id}/send-payment-emails`, { done: 'Payment emails sent.',
-          confirm: { title: `Email everyone charged (${confirmed.length}) their total?`, body: 'Each gets what they owe for this run and a link to settle up. Nobody is charged again.', send: 'Send emails' } }),
-        bodyHtml: rosterTable(game, [{ status: 'confirmed', label: `Charged · ${confirmed.length}`, rows: confirmed, empty: 'Nobody was charged.' }],
-          { canManage: false, showPaid: true, isConfirmedFull: true, colorByTeam, unlinkedByPlayer, reusableByPlayer }) })}`;
+          confirm: { title: `Email everyone charged (${billed.length}) their total?`, body: 'Each gets what they owe for this run and a link to settle up. Nobody is charged again.', send: 'Send emails' } }),
+        bodyHtml: rosterTable(game, [{ status: 'confirmed', label: `Charged · ${billed.length}`, rows: confirmed, empty: 'Nobody was charged.' }],
+          { canManage: false, showPaid: true, isConfirmedFull: true, colorByTeam, moneyBySignup }) })}`;
   }
   // Open run: the close-out calculator (public/admin-papawis.js keeps the numbers live).
   const saved = hasSavedPapawisAmount(game);
@@ -355,7 +349,7 @@ function settingsTab(game, courts, { isOpen }) {
       ${isOpen ? `<div class="aui-row-between"><span class="aui-cell__stack"><span class="aui-cell__title">Cancel this run</span><span class="aui-cell__sub">Nobody is charged. With reminder emails on, everyone listed gets a cancellation email.</span></span>
         ${postBtn('Cancel run…', `/admin/papawis/${game.id}/cancel`, { kind: 'danger', done: 'Run cancelled.', confirm: { title: 'Cancel this run?', body: 'Nobody is charged. Everyone listed is told if reminder emails are on.', send: 'Cancel run' } })}</div>` : ''}
       <div class="aui-row-between"><span class="aui-cell__stack"><span class="aui-cell__title">Delete this run</span><span class="aui-cell__sub">Removes the run and every sign-up. Can’t be undone.</span></span>
-        ${postBtn('Delete run…', `/admin/papawis/${game.id}`, { kind: 'danger', method: 'DELETE', then: '/admin/papawis', done: 'Run deleted.', confirm: { title: 'Delete this run for good?', body: 'All sign-ups go with it. This can’t be undone.', send: 'Delete' } })}</div>
+        ${game.status === 'completed' ? '' : postBtn('Delete run…', `/admin/papawis/${game.id}`, { kind: 'danger', method: 'DELETE', then: '/admin/papawis', done: 'Run deleted.', confirm: { title: 'Delete this run for good?', body: 'All sign-ups go with it. This can’t be undone.', send: 'Delete' } })}</div>
     </div>`;
   return formCard([
     formSection({ title: 'Run details', sub: 'Court, time and size. Players with a time or court change get told if reminder emails are on.', bodyHtml: details }),
@@ -366,7 +360,7 @@ function settingsTab(game, courts, { isOpen }) {
 }
 
 export function adminPapawisRunBody({
-  game, signups = [], players = [], activity = [], daysLeft = Infinity, unlinkedByPlayer = {}, reusableByPlayer = {}, courtRate = null,
+  game, signups = [], players = [], activity = [], daysLeft = Infinity, moneyBySignup = {}, courtRate = null,
   minDeposit = null, unconfirmedDepositByPlayer = {}, courts = [], broadcast = null, superAdmin = false, tab = 'roster', teamRoster = [], colorByTeam = {}, colorById = {}, ver = '',
   lateDrops = [],
 }) {
@@ -429,7 +423,7 @@ export function adminPapawisRunBody({
   const current = tabs.some(t => t[0] === tab) ? tab : 'roster';
   const tabsHtml = pageTabs(tabs.map(([k, label, count]) => ({ label, count, href: `/admin/papawis/${game.id}${k === 'roster' ? '' : `?tab=${k}`}`, active: k === current })));
 
-  const rosterOpts = { canManage, isConfirmedFull, colorByTeam, showPaid: false, unlinkedByPlayer, reusableByPlayer };
+  const rosterOpts = { canManage, isConfirmedFull, colorByTeam, showPaid: false, moneyBySignup };
   const content = {
     roster: () => [
       isOpen ? pendingDeposits(game, pending, minDeposit, unconfirmedDepositByPlayer) : '', // confirming a deposit works while locked too
@@ -442,7 +436,7 @@ export function adminPapawisRunBody({
     ].join(''),
     teams: () => teamsTab(game, teamRoster, { isOpen, isLocked, daysLeft, superAdmin, short }),
     // Late drops no one took were charged at close-out: on the bill with everyone who played.
-    money: () => moneyTab(game, { confirmed: isCompleted ? [...confirmed, ...lateDrops.filter(d => d.late_outcome === 'charged')] : confirmed, isOpen, isCompleted, courtRate, unlinkedByPlayer, reusableByPlayer, colorByTeam }),
+    money: () => moneyTab(game, { confirmed: isCompleted ? [...confirmed, ...lateDrops.filter(d => d.late_outcome === 'charged')] : confirmed, isOpen, isCompleted, courtRate, moneyBySignup, colorByTeam }),
     messages: () => messagesTab(game, broadcast, { isOpen, isLocked, isCompleted }),
     activity: () => activityTab(activity),
     settings: () => settingsTab(game, courts, { isOpen }),

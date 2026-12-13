@@ -200,47 +200,50 @@ function amountsTab(run, d) {
     </div>`;
 }
 
-// After the game: who paid. Mark paid records the payment in the ledger, as on the site.
+// After the game: who paid. Paid follows the ledger (server.js settlePapawisSlots), as on the site:
+// a payment confirmed anywhere marks the run paid, so there's nothing to link here.
 function moneyTab(run, d) {
   if (run.cancelled) return '<div class="empty">Cancelled. Nobody was charged for this run.</div>';
   if (!run.completed) return amountsTab(run, d);
-  const { confirmed } = d;
-  const paid = confirmed.filter(s => s.paid).length;
-  const rows = confirmed.map(s => {
+  const charged = d.charged || [];
+  const billed = charged.filter(s => !s.free);
+  const unpaid = billed.filter(s => !s.paid);
+  const rows = charged.map(s => {
     const base = `/admin/papawis/${run.id}/signups/${s.id}`;
-    let right, sub;
-    if (s.paid) {
+    let right = '', sub, tone = '';
+    if (s.free) sub = 'Free run (voucher)';
+    else if (s.paid) {
       sub = s.teamName;
-      right = postBtn(`${icons.check}Paid`, `${base}/paid`, { cls: 'adm-pill adm-pill--done', body: { paid: false }, done: `${s.name} marked unpaid`, ask: `Unmark ${s.name} as paid? This voids the recorded payment in the ledger.` });
-    } else if (s.match === 1 && s.matchPending) {
-      // Sent by the player, waiting for an admin: confirm it and link it in one tap.
-      sub = `Sent ${peso(s.matchAmount)} on ${s.matchDate}${s.matchMethod ? ` · ${s.matchMethod}` : ''} · waiting to confirm`;
-      right = postBtn('Confirm', `${base}/confirm-link`, { cls: 'adm-pill', body: { tx_id: s.matchId }, done: `${s.name}'s payment confirmed`,
-        ask: `Confirm ${s.name}'s ${peso(s.matchAmount)} payment from ${s.matchDate}? It's posted to the ledger under Papawis and marks them paid for this run.` });
-    } else if (s.match === 1) {
-      sub = `Possible match: ${peso(s.matchAmount)} paid ${s.matchDate}${s.matchCat ? ` · filed as ${s.matchCat}` : ''}`;
-      right = postBtn('Link', `${base}/link-payment`, { cls: 'adm-pill', body: { tx_id: s.matchId }, done: 'Payment linked',
-        ask: s.matchCat ? `Link ${s.name}'s ${peso(s.matchAmount)} payment from ${s.matchDate} to this run? It moves from ${s.matchCat} to Papawis in the ledger.` : '' });
+      if (s.undoable) right = postBtn(`${icons.check}Paid`, `${base}/paid`, { cls: 'adm-pill adm-pill--done', body: { paid: false }, done: 'Payment removed',
+        ask: `Remove the ${peso(run.price)} payment recorded for ${s.name}? It's voided in the ledger and the run shows unpaid again.` });
+      else right = `<span class="adm-pill adm-pill--done">${icons.check}Paid</span>`;
+    } else if (s.pendingId) {
+      // Sent by the player, waiting for an admin: Confirm posts it under Papawis.
+      tone = 'adm-amber';
+      sub = `Sent ${peso(s.pendingAmount)} on ${s.pendingDate}${s.pendingMethod ? ` · ${s.pendingMethod}` : ''} · waiting${s.pendingCount > 1 ? ` · ${s.pendingCount - 1} more` : ''}`;
+      right = postBtn('Confirm', `${base}/confirm-link`, { cls: 'adm-pill', body: { tx_id: s.pendingId }, done: `${s.name}'s payment confirmed`,
+        ask: `Confirm ${s.name}'s ${peso(s.pendingAmount)} payment from ${s.pendingDate}? Only if it arrived. It's posted to the ledger under Papawis.` });
     } else {
-      sub = s.match > 1 ? `Owes ${peso(run.price)} · ${s.match} payments sent: check them on the full site` : `Owes ${peso(run.price)}`;
-      right = postBtn('Mark paid', `${base}/paid`, { cls: 'adm-pill adm-pill--quiet', body: { paid: true }, done: `${s.name} marked paid`, ask: `Mark ${s.name} as paid ${peso(run.price)}? This records the payment in the ledger.` });
+      tone = 'adm-due';
+      sub = `Owes ${peso(run.price)}${s.lateCharged ? ' · gave the slot back late' : ''}`;
+      right = postBtn('Record payment', `${base}/paid`, { cls: 'adm-pill adm-pill--quiet', body: { paid: true }, done: `${s.name}'s payment recorded`,
+        ask: `Record ${peso(run.price)} paid by ${s.name}? Use this when they paid you directly and didn't send it on the app.` });
     }
     return `<div class="cell adm-pay">
       ${appAvatar({ playerId: s.face.playerId, initials: s.face.ini, ring: s.face.color, photoUrl: s.face.photoUrl })}
-      <span class="cell__t"><span class="adm-name">${esc(s.name)}${attPill(s)}</span><small class="${s.paid ? '' : s.match === 1 ? 'adm-amber' : 'adm-due'}">${esc(s.guest ? [sub, `Guest of ${s.sponsor}`].filter(Boolean).join(' · ') : sub || ' ')}</small></span>
+      <span class="cell__t"><span class="adm-name">${esc(s.name)}${attPill(s)}</span><small class="${tone}">${esc(s.guest ? [sub, `Guest of ${s.sponsor}`].filter(Boolean).join(' · ') : sub || ' ')}</small></span>
       ${right}
     </div>`;
   }).join('');
-  const owed = confirmed.length - paid;
   return `<div class="group adm-stats">
       <div><span>Per player</span><b class="num">${peso(run.price)}</b></div>
-      <div><span>Paid</span><b class="num">${paid}<small>/${confirmed.length}</small></b></div>
-      <div><span>Still owed</span><b class="num">${peso(owed * run.price)}</b></div>
+      <div><span>Paid</span><b class="num">${billed.length - unpaid.length}<small>/${billed.length}</small></b></div>
+      <div><span>Still owed</span><b class="num">${peso(unpaid.length * run.price)}</b></div>
     </div>
     <div class="sec adm-sec">Payments</div>
     <div class="group">${rows || '<div class="cell adm-empty">Nobody was charged.</div>'}</div>
-    ${owed ? `<div class="adm-actions">${postBtn(`Email payment reminders · ${owed}`, `/admin/papawis/${run.id}/send-payment-emails`, { cls: 'btn', done: 'Payment emails sent',
-      ask: `Email everyone charged (${confirmed.length}) their total? Each gets what they owe for this run and a link to settle up. Nobody is charged again.` })}</div>` : ''}`;
+    ${unpaid.length ? `<div class="adm-actions">${postBtn(`Email payment reminders · ${unpaid.length}`, `/admin/papawis/${run.id}/send-payment-emails`, { cls: 'btn', done: 'Payment emails sent',
+      ask: `Email everyone charged (${billed.length}) their total? Each gets what they owe for this run and a link to settle up. Nobody is charged again.` })}</div>` : ''}`;
 }
 
 // The announcement, the Messenger post and the slot-opened alerts.

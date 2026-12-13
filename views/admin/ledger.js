@@ -80,7 +80,7 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
   return `<div class="alg-queue">${pending.map(tx => {
     const name = displayPlayerName(tx.player_name || '');
     const cat = canonCategory(tx.category);
-    const what = [tx.type === 'charge' ? 'Charge' : methodLabel(tx.payment_method) || 'Payment', fmtDate(tx.date), tx.reference_no ? `Ref ${tx.reference_no}` : ''].filter(Boolean).join(' · ');
+    const what = [tx.type === 'charge' ? 'Charge' : methodLabel(tx.payment_method) || 'Payment', fmtDate(tx.date), refLabel(tx)].filter(Boolean).join(' · ');
     const opts = [['', 'No category'], ...PAYMENT_CATEGORIES.map(c => [c, c])];
     return `<form class="alg-q" data-json-action="/admin/ledger/transaction/${attr(tx.id)}/confirm" data-done="${attr(`Confirmed ${name}’s ${peso(tx.amount)}.`)}">
       ${showName ? avatar(name, colorById[tx.player_id] || '', { size: 34, playerId: tx.player_id }) : ''}
@@ -98,15 +98,21 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
   }).join('')}</div>`;
 }
 
+// reference_no holds a run id on Papawis rows (the notes already name the run), a listing or
+// case id on marketplace and fine rows, and the GCash reference on payments players send. Only
+// the last is worth showing.
+const refLabel = tx => (tx.reference_no && /^(papawis|marketplace|penalty)/i.test(String(tx.category || '')) ? '' : tx.reference_no ? `Ref ${tx.reference_no}` : '');
+
 // ⋯ menu for one transaction (drawer list and the full history grid).
 function txMenu(tx) {
   const amt = peso(tx.amount);
   return [
     tx.status === 'pending' ? { label: 'Confirm', post: `/admin/ledger/transaction/${tx.id}/confirm`, body: { category: canonCategory(tx.category) || tx.category || '' }, done: `Confirmed ${amt}.` } : null,
     tx.status !== 'voided' ? { label: 'Void', post: `/admin/ledger/transaction/${tx.id}/void`, done: 'Voided.', confirm: { title: `Void this ${amt} ${tx.type}?`, body: 'It stays in the history but never counts toward the balance.', send: 'Void' } } : null,
-    'sep',
-    { label: 'Delete', post: `/admin/ledger/transaction/${tx.id}`, method: 'DELETE', danger: true, done: 'Deleted.', confirm: { title: `Delete this ${amt} ${tx.type}?`, body: 'It disappears from the history for good. Void keeps a record instead.', send: 'Delete' } },
-  ];
+    // Confirmed rows are voided, never deleted (server.js): Delete is for pending and voided ones.
+    tx.status !== 'confirmed' ? 'sep' : null,
+    tx.status !== 'confirmed' ? { label: 'Delete', post: `/admin/ledger/transaction/${tx.id}`, method: 'DELETE', danger: true, done: 'Deleted.', confirm: { title: `Delete this ${amt} ${tx.type}?`, body: 'It disappears from the history for good.', send: 'Delete' } } : null,
+  ].filter(Boolean);
 }
 
 const txTitle = tx => canonCategory(tx.category) || tx.category || tx.notes || (tx.type === 'charge' ? 'Charge' : 'Payment');
@@ -116,7 +122,10 @@ const STATUS = { pending: ['Pending', 'amber'], voided: ['Voided', 'gray'], conf
 // ── The charge / payment drawer (list page: many players; player page: one) ──────────────
 function chargeDrawer({ id, action, seasons, season, players = null, playerId = '', playerName = '' }) {
   const today = new Date().toISOString().slice(0, 10);
-  const seasonOpts = [...new Set([season, ...seasons].filter(Boolean).map(String))].map(s => [s, `Season ${s}`]);
+  // "No season" first (money audit, Paolo 2026-12-13). public/admin-ledger.js picks the season from
+  // the category: the current one for Season Fee and Equipment, set from the run for Papawis, else none.
+  const current = String(season || seasons[0] || '');
+  const seasonOpts = [['', 'No season'], ...[...new Set([season, ...seasons].filter(Boolean).map(String))].map(s => [s, `Season ${s}`])];
   const who = players
     ? `<fieldset class="alg-fs" data-alg-picked-fs disabled hidden><div class="aui-field is-wide"><span class="aui-field__label">Players</span><div class="alg-picked" data-alg-picked></div></div></fieldset>
        <fieldset class="alg-fs" data-alg-picker-fs>${playerPicker({ name: 'player_ids[]', label: 'Players', options: players, placeholder: 'Type a name' })}</fieldset>`
@@ -130,7 +139,7 @@ function chargeDrawer({ id, action, seasons, season, players = null, playerId = 
       ${field({ label: 'Status', name: 'status', type: 'select', value: 'confirmed', options: [['confirmed', 'Confirmed'], ['pending', 'Pending']], attrs: 'data-alg-status' })}
       ${field({ label: 'Date', name: 'date', type: 'date', value: today, required: true })}
       ${field({ label: 'Method', name: 'payment_method', type: 'select', value: 'gcash', options: METHODS })}
-      ${field({ label: 'Season', name: 'season', type: 'select', value: season || seasonOpts[0]?.[0] || '', options: seasonOpts.length ? seasonOpts : [['', 'None']] })}
+      ${field({ label: 'Season', name: 'season', type: 'select', value: '', options: seasonOpts, attrs: `data-alg-season data-current="${attr(current)}"` })}
       ${field({ label: 'Reference no.', name: 'reference_no', placeholder: 'Optional' })}
       ${field({ label: 'Notes', name: 'notes', wide: true, placeholder: 'Shown to the player' })}`)}
     <p class="alg-note" data-alg-note></p>
@@ -341,13 +350,13 @@ export function adminLedgerPlayerBody({ player, fin = {}, transactions = [], sea
       { key: 'date', label: 'Date', nowrap: true, bare: true, sort: t => `${t.date}|${String(1e6 - t._i).padStart(7, '0')}`, cell: t => escHtml(fmtDate(t.date)) },
       { key: 'what', label: 'What', primary: true, sort: t => txTitle(t).toLowerCase(),
         cell: t => {
-          const sub = [t.type === 'charge' ? 'Charge' : 'Payment', t.category && t.notes ? t.notes : '', t.reference_no ? `Ref ${t.reference_no}` : ''].filter(Boolean).join(' · ');
+          const sub = [t.type === 'charge' ? 'Charge' : 'Payment', t.category && t.notes ? t.notes : '', refLabel(t)].filter(Boolean).join(' · ');
           return `<span class="aui-cell__stack"><span class="aui-cell__title">${escHtml(txTitle(t))}</span><span class="aui-cell__sub">${escHtml(sub)}${isSafeScreenshot(t.screenshot_url) ? ` · ${shotLink(t)}` : ''}</span></span>`;
         } },
       { key: 'amount', label: 'Amount', num: true, bare: true, sort: t => (t.type === 'charge' ? -1 : 1) * t.amount, cell: txAmount },
       // Badge only the states that need a look (like the drawer); confirmed is the norm.
       { key: 'status', label: 'Status', bare: true, sort: t => t.status, cell: t => (t.status === 'confirmed' ? '<span class="aui-muted alg-desk">Confirmed</span>' : badge(...(STATUS[t.status] || STATUS.pending))) },
-      { key: 'season', label: 'Season', phone: false, sort: t => Number(t.season) || 0, cell: t => (t.season ? escHtml(`S${t.season}`) : '<span class="aui-muted">—</span>') },
+      { key: 'season', label: 'Season', phone: false, sort: t => Number(t.season) || 0, cell: t => (t.season ? escHtml(`S${t.season}`) : '<span class="aui-muted">No season</span>') },
       { key: 'method', label: 'Method', phone: false, cell: t => (t.payment_method ? escHtml(methodLabel(t.payment_method)) : '<span class="aui-muted">—</span>') },
     ],
     rowMenu: txMenu,

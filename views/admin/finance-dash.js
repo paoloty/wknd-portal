@@ -80,7 +80,7 @@ function recentActivity(list, season) {
   }).join(''));
 }
 
-export function adminFinanceDashBody({ seasons = [], season = '', summary = {}, quota = 0, quotaPlayerCount = 0, quotaPaid = 0, balMap = {}, players = [], allPlayers = [], pending = [], categoryTotals = [], teamTotals = [], recentTx = [], colorById = {} }) {
+export function adminFinanceDashBody({ seasons = [], season = '', summary = {}, noSeason = null, quota = 0, quotaPlayerCount = 0, quotaPaid = 0, balMap = {}, players = [], allPlayers = [], pending = [], categoryTotals = [], teamTotals = [], recentTx = [], colorById = {} }) {
   const owing = allPlayers.map(p => ({ player: p, bal: Number(balMap[p.id]?.balance) || 0 })).filter(x => x.bal > EPS).sort((a, b) => b.bal - a.bal);
   const owed = owing.reduce((t, x) => t + x.bal, 0);
   const paid = Number(summary.total_paid) || 0;
@@ -92,7 +92,9 @@ export function adminFinanceDashBody({ seasons = [], season = '', summary = {}, 
 
   const kpis = [
     kpi({ label: 'Still owed', value: peso(owed), delta: `${plural(owing.length, 'player')} · all time` }),
-    season ? kpi({ label: 'Collected', value: peso(paid), delta: charged > 0 ? `${Math.round((paid / charged) * 100)}% of what was charged` : `Season ${season}` }) : '',
+    kpi({ label: 'Collected', value: peso(paid), delta: season
+      ? (charged > 0 ? `${Math.round((paid / charged) * 100)}% of what was charged` : `Season ${season}`)
+      : `all time${Number(noSeason?.total_paid) > 0 ? ` · ${peso(noSeason.total_paid)} not tied to a season` : ''}` }),
     season && players.length ? kpi({ label: 'Fully paid', value: String(settled), of: `/ ${players.length}`, delta: `Season ${season}` }) : '',
   ].join('');
 
@@ -107,9 +109,9 @@ export function adminFinanceDashBody({ seasons = [], season = '', summary = {}, 
     ${season ? feeProgress(quota, quotaPlayerCount, quotaPaid) : ''}
     <div class="amny-two">
       ${section({ title: 'Owes the most', note: `· top ${Math.min(owing.length, 5)} of ${owing.length}`, bodyHtml: owesMost(owing.slice(0, 5), colorById, season) })}
-      ${section({ title: 'By team', bodyHtml: byTeam(teamTotals) })}
+      ${section({ title: 'By team', note: '· all time', bodyHtml: byTeam(teamTotals) })}
     </div>
-    ${season ? section({ title: 'By category', note: `· Season ${season}`, bodyHtml: byCategory(categoryTotals) }) : ''}
+    ${section({ title: 'By category', note: season ? `· Season ${season}` : '· all time', bodyHtml: byCategory(categoryTotals) })}
     ${section({ title: 'Recent activity', bodyHtml: recentActivity(recentTx, season) })}
   </div>`;
 }
