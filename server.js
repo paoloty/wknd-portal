@@ -23,6 +23,7 @@ import {
   buildBirthdayEmail, sendBirthdayEmail, logBirthdayEventFor,
 } from './lib/birthday.js';
 import { detectBogusFlags } from './lib/registration-flags.js';
+import { findDuplicates, suggestEmailFix } from './lib/registration-dupes.js';
 import { setPasswordPage, setPasswordDonePage } from './views/set-password.js';
 import { forgotPasswordPage, forgotPasswordSentPage } from './views/forgot-password.js';
 import sharp from 'sharp';
@@ -24253,6 +24254,14 @@ app.post('/register', (req, res) => {
       body: registerPage({ error: 'Type your full legal name as your signature on the waiver.', prefill, hypeAvatars, playerCount }) }));
   }
 
+  // A mistyped email domain (gmail.con, gmai.com, yahoo.vom) is how most double accounts
+  // started: the approval email bounced, so they registered again.
+  const emailFix = suggestEmailFix(email);
+  if (emailFix) {
+    return res.send(renderAuth(req, { title: 'Join WKND Basketball', currentPath: '/register',
+      body: registerPage({ error: `Check your email, bestie. Did you mean ${emailFix}?`, prefill: { ...prefill, email: emailFix }, hypeAvatars, playerCount }) }));
+  }
+
   // Check for duplicate email
   const existing = getRegistrationByEmail(email.trim().toLowerCase());
   if (existing) {
@@ -24261,6 +24270,20 @@ app.post('/register', (req, res) => {
   }
 
   const full_name = `${last_name.trim().toUpperCase()}, ${first_name.trim()}`;
+
+  // Same person, other details (same phone, same name + birthday, near-identical email):
+  // send them to the account they already have. A rejected application doesn't block a new
+  // one; the admin queue still flags it as a possible duplicate.
+  const twin = findDuplicates({ full_name, email, phone, birthday: birthday.trim() }, getAllRegistrations())
+    .find(d => d.reg.status === 'pending' || d.reg.status === 'approved');
+  if (twin) {
+    const where = maskEmail(twin.reg.email);
+    const msg = twin.reg.status === 'pending'
+      ? `You already applied with ${where}, bestie. Sit tight, we'll email you there once you're approved.`
+      : `You already have an account with ${where}. Log in, or use Forgot password if you can't get in.`;
+    return res.send(renderAuth(req, { title: 'Join WKND Basketball', currentPath: '/register',
+      body: registerPage({ error: msg, prefill, hypeAvatars, playerCount }) }));
+  }
   const regId = crypto.randomUUID();
 
   insertRegistration({
