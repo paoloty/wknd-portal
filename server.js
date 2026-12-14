@@ -16,7 +16,7 @@ import session from 'express-session';
 import SqliteStore from 'better-sqlite3-session-store';
 import CleanCSS from 'clean-css';
 import { parseWriteup } from './lib/writeup.js';
-import { sendMail, approvedEmail, rejectedEmail, resetPasswordEmail, seasonQualifiedEmail, seasonNotSelectedEmail, paymentSubmittedEmail, jerseyRequestEmail, picksReminderEmail, podiumReminderEmail, ADMIN_TEST_EMAIL } from './lib/mailer.js';
+import { sendMail, approvedEmail, rejectedEmail, resetPasswordEmail, seasonQualifiedEmail, seasonNotSelectedEmail, paymentSubmittedEmail, moneyDigestEmail, jerseyRequestEmail, picksReminderEmail, podiumReminderEmail, ADMIN_TEST_EMAIL } from './lib/mailer.js';
 import { PICKS_PRIZE_LINE, picksUnsubscribeUrl, verifyPicksUnsubscribe, picksEmailFacts, writePicksEmail } from './lib/picks-email.js';
 import {
   birthdaysAround, runBirthdayAutomation, autoSendState, birthdayFacts, defaultBirthdayMessage, writeBirthdayMessage,
@@ -219,7 +219,7 @@ import { adminFinanceDashBody } from './views/admin/finance-dash.js';
 import { adminFinanceGcashBody } from './views/admin/finance-gcash.js';
 import { adminHomeBody } from './views/admin/home.js';
 import { sendBroadcast, startCampaign, finishCampaign, unsubscribeHeaders, leagueUnsubscribeUrl, verifyLeagueUnsubscribe, underEmailCaps } from './lib/broadcast.js';
-import { sendBalanceReminder, balanceStanding, runBanSweep, OVERDUE_DAYS } from './lib/balance-reminders.js';
+import { sendBalanceReminder, balanceStanding, runBanSweep, inQuietHours, OVERDUE_DAYS } from './lib/balance-reminders.js';
 import {
   fileCase, openCase, decideCase, voidCase, changeCaseCategory, appealCase, decideAppeal, appealVotes, appealReady, eligibleAppealHeads,
   respondToCase, headVoteBlock, adminActBlock, appealHeadBlock, canDecideNow, decideOpensAt, suspensionStanding, syncSuspensions,
@@ -25430,6 +25430,7 @@ app.post('/activate/liveness-token', express.json(), async (req, res) => {
 import { settleBalancePage } from './views/settle-balance.js';
 import { appAdminPaymentsPage } from './views/app/admin-payments.js';
 import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
+import { sendMoneyDigest } from './lib/money-digest.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
 import { playerMoneyView, suggestPaymentCategory } from './lib/money-view.js';
 
@@ -31080,20 +31081,33 @@ function runBirthdayJobs() {
 setTimeout(runBirthdayJobs, 60 * 1000);
 setInterval(runBirthdayJobs, BIRTHDAY_AUTOMATION_CHECK_MS);
 
+// The weekly money digest (lib/money-digest.js): Mondays from 9 AM Manila, production only.
+function runMoneyDigest() {
+  if (process.env.NODE_ENV !== 'production') return;
+  sendMoneyDigest({
+    recipients: getFinanceAdminRegistrations().filter(r => r.player_id).map(r => ({ playerId: r.player_id })),
+    sendMail, emailFor: moneyDigestEmail, ledgerUrl: `${SITE_ORIGIN}/admin/ledger`,
+  }).then(r => { if (r.bells) console.log(`[money digest] ${r.bells} bell(s), ${r.sent} email(s): ${r.line}`); })
+    .catch(e => console.error('[money digest] failed:', e.message));
+}
+setTimeout(runMoneyDigest, 3 * 60 * 1000);
+setInterval(runMoneyDigest, 60 * 60 * 1000);
+
 // Automatic balance bans and lifts (lib/balance-reminders.js runBanSweep): at start, hourly
 // (a warning deadline passing), and after any admin ledger or Papawis change (a confirmed
 // payment lifts the ban straight away; see the /admin hook near the admin-action logger).
 // No email: bells only.
 // Unpaid fines past due (lib/conduct.js runFineSweep) ride along, with suspensions just served.
 function runBanJobs() {
+  const quiet = inQuietHours();
   try {
-    const { banned, lifted } = runBanSweep();
+    const { banned, lifted } = runBanSweep({ quiet });
     if (banned.length || lifted.length) console.log(`[bans] banned ${banned.length}, lifted ${lifted.length}`);
     for (const id of banned) logSystem('auto_ban', { player_id: id });
     for (const id of lifted) logSystem('auto_ban_lifted', { player_id: id });
   } catch (e) { console.error('[bans] sweep failed:', e.message); }
   try {
-    const { banned, lifted } = runFineSweep();
+    const { banned, lifted } = runFineSweep({ quiet });
     if (banned.length || lifted.length) console.log(`[fines] banned ${banned.length}, lifted ${lifted.length}`);
     for (const id of banned) logSystem('auto_ban', { player_id: id, kind: 'fine' });
     for (const id of lifted) logSystem('auto_ban_lifted', { player_id: id, kind: 'fine' });
