@@ -92,7 +92,9 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
       <b class="alg-q__amt">${peso(tx.amount)}</b>
       <span class="alg-q__actions">
         <button type="submit" class="aui-btn aui-btn--primary aui-btn--sm alg-q__go">Confirm</button>
-        ${button('Void', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(tx.id)}/void" data-done="Voided." data-confirm data-confirm-title="${attr(`Void ${name}’s ${peso(tx.amount)}?`)}" data-confirm-body="It stays in the history but never counts toward the balance." data-confirm-send="Void"` })}
+        ${tx.type === 'payment'
+          ? button('Not received', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(tx.id)}/void" data-done="Marked not received." data-confirm data-confirm-title="${attr(`Didn’t get ${name}’s ${peso(tx.amount)}?`)}" data-confirm-body="${attr(`We’ll tell ${name} we couldn’t find it. It stays in the history but never counts.`)}" data-confirm-send="Not received"` })
+          : button('Void', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(tx.id)}/void" data-done="Voided." data-confirm data-confirm-title="${attr(`Void ${name}’s ${peso(tx.amount)}?`)}" data-confirm-body="It stays in the history but never counts toward the balance." data-confirm-send="Void"` })}
       </span>
     </form>`;
   }).join('')}</div>`;
@@ -108,13 +110,16 @@ function txMenu(tx) {
   const amt = peso(tx.amount);
   return [
     tx.status === 'pending' ? { label: 'Confirm', post: `/admin/ledger/transaction/${tx.id}/confirm`, body: { category: canonCategory(tx.category) || tx.category || '' }, done: `Confirmed ${amt}.` } : null,
-    tx.status !== 'voided' ? { label: 'Void', post: `/admin/ledger/transaction/${tx.id}/void`, done: 'Voided.', confirm: { title: `Void this ${amt} ${tx.type}?`, body: 'It stays in the history but never counts toward the balance.', send: 'Void' } } : null,
+    // A confirmed row needs a reason (kept on the row, shown in the history: money plan phase 1).
+    tx.status !== 'voided' ? { label: 'Void', post: `/admin/ledger/transaction/${tx.id}/void`, done: 'Voided.', confirm: { title: `Void this ${amt} ${tx.type}?`, body: 'It stays in the history but never counts toward the balance.', send: 'Void', reason: tx.status === 'confirmed' ? 'Why? (kept in the history)' : '' } } : null,
     // Confirmed rows are voided, never deleted (server.js): Delete is for pending and voided ones.
     tx.status !== 'confirmed' ? 'sep' : null,
     tx.status !== 'confirmed' ? { label: 'Delete', post: `/admin/ledger/transaction/${tx.id}`, method: 'DELETE', danger: true, done: 'Deleted.', confirm: { title: `Delete this ${amt} ${tx.type}?`, body: 'It disappears from the history for good.', send: 'Delete' } } : null,
   ].filter(Boolean);
 }
 
+// "Voided: wrong amount" under a voided row.
+const voidNote = tx => (tx.status === 'voided' && tx.void_reason ? `Voided: ${tx.void_reason}` : '');
 const txTitle = tx => canonCategory(tx.category) || tx.category || tx.notes || (tx.type === 'charge' ? 'Charge' : 'Payment');
 const txAmount = tx => `<b class="alg-amt ${tx.status === 'voided' ? 'is-void' : tx.type === 'charge' ? 'aui-neg' : 'aui-pos'}">${tx.type === 'charge' ? '−' : '+'}${peso(tx.amount)}</b>`;
 const STATUS = { pending: ['Pending', 'amber'], voided: ['Voided', 'gray'], confirmed: ['Confirmed', 'green'] };
@@ -272,7 +277,7 @@ function playerDrawer({ player, fin, transactions, seasonPaid, feePaid, standing
   const recent = transactions.slice(0, 8);
   const list = recent.length
     ? `<div class="alg-txs">${recent.map(tx => {
-        const sub = [tx.type === 'charge' ? 'Charge' : 'Payment', fmtDate(tx.date), tx.season ? `S${tx.season}` : '', tx.reference_no ? `Ref ${tx.reference_no}` : ''].filter(Boolean).join(' · ');
+        const sub = [tx.type === 'charge' ? 'Charge' : 'Payment', fmtDate(tx.date), tx.season ? `S${tx.season}` : '', refLabel(tx), voidNote(tx)].filter(Boolean).join(' · ');
         return `<div class="alg-tx${tx.status === 'voided' ? ' is-void' : ''}">
           <span class="alg-tx__what"><span class="alg-tx__title">${escHtml(txTitle(tx))}</span><span class="alg-tx__sub">${escHtml(sub)}</span></span>
           ${tx.status !== 'confirmed' ? badge(...STATUS[tx.status] || STATUS.pending) : ''}
@@ -350,7 +355,7 @@ export function adminLedgerPlayerBody({ player, fin = {}, transactions = [], sea
       { key: 'date', label: 'Date', nowrap: true, bare: true, sort: t => `${t.date}|${String(1e6 - t._i).padStart(7, '0')}`, cell: t => escHtml(fmtDate(t.date)) },
       { key: 'what', label: 'What', primary: true, sort: t => txTitle(t).toLowerCase(),
         cell: t => {
-          const sub = [t.type === 'charge' ? 'Charge' : 'Payment', t.category && t.notes ? t.notes : '', refLabel(t)].filter(Boolean).join(' · ');
+          const sub = [t.type === 'charge' ? 'Charge' : 'Payment', t.category && t.notes ? t.notes : '', refLabel(t), voidNote(t)].filter(Boolean).join(' · ');
           return `<span class="aui-cell__stack"><span class="aui-cell__title">${escHtml(txTitle(t))}</span><span class="aui-cell__sub">${escHtml(sub)}${isSafeScreenshot(t.screenshot_url) ? ` · ${shotLink(t)}` : ''}</span></span>`;
         } },
       { key: 'amount', label: 'Amount', num: true, bare: true, sort: t => (t.type === 'charge' ? -1 : 1) * t.amount, cell: txAmount },

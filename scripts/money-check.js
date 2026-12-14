@@ -4,11 +4,13 @@
 //      (scripts/papawis-guest-to-player.js --charge used to move charges with a bare UPDATE)
 //   2. Papawis runs whose paid / unpaid doesn't follow the ledger: re-settled for every player
 //      (settlePapawisSlots, the rule the site now uses)
+//   3. charged fines whose paid / unpaid doesn't follow the ledger (settleFines, money plan
+//      phase 1): a fine ban lifts at the server's next hourly sweep
 // Reported only: Season Fee rows with no season.
 //
 //   node scripts/money-check.js           reports, writes nothing
-//   node scripts/money-check.js --apply   backs up the database, then fixes 1 and 2
-import { db, settleAllPapawisSlots } from '../lib/portal-db.js';
+//   node scripts/money-check.js --apply   backs up the database, then fixes 1 to 3
+import { db, settleAllPapawisSlots, settleAllFines } from '../lib/portal-db.js';
 
 const apply = process.argv.includes('--apply');
 const peso = n => `₱${Number(n || 0).toLocaleString()}`;
@@ -35,11 +37,19 @@ const rows = flips.map(id => db.prepare(`SELECT s.player_id, s.guest_name, g.dat
 console.log(`2. Papawis runs that would change: ${flips.length} (${flips.filter(id => after[id]).length} to paid, ${flips.filter(id => !after[id]).length} to unpaid)`);
 flips.forEach((id, i) => console.log(`   ${rows[i].date} ${name(rows[i].player_id)}${rows[i].guest_name ? ` (guest ${rows[i].guest_name})` : ''}: ${after[id] ? 'paid' : 'UNPAID'}`));
 
+const fineState = () => Object.fromEntries(db.prepare("SELECT id, paid_at FROM fine_cases WHERE status = 'approved' AND kind = 'fine'").all().map(r => [r.id, !!r.paid_at]));
+const fBefore = fineState();
+let fAfter;
+try { db.transaction(() => { settleAllFines(); fAfter = fineState(); throw new Error('rollback'); })(); } catch (e) { if (e.message !== 'rollback') throw e; }
+const fFlips = Object.keys(fBefore).filter(id => fBefore[id] !== fAfter[id]);
+console.log(`3. Fines that would change: ${fFlips.length} (${fFlips.filter(id => fAfter[id]).length} to paid, ${fFlips.filter(id => !fAfter[id]).length} to unpaid)`);
+for (const id of fFlips) { const k = db.prepare('SELECT player_id, category_label, amount FROM fine_cases WHERE id = ?').get(id); console.log(`   ${name(k.player_id)} ${k.category_label} ${peso(k.amount)}: ${fAfter[id] ? 'paid' : 'UNPAID'}`); }
+
 const noSeasonFee = db.prepare(`SELECT id, player_id, type, amount, date, status FROM transaction_ledger WHERE category = 'Season Fee' AND season = '' AND status != 'voided'`).all();
-console.log(`3. Season Fee rows with no season (fix by hand in the ledger): ${noSeasonFee.length}`);
+console.log(`4. Season Fee rows with no season (fix by hand in the ledger): ${noSeasonFee.length}`);
 for (const t of noSeasonFee) console.log(`   ${t.date} ${name(t.player_id)} ${t.type} ${peso(t.amount)} (${t.status}) id ${t.id}`);
 
-if (!apply) { console.log('\nNothing written. Run again with --apply to fix 1 and 2.'); process.exit(0); }
+if (!apply) { console.log('\nNothing written. Run again with --apply to fix 1 to 3.'); process.exit(0); }
 const backup = `${db.name}.before-money-check-${Date.now()}`;
 await db.backup(backup);
 console.log(`\nBackup: ${backup}`);
@@ -50,4 +60,5 @@ db.transaction(() => {
   for (const r of drift) up.run(r.player_id, r.balance, r.paid, r.charged, now);
 })();
 const n = settleAllPapawisSlots();
-console.log(`Rebuilt ${drift.length} cached balances; re-settled Papawis runs for ${n} players.`);
+const nf = settleAllFines();
+console.log(`Rebuilt ${drift.length} cached balances; re-settled Papawis runs for ${n} players and fines for ${nf}.`);

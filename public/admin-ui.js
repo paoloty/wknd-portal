@@ -2,7 +2,8 @@
 // page by views/admin/layout.js. Replaces the browser's alert()/confirm() over time.
 //
 //   window.adminUi.toast(text, { tone: 'ok'|'error', action: { label, run }, link: { label, href } })
-//   window.adminUi.confirm({ title, body, typeToConfirm, sendLabel }) → Promise<boolean>
+//   window.adminUi.confirm({ title, body, typeToConfirm, sendLabel, reasonLabel }) → Promise<boolean>
+//     reasonLabel: a text box that must be filled in; its text is left on o.reason.
 //
 // Markup hooks:
 //   <form data-confirm data-confirm-title="…" data-confirm-body="…" data-confirm-type="47">
@@ -10,6 +11,7 @@
 //     Send" (used for big email sends).
 //   <button data-post-json="/url" data-confirm …> POSTs JSON after the confirm, then goes to
 //     data-then (default: reload) with ?toast=<message from the response or data-done>.
+//     data-confirm-reason="Label" asks for a reason, sent as "reason" in the JSON.
 //     data-body is the JSON, true/false staying real booleans; data-with="#field" adds that
 //     field's value under its name (a list, "#a,#b", adds each).
 //   <button data-snooze="item-key"> hides the closest [data-item] till tomorrow, with Undo.
@@ -76,6 +78,14 @@
         lab.appendChild(input);
         box.appendChild(lab);
       }
+      if (!need && o.reasonLabel) {
+        var rl = el('label', 'aui-dialog__field', o.reasonLabel);
+        input = el('input');
+        input.autocomplete = 'off';
+        input.maxLength = 300;
+        rl.appendChild(input);
+        box.appendChild(rl);
+      }
       var row = el('div', 'aui-dialog__actions');
       var cancel = el('button', 'aui-btn aui-btn--ghost', 'Cancel');
       cancel.type = 'button';
@@ -88,11 +98,12 @@
       document.body.appendChild(back);
       var prevFocus = document.activeElement;
 
-      function sync() { send.disabled = !!need && input.value.trim() !== need; }
+      function sync() { send.disabled = need ? input.value.trim() !== need : (!!o.reasonLabel && !input.value.trim()); }
       function done(ok) {
         document.removeEventListener('keydown', onKey, true);
         back.parentNode && back.parentNode.removeChild(back);
         if (prevFocus && prevFocus.focus) prevFocus.focus();
+        if (ok && o.reasonLabel && input) o.reason = input.value.trim();
         resolve(ok);
       }
       function onKey(e) {
@@ -110,14 +121,15 @@
   }
 
   function askFor(node) {
-    return node.hasAttribute('data-confirm')
-      ? confirmDialog({
-          title: node.getAttribute('data-confirm-title'),
-          body: node.getAttribute('data-confirm-body'),
-          typeToConfirm: node.getAttribute('data-confirm-type'),
-          sendLabel: node.getAttribute('data-confirm-send'),
-        })
-      : Promise.resolve(true);
+    if (!node.hasAttribute('data-confirm')) return Promise.resolve(true);
+    var o = {
+      title: node.getAttribute('data-confirm-title'),
+      body: node.getAttribute('data-confirm-body'),
+      typeToConfirm: node.getAttribute('data-confirm-type'),
+      sendLabel: node.getAttribute('data-confirm-send'),
+      reasonLabel: node.getAttribute('data-confirm-reason'),
+    };
+    return confirmDialog(o).then(function (ok) { node.__reason = o.reason || ''; return ok; });
   }
 
   function withToast(url, msg) {
@@ -183,6 +195,7 @@
         // data-body: the JSON to send (default {}); data-method: e.g. DELETE (default POST).
         var sendBody = jb.getAttribute('data-body') || '{}';
         var withEls = jb.getAttribute('data-with') ? document.querySelectorAll(jb.getAttribute('data-with')) : [];
+        if (jb.__reason) { var withReason = JSON.parse(sendBody); withReason.reason = jb.__reason; sendBody = JSON.stringify(withReason); }
         if (withEls.length) { var merged = JSON.parse(sendBody); Array.prototype.forEach.call(withEls, function (el) { merged[el.name] = el.value; }); sendBody = JSON.stringify(merged); }
         fetch(jb.getAttribute('data-post-json'), { method: jb.getAttribute('data-method') || 'POST', headers: { 'Content-Type': 'application/json' }, body: sendBody })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })

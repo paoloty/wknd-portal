@@ -63,7 +63,7 @@ function moneyToChase(unpaidSignups, pendingPayments, colorById) {
       <td class="is-num" data-label="Amount">${peso(t.amount)}</td>
       <td class="is-bare" data-label="Status"><span class="pw-paid">${badge('To confirm', 'amber')}<span class="aui-row">
         ${button('Confirm', { kind: 'primary', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(t.id)}/confirm" data-done="Payment confirmed." data-confirm data-confirm-title="Confirm ${attr(name)}’s ${peso(t.amount)} payment?" data-confirm-send="Confirm"` })}
-        ${button('Void', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(t.id)}/void" data-done="Payment voided." data-confirm data-confirm-title="Void this payment?" data-confirm-body="It stays in the history but is reversed." data-confirm-send="Void"` })}
+        ${button('Not received', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(t.id)}/void" data-done="Marked not received." data-confirm data-confirm-title="Didn’t get ${attr(name)}’s ${peso(t.amount)}?" data-confirm-body="We’ll tell ${attr(name)} we couldn’t find it. It stays in the history but never counts." data-confirm-send="Not received"` })}
       </span></span></td>
     </tr>`;
   };

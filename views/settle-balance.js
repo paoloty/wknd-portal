@@ -8,6 +8,7 @@ const PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash', 'Other'];
 const SB_STYLES = `<style>
 .sb-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
 .sb-head { margin-bottom: 20px; }
+.sb-pending { margin: -12px 0 24px; padding: 12px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13.5px; color: var(--text); }
 .sb-head__title { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; color: var(--text); margin: 0 0 4px; }
 .sb-head__sub { font-size: 13.5px; color: var(--text-muted); margin: 0; }
 
@@ -63,7 +64,7 @@ const SB_STYLES = `<style>
 }
 </style>`;
 
-export function settleBalancePage({ balance = 0, gcashName = '', gcashNumber = '', hasQr = false, activeSeason = '', success = false, error = '', presetCategory = '', presetAmount = null, minDeposit = null } = {}) {
+export function settleBalancePage({ balance = 0, gcashName = '', gcashNumber = '', hasQr = false, activeSeason = '', success = false, error = '', presetCategory = '', presetAmount = null, minDeposit = null, pending = [] } = {}) {
   if (success) {
     return `<div class="page-content sb-page">
   <div class="sb-success">
@@ -109,6 +110,7 @@ ${SB_STYLES}`;
     <span class="sb-balance-strip__label">Current balance</span>
     <span class="sb-balance-strip__amount">₱${Number(balance).toLocaleString()}</span>
   </div>
+  ${pending.map(p => `<p class="sb-pending">We’re checking your ₱${Number(p.amount).toLocaleString()} sent ${escHtml(p.when)}. Your balance updates once it’s confirmed.</p>`).join('')}
 
   <div class="sb-layout ${hasPaymentInfo ? 'sb-layout--split' : 'sb-layout--full'}">
     ${gcashCard}

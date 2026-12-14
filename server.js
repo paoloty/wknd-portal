@@ -159,7 +159,7 @@ import {
   setGamePick, setGamePickMargin, getGamePickMargin, getGamePickCounts, getPlayerGamePicks,
   getAllGamePicks, getGamePicksWithPlayers, getAllGamePickSettings, setGamePickClosed, setGamePickHideOdds, claimGamePickSettle,
   getGamePreview, saveGamePreview, getGamePreviewIds,
-  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePapawisSlots,
+  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney,
   getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
   createNotification, getNotificationsForPlayer, getUnreadNotificationCount, markNotificationsRead,
   bumpPageView, prunePageViews, bumpCtaClick, getCtaClickTotals, getGuestPageViews,
@@ -13882,9 +13882,22 @@ app.post('/admin/ledger/transaction/:id/confirm', requireAuth, express.json(), (
   res.json({ ok: true });
 });
 
-app.post('/admin/ledger/transaction/:id/void', requireAuth, (req, res) => {
-  const ok = voidTransaction(req.params.id);
+// Voiding a confirmed row needs a reason (kept on the row). Voiding a payment still waiting to be
+// confirmed is "Not received": the player gets a bell, so a payment never vanishes silently.
+app.post('/admin/ledger/transaction/:id/void', requireAuth, express.json(), (req, res) => {
+  const tx = getTransactionById(req.params.id);
+  const reason = String(req.body?.reason || '').trim().slice(0, 300);
+  if (tx?.status === 'confirmed' && !reason) return res.status(400).json({ error: 'Say why it’s being voided. It stays in the history.' });
+  const ok = voidTransaction(req.params.id, { reason, by: currentAdminActor(req).name });
   if (!ok) return res.status(400).json({ error: 'Transaction not found, or already voided.' });
+  if (tx.status === 'pending' && tx.type === 'payment') {
+    createNotification({
+      playerId: tx.player_id, type: 'ledger_payment_rejected',
+      title: `We couldn’t find your ₱${Number(tx.amount).toLocaleString()} payment`,
+      body: reason || 'Check the amount and the account you sent it to, then send it again or message an admin.',
+      link: '/settle-balance',
+    });
+  }
   res.json({ ok: true });
 });
 
@@ -24935,7 +24948,7 @@ app.post('/admin/season/signups/:id/replace', requireAuth, express.json(), (req,
   if (!out || out.status !== 'confirmed' || !into || into.status !== 'waitlisted' || String(into.season) !== String(out.season)) return res.status(400).json({ error: 'That swap isn’t possible any more. Reload the page.' });
   let ids = [];
   try { ids = JSON.parse(out.charge_tx_ids || '[]'); } catch {}
-  for (const id of ids) voidTransaction(id);
+  for (const id of ids) voidTransaction(id, { reason: 'Missed the first payment: the spot went to the next player', by: currentAdminActor(req).name });
   updateSeasonSignupStatus(out.id, 'withdrawn', out.notes);
   removeFromSeasonRoster(out.id);
   const outReg = getRegistration(out.reg_id);
@@ -25449,6 +25462,7 @@ app.get('/settle-balance', (req, res) => {
       presetCategory,
       presetAmount,
       minDeposit: getMaxPapawisPrice(),
+      pending: getPlayerTransactions(req.session.playerPlayerId).filter(t => t.type === 'payment' && t.status === 'pending').map(t => ({ amount: Number(t.amount) || 0, when: pwDay(t.date) })),
     }),
   }));
 });
@@ -25464,6 +25478,10 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
   if (!screenshotBuf) return res.status(400).json({ error: 'Attach a screenshot of the payment.' });
 
   const playerId = req.session.playerPlayerId;
+  // The same amount sent again within 10 minutes is a double tap, not a second payment.
+  if (getPlayerTransactions(playerId).some(t => t.type === 'payment' && t.status === 'pending' && Number(t.amount) === amt && Date.now() - Number(t.created_at) < 10 * 60 * 1000)) {
+    return res.status(409).json({ error: `We already have your ₱${amt.toLocaleString()} payment. We’ll confirm it soon.` });
+  }
   const player = getPlayerById(playerId);
   const displayName = displayPlayerName(player?.name || '');
   const categoryTrimmed = category.trim();
@@ -29446,7 +29464,7 @@ app.post('/admin/papawis/:id/signups/:signupId/confirm-deposit', requireAuth, ex
       // A deposit they sent but for a different amount: this one replaces it, so the old one is
       // voided rather than left in To confirm to be confirmed (and counted) later.
       const sent = getUnconfirmedPapawisDeposit(signup.player_id);
-      if (sent) voidTransaction(sent.id);
+      if (sent) voidTransaction(sent.id, { reason: 'Replaced by a deposit of a different amount', by: currentAdminActor(req).name });
       recordTransaction({
         id: randomBytes(6).toString('hex'), player_id: signup.player_id, amount, type: 'payment',
         payment_method: '', date: manilaTodayStr(), status: 'confirmed',
@@ -29658,7 +29676,7 @@ app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) 
   }
   completePapawisGame(req.params.id, price, breakdown);
   // Who's paid follows the ledger: credit already on file covers the new charge.
-  for (const pid of new Set([...confirmed, ...getPapawisLateDrops(game.id)].map(x => x.player_id))) settlePapawisSlots(pid);
+  for (const pid of new Set([...confirmed, ...getPapawisLateDrops(game.id)].map(x => x.player_id))) settlePlayerMoney(pid);
   res.json({ ok: true, charged: confirmed.length - freeRuns + lateCharged, freeRuns, lateCharged });
   if (getSetting('papawis_reminders_enabled', '0') === '1') {
     sendPapawisCompletionEmails(req.params.id, price).then(({ sent, errors }) => {
@@ -29697,14 +29715,14 @@ app.post('/admin/papawis/:id/signups/:signupId/paid', requireAuth, express.json(
       notifyLedgerEvent({ playerId: signup.player_id, type: 'payment', amount: price, notes });
     }
     markPapawisSignupPaid(signup.id, price > 0 ? txId : '');
-    settlePapawisSlots(signup.player_id);
+    settlePlayerMoney(signup.player_id);
     console.log(`[papawis] ${currentAdminActor(req).name} recorded ${price} paid by ${signup.player_id} for run=${game.id} signup=${signup.id}`);
     return res.json({ ok: true });
   }
   const tx = signup.paid_tx_id ? getTransactionById(signup.paid_tx_id) : null;
   const undoable = tx && tx.status === 'confirmed' && tx.type === 'payment' && tx.reference_no === game.id && getPapawisSignupsByTxId(tx.id).length === 1;
   if (!undoable) return res.status(400).json({ error: 'This run was paid from their balance, not a payment recorded here. Change it in the ledger.' });
-  voidTransaction(tx.id);
+  voidTransaction(tx.id, { reason: String(req.body?.reason || '').trim().slice(0, 300) || 'Removed from the run’s Money tab', by: currentAdminActor(req).name });
   console.log(`[papawis] ${currentAdminActor(req).name} removed payment tx=${tx.id} (${tx.amount}) for run=${game.id} signup=${signup.id}`);
   res.json({ ok: true });
 });
@@ -30864,7 +30882,7 @@ app.post('/admin/fines/:id/paid', requireAuth, express.json(), (req, res) => {
       markFineCasePaid(kase.id, txId);
     }
   } else {
-    if (kase.paid_tx_id) voidTransaction(kase.paid_tx_id);
+    if (kase.paid_tx_id) voidTransaction(kase.paid_tx_id, { reason: 'Fine marked unpaid', by: currentAdminActor(req).name });
     markFineCaseUnpaid(kase.id);
   }
   res.json({ ok: true });

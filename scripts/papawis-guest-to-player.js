@@ -28,7 +28,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import {
   db, getPapawisGame, getPapawisSignups, adminAddPapawisSignup, setPapawisSignupTeam,
   getRegistration, createPlayer, relinkRegistrationPlayer, mergeRegistrationIntoPlayer,
-  recordTransaction, voidTransaction, settlePapawisSlots, createNotification, getPlayerPapawisBalance,
+  recordTransaction, voidTransaction, settlePlayerMoney, createNotification, getPlayerPapawisBalance,
 } from '../lib/portal-db.js';
 
 const arg = k => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? String(process.argv[i + 1] || '').trim() : ''; };
@@ -203,10 +203,10 @@ db.transaction(() => {
       reference_no: RUN, season: '', category: 'Papawis',
     });
     createNotification({ playerId: target.id, type: 'ledger_charge', title: `You were charged ₱${amount.toLocaleString()}`, body: chargeNotes, link: '/settle-balance' });
-    // Paid follows the ledger (settlePapawisSlots) for both of them.
+    // Paid follows the ledger (settlePlayerMoney) for both of them.
     db.prepare(`UPDATE papawis_signups SET paid_at = NULL, paid_tx_id = '' WHERE id = ?`).run(signupId);
-    settlePapawisSlots(target.id);
-    if (guest.sponsorId) settlePapawisSlots(guest.sponsorId);
+    settlePlayerMoney(target.id);
+    if (guest.sponsorId) settlePlayerMoney(guest.sponsorId);
     console.log(`Charged ${target.name} ₱${amount}${sponsorCharge ? ` (moved from ${guest.sponsorName})` : ''}.`);
   }
 })();

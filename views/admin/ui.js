@@ -168,7 +168,7 @@ function gridUrl(baseUrl, params, patch) {
 
 function confirmData(c) {
   if (!c) return '';
-  return ` data-confirm data-confirm-title="${attr(c.title)}" data-confirm-body="${attr(c.body || '')}"${c.type ? ` data-confirm-type="${attr(c.type)}"` : ''}${c.send ? ` data-confirm-send="${attr(c.send)}"` : ''}`;
+  return ` data-confirm data-confirm-title="${attr(c.title)}" data-confirm-body="${attr(c.body || '')}"${c.type ? ` data-confirm-type="${attr(c.type)}"` : ''}${c.send ? ` data-confirm-send="${attr(c.send)}"` : ''}${c.reason ? ` data-confirm-reason="${attr(c.reason)}"` : ''}`;
 }
 
 // A ⋯ menu: [{ label, href } | { label, post, method, body, confirm, danger, done, then } | 'sep']
