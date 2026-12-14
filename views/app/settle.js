@@ -5,20 +5,25 @@ import { esc, backChev } from './layout.js';
 
 const peso = n => `₱${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
-// back: { href, label } · runs: [{ day, amount }] unpaid Papawis runs · pending: payments
-// waiting for an admin · gcash: { name, number, hasQr, amountInQr } · deposit: a Papawis
-// deposit (no balance yet), presets: [{ amount, detail }]
-export function appSettlePage({ back, balance = 0, runs = [], pending = [], deposit = false, amount = '', presets = [], category, categories = [], gcash = {} }) {
+// Data from lib/money-view.js (playerMoneyView), the same as the site's /settle-balance.
+// back: { href, label } · owed: [{ label, amount }] what makes up the balance · pending:
+// payments waiting for an admin · history: [{ when, label, amount, type, pending, after }] ·
+// gcash: { name, number, hasQr, amountInQr } · deposit: a Papawis deposit (no balance yet),
+// presets: [{ amount, detail }]. Players aren't asked what a payment is for (money plan phase 2).
+export function appSettlePage({ back, balance = 0, owed = [], pending = [], history = [], deposit = false, amount = '', presets = [], gcash = {} }) {
   const owe = balance > 0;
   const head = deposit
     ? `<div class="card glow st__head"><div class="kick">Papawis deposit</div><b class="num">${amount ? peso(amount) : '—'}</b><p>Held against your next runs, so your spot is confirmed straight away.</p></div>`
     : `<div class="card glow st__head"><div class="kick">${owe ? 'You owe' : 'Your balance'}</div><b class="num${owe ? '' : ' st__ok'}">${owe ? peso(balance) : 'All settled'}</b>
-        ${runs.length ? `<div class="st__runs">${runs.map(r => `<div class="pv__line"><span>Papawis · ${esc(r.day)}</span><b>${peso(r.amount)}</b></div>`).join('')}</div>` : ''}</div>`;
+        ${owed.length > 1 ? `<div class="st__runs">${owed.map(l => `<div class="pv__line"><span>${esc(l.label)}</span><b>${peso(l.amount)}</b></div>`).join('')}</div>` : ''}</div>`;
+  // The statement: newest first, with what they owed (or had as credit) after each entry.
+  const hist = history.length ? `<div class="sec">History</div>
+  <div class="card st__hist">${history.slice(0, 30).map(h => `<div class="pv__line st__hrow${h.pending ? ' is-pending' : ''}"><span>${esc(h.label)}<small>${esc(h.when)}${h.pending ? ' · being checked' : h.after > 0 ? ` · owe ${peso(h.after)}` : h.after < 0 ? ` · credit ${peso(-h.after)}` : ' · settled'}</small></span><b class="num${h.type === 'payment' ? ' st__in' : ''}">${h.type === 'payment' ? '−' : ''}${peso(h.amount)}</b></div>`).join('')}</div>` : '';
   const pend = pending.length ? `<div class="msg msg--info st__pending">⏳ ${pending.map(p => `${peso(p.amount)} sent ${esc(p.when)}`).join(' · ')} · waiting for an admin to confirm. Your balance updates once it's confirmed.</div>` : '';
   if (!owe && !deposit) {
     return `<div class="navbar"><a class="navbar__back" href="${esc(back.href)}">${backChev}${esc(back.label)}</a><span class="navbar__title">Settle</span><span></span></div>
       <div style="margin-top:6px">${head}</div>${pend}
-      <p class="foot-note">Nothing to pay. Papawis charges show up here after a run is closed out.</p>`;
+      <p class="foot-note">Nothing to pay. Papawis charges show up here after a run is closed out.</p>${hist}<div style="height:12px"></div>`;
   }
   const pay = `<div class="sec">1 · Pay with GCash</div>
   <div class="card st__gcash">
@@ -32,7 +37,7 @@ export function appSettlePage({ back, balance = 0, runs = [], pending = [], depo
   <form class="card st__form" data-st-form novalidate>
     ${presets.length ? `<div class="st__presets">${presets.map(p => `<button type="button" class="chip${Number(p.amount) === Number(amount) ? ' is-on' : ''}" data-st-preset="${p.amount}"><span>${peso(p.amount)}${p.detail ? ` · ${esc(p.detail)}` : ''}</span></button>`).join('')}</div>` : ''}
     <label class="st__field"><span>Amount paid</span><input name="amount" type="number" inputmode="decimal" min="1" step="0.01" value="${esc(amount)}" required></label>
-    <label class="st__field"><span>For</span><select name="category">${categories.map(c => `<option${c === category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    ${deposit ? '<input type="hidden" name="category" value="Papawis Deposit">' : ''}
     <label class="st__field"><span>Paid with</span><select name="payment_method">${['GCash', 'Bank Transfer', 'Cash', 'Other'].map(m => `<option>${m}</option>`).join('')}</select></label>
     <label class="st__field"><span>Reference no. <i>optional</i></span><input name="reference_no" type="text" inputmode="numeric" autocomplete="off" placeholder="From the GCash receipt"></label>
     <label class="st__file"><input type="file" accept="image/*" data-st-file hidden><span class="st__pick" data-st-pick>📎 Add the receipt screenshot</span><img data-st-preview hidden alt=""></label>
@@ -45,5 +50,6 @@ export function appSettlePage({ back, balance = 0, runs = [], pending = [], depo
   ${pend}
   ${pay}
   ${form}
+  ${hist}
   <div style="height:12px"></div>`;
 }

@@ -3338,6 +3338,7 @@ a.player-link:hover { color: var(--amber); }
   padding: 12px 18px; border-top: 1px solid rgba(248,113,113,.2);
 }
 .mp-balance-group__toggle:hover { color: #fbbf77; }
+.mp-balance-group__link { text-decoration: none; }
 .mp-balance-history__chevron { flex-shrink: 0; transition: transform .2s ease; }
 .mp-balance-group.is-open .mp-balance-history__chevron { transform: rotate(180deg); }
 .mp-balance-history__body { max-height: 0; overflow: hidden; transition: max-height .25s ease; }

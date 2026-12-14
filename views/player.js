@@ -940,10 +940,6 @@ function fmtShortDate(d) {
 // Owner-only — top of the right sidebar on your own profile. Balance notice is
 // deliberately not dismissable (unlike the site-wide balance-bar): this is the one place
 // on the site meant to be a persistent record, not a transient reminder.
-// Status badges only shown for anything other than 'confirmed' — a confirmed charge/payment
-// is just a normal line, the ones actually worth flagging to the player are "this hasn't
-// been confirmed yet" or "this got voided," same distinction admin's ledger view makes.
-const TX_STATUS_LABEL = { pending: 'Pending', voided: 'Voided' };
 
 // Votable in place, same as the Messenger-style /polls page (views/polls.js) — a click
 // POSTs to the shared /polls/:id/vote endpoint and updates fills/checkmark/count in place,
@@ -1063,46 +1059,9 @@ function pollSidebarCard(poll) {
 }
 
 function myProfileSidebar({ balanceAmount = 0, papawisGames = [], balanceTransactions = [], latestPoll = null, papawisProbation = false, papawisEmailsOn = null }) {
-  // Most-recent-first, capped — this is a glance-level "why do I owe this" list, not a
-  // full statement; the admin ledger view is the source of truth for everything.
-  const breakdownRows = balanceTransactions.slice(0, 8).map(tx => {
-    const isCharge = tx.type === 'charge';
-    const label = tx.notes || (isCharge ? 'Charge' : 'Payment');
-    const statusTag = TX_STATUS_LABEL[tx.status] ? `<span class="mp-balance-breakdown__status mp-balance-breakdown__status--${tx.status}">${TX_STATUS_LABEL[tx.status]}</span>` : '';
-    return `<div class="mp-balance-breakdown__row">
-      <div class="mp-balance-breakdown__label">
-        <span class="mp-balance-breakdown__desc">${escHtml(label)}</span>
-        <span class="mp-balance-breakdown__date">${escHtml(fmtShortDate(tx.date))}</span>
-      </div>
-      <span class="mp-balance-breakdown__amount mp-balance-breakdown__amount--${isCharge ? 'charge' : 'payment'}">${isCharge ? '+' : '−'}₱${Number(tx.amount).toLocaleString()}</span>
-      ${statusTag}
-    </div>`;
-  }).join('');
-
-  // One unified card (single border/background/radius) rather than the balance info and
-  // transaction history reading as two stacked boxes — the amber "you owe money" treatment
-  // now runs through the whole thing, divider between the two sections instead of a gap.
-  // History stays collapsed by default and caps at a fixed height + scroll once open, so a
-  // long list doesn't push Papawis/ratings further down the sidebar.
-  const historyToggleHtml = breakdownRows ? `
-  <button type="button" class="mp-balance-group__toggle" id="mp-balance-history-toggle" aria-expanded="false" aria-controls="mp-balance-history-body">
-    <span>Transaction History</span>
-    <svg class="mp-balance-history__chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-  </button>
-  <div class="mp-balance-history__body" id="mp-balance-history-body">
-    <div class="mp-balance-breakdown">${breakdownRows}</div>
-  </div>
-  <script>
-  (function() {
-    var toggle = document.getElementById('mp-balance-history-toggle');
-    var wrap = document.getElementById('mp-balance-group');
-    if (!toggle || !wrap) return;
-    toggle.addEventListener('click', function() {
-      var open = wrap.classList.toggle('is-open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-  })();
-  </script>` : '';
+  // The history lives on /settle-balance (lib/money-view.js: generated labels, never the admin's
+  // typed notes, money plan phase 2); the profile just links to it.
+  const historyLink = `<a href="/settle-balance#statement" class="mp-balance-group__toggle mp-balance-group__link"><span>See your history</span><span aria-hidden="true">→</span></a>`;
 
   const balanceHtml = balanceAmount > 0 ? `
   <div class="mp-balance-group" id="mp-balance-group">
@@ -1114,21 +1073,18 @@ function myProfileSidebar({ balanceAmount = 0, papawisGames = [], balanceTransac
         <a href="/settle-balance" class="mp-balance-card__cta">Settle balance →</a>
       </div>
     </div>
-    ${historyToggleHtml}
+    ${historyLink}
   </div>` : '';
 
-  // Credit on file — current_balance can go negative (e.g. a Papawis deposit that hasn't
-  // been drawn down by a charge yet), which the balance card above never surfaced at all
-  // since it only renders for balanceAmount > 0. No transaction history here (that's the
-  // bigger, still-unbuilt "why do I have this" list) — just the number, framed positively
-  // rather than as a variant of the "you owe money" card.
+  // Credit on file — the balance can go negative (e.g. a Papawis deposit that hasn't been drawn
+  // down by a charge yet), framed positively rather than as a variant of the "you owe" card.
   const creditHtml = balanceAmount < 0 ? `
   <div class="mp-credit-card">
     <svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7h9M7 2.5v9"/></svg>
     <div>
       <div class="mp-credit-card__title">Credit on file</div>
       <div class="mp-credit-card__amount">₱${Number(-balanceAmount).toLocaleString()}</div>
-      <div class="mp-credit-card__note">Applies automatically to your next charge (e.g. a Papawis game).</div>
+      <div class="mp-credit-card__note">Applies automatically to your next charge (e.g. a Papawis game). <a href="/settle-balance#statement">See your history</a></div>
     </div>
   </div>` : '';
 

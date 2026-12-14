@@ -1,5 +1,5 @@
 import { escHtml } from './layout.js';
-import { PAYMENT_CATEGORIES, depositPresets } from './utils.js';
+import { depositPresets } from './utils.js';
 
 const PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash', 'Other'];
 
@@ -8,6 +8,21 @@ const PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash', 'Other'];
 const SB_STYLES = `<style>
 .sb-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
 .sb-head { margin-bottom: 20px; }
+.sb-owed { margin: -12px 0 24px; padding: 4px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.sb-owed__line { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; color: var(--text-muted); }
+.sb-owed__line + .sb-owed__line { border-top: 1px solid var(--border); }
+.sb-owed__line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sb-history { margin-top: 24px; }
+.sb-history__rows { padding: 4px 20px 8px; }
+.sb-history__row { display: grid; grid-template-columns: 1fr auto 110px; align-items: center; gap: 12px; padding: 10px 0; font-size: 13.5px; }
+.sb-history__row + .sb-history__row { border-top: 1px solid var(--border); }
+.sb-history__row.is-pending { opacity: .7; }
+.sb-history__what { display: flex; flex-direction: column; gap: 2px; color: var(--text); }
+.sb-history__what small { font-size: 12px; color: var(--text-muted); }
+.sb-history__amt { font-variant-numeric: tabular-nums; color: var(--text); }
+.sb-history__amt.is-payment { color: #4ade80; }
+.sb-history__after { text-align: right; font-size: 12px; color: var(--text-muted); }
+@media (max-width: 560px) { .sb-history__row { grid-template-columns: 1fr auto; } .sb-history__after { grid-column: 1 / -1; text-align: left; margin-top: -6px; } }
 .sb-pending { margin: -12px 0 24px; padding: 12px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13.5px; color: var(--text); }
 .sb-head__title { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; color: var(--text); margin: 0 0 4px; }
 .sb-head__sub { font-size: 13.5px; color: var(--text-muted); margin: 0; }
@@ -64,7 +79,8 @@ const SB_STYLES = `<style>
 }
 </style>`;
 
-export function settleBalancePage({ balance = 0, gcashName = '', gcashNumber = '', hasQr = false, activeSeason = '', success = false, error = '', presetCategory = '', presetAmount = null, minDeposit = null, pending = [] } = {}) {
+export function settleBalancePage({ balance = 0, gcashName = '', gcashNumber = '', hasQr = false, activeSeason = '', success = false, error = '', presetCategory = '', presetAmount = null, minDeposit = null, pending = [], owed = [], history = [] } = {}) {
+  const peso = n => `₱${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
   if (success) {
     return `<div class="page-content sb-page">
   <div class="sb-success">
@@ -110,6 +126,7 @@ ${SB_STYLES}`;
     <span class="sb-balance-strip__label">Current balance</span>
     <span class="sb-balance-strip__amount">₱${Number(balance).toLocaleString()}</span>
   </div>
+  ${owed.length > 1 ? `<div class="sb-owed">${owed.map(l => `<div class="sb-owed__line"><span>${escHtml(l.label)}</span><b>${peso(l.amount)}</b></div>`).join('')}</div>` : ''}
   ${pending.map(p => `<p class="sb-pending">We’re checking your ₱${Number(p.amount).toLocaleString()} sent ${escHtml(p.when)}. Your balance updates once it’s confirmed.</p>`).join('')}
 
   <div class="sb-layout ${hasPaymentInfo ? 'sb-layout--split' : 'sb-layout--full'}">
@@ -133,23 +150,15 @@ ${SB_STYLES}`;
               <p id="sb-deposit-hint" class="sb-season-hint" style="display:none"></p>
             </div>
             <div class="login-field">
-              <label for="sb-category">What's this for <span class="reg-req">*</span></label>
-              <select id="sb-category" class="login-field__input" name="category" required>
-                <option value="">— select —</option>
-                ${PAYMENT_CATEGORIES.map(c => `<option value="${escHtml(c)}"${c === presetCategory ? ' selected' : ''}>${escHtml(c)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <p id="sb-season-hint" class="sb-season-hint" style="display:none">This will be recorded under the active season${activeSeason ? ` — <strong>Season ${escHtml(String(activeSeason))}</strong>` : ''}.</p>
-
-          <div class="sb-field-row">
-            <div class="login-field">
-              <label for="sb-method">Mode of Payment <span class="reg-req">*</span></label>
+              <label for="sb-method">Paid with <span class="reg-req">*</span></label>
               <select id="sb-method" class="login-field__input" name="payment_method" required>
-                <option value="">— select —</option>
                 ${PAYMENT_METHODS.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')}
               </select>
             </div>
+            <input type="hidden" id="sb-category" name="category" value="${presetCategory === 'Papawis Deposit' ? 'Papawis Deposit' : ''}">
+          </div>
+
+          <div>
             <div class="login-field">
               <label for="sb-reference">Reference Number <span style="opacity:.5;font-size:11px">(optional)</span></label>
               <input id="sb-reference" class="login-field__input" type="text" name="reference_no" placeholder="e.g. GCash reference number">
@@ -168,16 +177,20 @@ ${SB_STYLES}`;
       </div>
     </div>
   </div>
+  ${history.length ? `<div class="card sb-history" id="statement">
+    <div class="card-label">YOUR HISTORY</div>
+    <div class="sb-history__rows">${history.map(h => `<div class="sb-history__row${h.pending ? ' is-pending' : ''}">
+      <span class="sb-history__what"><span>${escHtml(h.label)}</span><small>${escHtml(h.when)}${h.pending ? ' · being checked' : ''}</small></span>
+      <b class="sb-history__amt ${h.type === 'charge' ? 'is-charge' : 'is-payment'}">${h.type === 'charge' ? '' : '−'}${peso(h.amount)}</b>
+      <span class="sb-history__after">${h.pending ? '' : h.after > 0 ? `owe ${peso(h.after)}` : h.after < 0 ? `credit ${peso(-h.after)}` : 'settled'}</span>
+    </div>`).join('')}</div>
+  </div>` : ''}
 </div>
 ${SB_STYLES}
 
 <script>
 (function() {
   var categorySelect = document.getElementById('sb-category');
-  var seasonHint = document.getElementById('sb-season-hint');
-  categorySelect.addEventListener('change', function() {
-    seasonHint.style.display = categorySelect.value === 'Season Fee' ? 'block' : 'none';
-  });
 
   // Papawis Deposit gets the same "N papawis games" preset picker as the admin's Pending
   // Deposit panel (views/admin/papawis.js) instead of a bare number field — same
@@ -215,7 +228,6 @@ ${SB_STYLES}
       depositHint.style.display = 'none';
     }
   }
-  categorySelect.addEventListener('change', syncDepositUI);
   depositSelect.addEventListener('change', syncDepositUI);
   amountInput.addEventListener('input', function() {
     if (categorySelect.value === 'Papawis Deposit' && depositSelect.value === '__other__') {
@@ -252,7 +264,6 @@ ${SB_STYLES}
     var referenceNo = document.getElementById('sb-reference').value;
 
     if (!amount || Number(amount) <= 0) { alert('Enter a valid amount.'); return; }
-    if (!category) { alert("Select what this payment is for."); return; }
     if (!method) { alert('Select a mode of payment.'); return; }
     if (!screenshotDataUrl) { alert('Attach a screenshot of the payment.'); return; }
 

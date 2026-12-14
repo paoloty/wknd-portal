@@ -10648,22 +10648,17 @@ app.get('/app/settle/qr.png', requireAppData, async (req, res) => {
 
 app.get('/app/settle', requireApp, (req, res) => {
   const me = appMe(req);
-  const balance = Number(getPlayerFinancials(me.playerId)?.current_balance || 0);
-  const runs = getUnpaidPapawisForPlayer(me.playerId).map(r => ({ day: pwDay(r.game_date), amount: Number(r.price_per_player) || 0 }));
-  const pending = getPlayerTransactions(me.playerId).filter(t => t.type === 'payment' && t.status === 'pending')
-    .map(t => ({ amount: Number(t.amount) || 0, category: t.category || '', when: pwDay(t.date) }));
+  const { balance, owed, pending, history } = playerMoneyView(me.playerId);
   const asked = PAYMENT_CATEGORIES.includes(req.query.category) ? req.query.category : '';
   const deposit = asked === 'Papawis Deposit' && balance <= 0;
   const minDeposit = getMaxPapawisPrice();
   const payload = getSetting('gcash_qr_payload', '');
   sendTab(res, me, { title: 'Settle · WKND', tab: 'me', body: appSettlePage({
     back: req.query.from === 'papawis' ? { href: '/app/papawis', label: 'Papawis' } : req.query.from === 'home' ? { href: '/app', label: 'Home' } : { href: '/app/me', label: 'Me' },
-    balance, runs, pending, deposit,
+    balance, owed, pending, history, deposit,
     amount: deposit ? (minDeposit || '') : balance > 0 ? balance : '',
     presets: deposit ? depositPresets(minDeposit) : [],
-    // Papawis only when runs are all they owe: a payment for a mixed balance (fee + runs) is
-    // sorted by the admin at confirm, not filed whole under Papawis (money audit 2026-12-13).
-    category: asked || (runs.length && runs.reduce((t, r) => t + r.amount, 0) >= balance ? 'Papawis' : 'Other'), categories: PAYMENT_CATEGORIES,
+    // Players aren't asked what it's for: the server files it (suggestPaymentCategory).
     gcash: { name: getSetting('gcash_name', ''), number: getSetting('gcash_number', ''), hasQr: !!payload, amountInQr: !!qrPhWithAmount(payload, 1) },
   }) });
 });
@@ -25436,6 +25431,7 @@ app.post('/activate/liveness-token', express.json(), async (req, res) => {
 
 // ── Settle Balance (member-facing) ─────────────────────────────────────────────
 import { settleBalancePage } from './views/settle-balance.js';
+import { playerMoneyView, suggestPaymentCategory } from './lib/money-view.js';
 
 app.get('/settle-balance', (req, res) => {
   if (!req.session?.playerRegId || !req.session?.playerPlayerId) return res.redirect(loginUrl(req));
@@ -25462,7 +25458,7 @@ app.get('/settle-balance', (req, res) => {
       presetCategory,
       presetAmount,
       minDeposit: getMaxPapawisPrice(),
-      pending: getPlayerTransactions(req.session.playerPlayerId).filter(t => t.type === 'payment' && t.status === 'pending').map(t => ({ amount: Number(t.amount) || 0, when: pwDay(t.date) })),
+      ...(({ pending, owed, history }) => ({ pending, owed, history }))(playerMoneyView(req.session.playerPlayerId)),
     }),
   }));
 });
@@ -25472,7 +25468,6 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
   const { amount, category, payment_method, reference_no = '', screenshot } = req.body;
   const amt = Number(amount);
   if (!amt || amt <= 0) return res.status(400).json({ error: 'Enter a valid amount.' });
-  if (!category?.trim()) return res.status(400).json({ error: "Select what this payment is for." });
   if (!payment_method?.trim()) return res.status(400).json({ error: 'Select a mode of payment.' });
   const screenshotBuf = parseDataUrl(screenshot);
   if (!screenshotBuf) return res.status(400).json({ error: 'Attach a screenshot of the payment.' });
@@ -25484,7 +25479,9 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
   }
   const player = getPlayerById(playerId);
   const displayName = displayPlayerName(player?.name || '');
-  const categoryTrimmed = category.trim();
+  // Players aren't asked what it's for (money plan phase 2): the server files it, the admin can
+  // change it at confirm. A deposit (the deposit deep link) stays a deposit.
+  const categoryTrimmed = suggestPaymentCategory(playerId, amt, String(category || '').trim());
   // "Season Fee" is the one category tied to a specific season — auto-tag it with
   // whatever season is currently active rather than asking the player to know/pick it.
   // Once a player is confirmed for the season being signed up for (Season 5 on), their fee

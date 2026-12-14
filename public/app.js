@@ -1956,7 +1956,7 @@
       if (!shot) return say('Add the receipt screenshot from GCash (or your bank).');
       var btn = $('[data-st-send]', form); btn.classList.add('is-busy'); msg.hidden = true; form._sending = true;
       fetch('/settle-balance', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, category: el.category.value, payment_method: el.payment_method.value, reference_no: el.reference_no.value, screenshot: shot }) })
+        body: JSON.stringify({ amount: amt, category: el.category ? el.category.value : '', payment_method: el.payment_method.value, reference_no: el.reference_no.value, screenshot: shot }) })
         .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (x) {} return { ok: r.ok && !!j && !!j.ok, status: r.status, j: j }; }); })
         .then(function (res) {
           btn.classList.remove('is-busy'); form._sending = false;

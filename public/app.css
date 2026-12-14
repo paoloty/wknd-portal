@@ -1033,6 +1033,14 @@ a.sx:active { transform: scale(.99); }
 .st__btns { display: flex; gap: 8px; width: 100%; margin-top: 12px; }
 .st__btns .btn { height: 44px; font-size: 15px; }
 .st__num { width: 100%; margin-top: 12px; }
+/* History (the statement): label + date line, amount on the right. */
+.st__hist { padding-top: 4px; padding-bottom: 4px; }
+.st__hist .st__hrow { font-size: 14px; }
+.st__hist .st__hrow:first-child { border-top: 0; }
+.st__hrow > span:first-child { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; color: var(--text); }
+.st__hrow small { font-size: 12px; color: var(--muted); }
+.st__hrow.is-pending { opacity: .7; }
+.st__in { color: var(--win); }
 
 .st__form { display: flex; flex-direction: column; gap: 12px; }
 .st__presets { display: flex; flex-wrap: wrap; gap: 6px; }
