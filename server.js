@@ -25429,6 +25429,7 @@ app.post('/activate/liveness-token', express.json(), async (req, res) => {
 // ── Settle Balance (member-facing) ─────────────────────────────────────────────
 import { settleBalancePage } from './views/settle-balance.js';
 import { appAdminPaymentsPage } from './views/app/admin-payments.js';
+import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
 import { playerMoneyView, suggestPaymentCategory } from './lib/money-view.js';
 
@@ -29251,6 +29252,7 @@ app.get('/admin/papawis/:id', requireAuth, (req, res) => {
       game, signups, players: playersWithTeam, activity, daysLeft, moneyBySignup, courtRate, minDeposit, unconfirmedDepositByPlayer, courts: getActivePapawisCourts(),
       tab: String(req.query.tab || 'roster'), ver: CSS_VER, lateDrops: getPapawisLateDrops(game.id), superAdmin: isSuperAdminReq(req),
       teamRoster: req.query.tab === 'teams' ? getPapawisConfirmedForTeams(game.id) : [],
+      guests: game.status === 'completed' ? runGuests(game.id).map(g => ({ key: g.key, name: g.name, sponsor: g.sponsorName ? displayPlayerName(g.sponsorName) : '' })) : [],
       colorByTeam, colorById: adminTeamColorByPlayer(),
       broadcast: {
         state: papawisBroadcastState(),
@@ -29683,6 +29685,30 @@ app.post('/admin/papawis/:id/complete', requireAuth, express.json(), (req, res) 
     // No tab emails, but the "Rate your game" ask still goes (it has its own switches).
     askToRateGame({ kind: 'papawis', ref: req.params.id }).catch(e => console.error('[game rate ask: papawis]', e.message));
   }
+});
+
+// After close-out (money plan phase 5, lib/papawis-after.js): fix the list without scripts.
+// Someone played who wasn't on the list: on the run and charged the run's price.
+app.post('/admin/papawis/:id/after/add', requireAuth, express.json(), (req, res) => {
+  const ids = [].concat(req.body?.player_ids ?? req.body?.player_id ?? []).map(String).filter(Boolean);
+  if (ids.length !== 1) return res.status(400).json({ error: 'Pick one player.' });
+  const r = addPlayedPlayer({ runId: req.params.id, playerId: ids[0], actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, message: `Added and charged ${pwPeso(r.charged)}.` });
+});
+// Someone on the list didn't play: off the run, their charge voided with the reason.
+app.post('/admin/papawis/:id/signups/:signupId/remove-uncharged', requireAuth, express.json(), (req, res) => {
+  const r = removeUncharged({ runId: req.params.id, signupId: req.params.signupId, reason: req.body?.reason, actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, message: r.voided ? `Taken off, ${pwPeso(r.voided)} charge voided.` : 'Taken off.' });
+});
+// A guest is one of our players: the spot, stats and (by default) the charge become theirs.
+app.post('/admin/papawis/:id/after/guest-to-player', requireAuth, express.json(), (req, res) => {
+  const ids = [].concat(req.body?.player_ids ?? req.body?.player_id ?? []).map(String).filter(Boolean);
+  if (ids.length !== 1) return res.status(400).json({ error: 'Pick one player.' });
+  const r = guestToPlayer({ runId: req.params.id, guestKey: String(req.body?.guest || ''), playerId: ids[0], charge: req.body?.charge !== false && req.body?.charge !== '0', actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, message: `${r.guest} is now ${displayPlayerName(getPlayerById(ids[0])?.name || '')}${r.charged ? `, charged ${pwPeso(r.charged)}` : ''}.` });
 });
 
 // Record payment: the player paid an admin directly (cash, GCash) and didn't send it on the site.

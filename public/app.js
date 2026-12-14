@@ -1732,6 +1732,12 @@
         }
         if (ask && !b._asked && !window.confirm(ask)) return;
         var body = null; try { body = JSON.parse(b.getAttribute('data-adm-body') || 'null'); } catch (x) {}
+        // data-adm-reason: asks why (kept with the change, e.g. a voided charge); nothing sent without one.
+        if (b.getAttribute('data-adm-reason')) {
+          var why = window.prompt(b.getAttribute('data-adm-reason'), '');
+          if (!why || !why.trim()) return;
+          body = body || {}; body.reason = why.trim();
+        }
         admBusy = true; b.disabled = true; b.classList.add('is-busy');
         admSend(b.getAttribute('data-adm-post'), body, b.getAttribute('data-adm-method')).then(function (j) {
           admBusy = false; b.disabled = false; b.classList.remove('is-busy');
@@ -1749,7 +1755,7 @@
         admSheet(b.getAttribute('data-adm-title') || 'Player', '<div class="group adm-acts">' + acts.map(function (a) {
           return '<button type="button" class="cell adm-act' + (a.danger ? ' adm-act--danger' : '') + '"' + (a.disabled ? ' disabled' : '') +
             ' data-adm-post="' + admEsc(a.post || '') + '"' + (a.body ? ' data-adm-body="' + admEsc(JSON.stringify(a.body)) + '"' : '') +
-            (a.ask ? ' data-adm-ask="' + admEsc(a.ask) + '"' : '') + ' data-adm-done="' + admEsc(a.done || 'Done') + '">' +
+            (a.ask ? ' data-adm-ask="' + admEsc(a.ask) + '"' : '') + (a.reason ? ' data-adm-reason="' + admEsc(a.reason) + '"' : '') + ' data-adm-done="' + admEsc(a.done || 'Done') + '">' +
             '<span class="cell__t">' + admEsc(a.label) + (a.sub ? '<small>' + admEsc(a.sub) + '</small>' : '') + '</span></button>';
         }).join('') + '</div>');
         return;

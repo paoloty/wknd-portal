@@ -95,6 +95,10 @@ function rosterRow(game, s, { canManage, isConfirmedFull, n, colorByTeam, showPa
       s.attendance ? { label: 'Mark as played', post: `/admin/papawis/${game.id}/signups/${s.id}/attendance`, body: { mark: '' }, done: `${name} marked played.` } : null,
     ] : []),
     !s.guest_name && s.player_id ? { label: 'Open player', href: `/admin/players/${s.player_id}` } : null,
+    // After close-out (lib/papawis-after.js): off the run, the charge voided with a reason.
+    game.status === 'completed' && s.status === 'confirmed' && !s.late_outcome ? 'sep' : null,
+    game.status === 'completed' && s.status === 'confirmed' && !s.late_outcome ? { label: 'Didn’t play: take off, no charge…', danger: true, post: `/admin/papawis/${game.id}/signups/${s.id}/remove-uncharged`, done: `${name} taken off.`,
+      confirm: { title: `Take ${name} off this run?`, body: `Their ${peso(game.price_per_player)} charge is voided${s.guest_name ? ` (on ${displayPlayerName(s.player_name)})` : ''} and they get a bell. Stats stay as scored.`, send: 'Take off', reason: 'Why? (kept with the voided charge)' } } : null,
     canManage ? 'sep' : null,
     canManage && late ? { label: 'Remove · late drop…', danger: true, post: `/admin/papawis/${game.id}/remove/${s.id}`, done: `${name} removed (late drop).`,
       confirm: { title: `Remove ${name} as a late drop?`, body: 'Inside 3 days: it goes on their record, and they pay for the slot if no one takes it. The first on the waitlist moves up.', send: 'Remove' } } : null,
@@ -177,6 +181,22 @@ function addPlayerPanel(game, players, colorById) {
       <div class="aui-row" style="margin-top:14px">${button('Add', { kind: 'primary', size: 'sm', type: 'submit' })}</div>
     </form>`,
   });
+}
+
+// A closed-out run: add someone who played, or match a guest to a player (lib/papawis-after.js).
+function afterCloseOutPanel(game, players, colorById, guests) {
+  const opts = players.map(p => ({ id: p.id, name: displayPlayerName(p.name), color: colorById[p.id] || '', meta: p.team_name || '' }));
+  const add = `<form class="aui-panel" data-json-action="/admin/papawis/${attr(game.id)}/after/add" data-done="Added." data-confirm data-confirm-title="Add and charge ${attr(peso(game.price_per_player))}?" data-confirm-body="They go on the run as played and get the charge and a bell." data-confirm-send="Add and charge">
+      ${fieldGrid(playerPicker({ name: 'player_ids[]', label: 'Someone who played but wasn’t on the list', placeholder: 'Type a name', options: opts }))}
+      <div class="aui-row" style="margin-top:14px">${button(`Add and charge ${peso(game.price_per_player)}`, { kind: 'secondary', size: 'sm', type: 'submit' })}</div>
+    </form>`;
+  const match = guests.length ? `<form class="aui-panel" data-json-action="/admin/papawis/${attr(game.id)}/after/guest-to-player" data-done="Done." data-confirm data-confirm-title="Give the guest’s spot to this player?" data-confirm-body="Their stats and Player of the Day move too. With the box ticked the charge moves to them (or they’re charged the run’s price); money the sponsor already paid stays with the sponsor as credit." data-confirm-send="Change it">
+      ${fieldGrid(`${field({ label: 'Guest', name: 'guest', type: 'select', options: guests.map(g => [g.key, g.sponsor ? `${g.name} (guest of ${g.sponsor})` : `${g.name} (added at the court)`]) })}
+        ${playerPicker({ name: 'player_ids[]', label: 'Is this player', placeholder: 'Type a name', options: opts })}`)}
+      <label class="aui-check" style="margin-top:12px;width:max-content"><input type="hidden" name="charge" value="0"><input type="checkbox" name="charge" value="1" checked><span>They pay for the spot</span></label>
+      <div class="aui-row" style="margin-top:14px">${button('This guest is a player', { kind: 'secondary', size: 'sm', type: 'submit' })}</div>
+    </form>` : '';
+  return section({ title: 'Fix the list', note: '· the run is closed out: changes charge or refund as they go', bodyHtml: `<div class="aui-stack">${add}${match}</div>` });
 }
 
 function teamsTab(game, roster, { isOpen, isLocked, daysLeft, superAdmin, short }) {
@@ -362,7 +382,7 @@ function settingsTab(game, courts, { isOpen }) {
 export function adminPapawisRunBody({
   game, signups = [], players = [], activity = [], daysLeft = Infinity, moneyBySignup = {}, courtRate = null,
   minDeposit = null, unconfirmedDepositByPlayer = {}, courts = [], broadcast = null, superAdmin = false, tab = 'roster', teamRoster = [], colorByTeam = {}, colorById = {}, ver = '',
-  lateDrops = [],
+  lateDrops = [], guests = [],
 }) {
   const confirmed = signups.filter(s => s.status === 'confirmed');
   const waitlist = signups.filter(s => s.status === 'waitlist');
@@ -433,6 +453,7 @@ export function adminPapawisRunBody({
       ], rosterOpts),
       lateList(lateDrops),
       canManage ? addPlayerPanel(game, players, colorById) : '',
+      isCompleted ? afterCloseOutPanel(game, players, colorById, guests) : '',
     ].join(''),
     teams: () => teamsTab(game, teamRoster, { isOpen, isLocked, daysLeft, superAdmin, short }),
     // Late drops no one took were charged at close-out: on the bill with everyone who played.

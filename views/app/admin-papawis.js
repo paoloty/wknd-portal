@@ -40,6 +40,9 @@ function rowActs(run, s, canManage, full) {
       ask: `Remove ${s.name} as a late drop? They pay for the slot if no one takes it. The first on the waitlist moves up.` } : null,
     canManage && s.late ? { label: 'Remove · excused', sub: 'Injury or emergency: no charge, not on their record', post: `/admin/papawis/${run.id}/remove/${s.id}?excused=1`, done: `${s.name} removed (excused)`,
       ask: `Excuse ${s.name}? No charge, and it's not on their record.` } : null,
+    // Closed out (lib/papawis-after.js): off the run, the charge voided with a reason.
+    run.completed && s.status === 'confirmed' ? { label: 'Didn’t play: take off', sub: 'Voids their charge. Asks why', danger: true, post: `${base}/remove-uncharged`, done: `${s.name} taken off`,
+      reason: `Why is ${s.name} coming off this run? Their ${peso(run.price)} charge is voided and they get a bell.` } : null,
     canManage && !s.late ? { label: 'Remove from the run', danger: true, post: `/admin/papawis/${run.id}/remove/${s.id}`, done: `${s.name} removed`,
       ask: `Remove ${s.name}? ${s.status === 'confirmed' ? 'The first person on the waitlist moves up.' : 'They come off the waitlist.'}` } : null,
   ].filter(Boolean);
@@ -328,7 +331,7 @@ export function appAdminPapawisPage({ missing = false, run = null, tab = 'roster
     ${stats}
     <nav class="adm-tabs" aria-label="Run sections">${tabs.map(([k, label, n]) => `<a class="adm-tab${k === current ? ' is-on' : ''}" href="/app/admin/papawis/${esc(run.id)}${k === 'roster' ? '' : `?tab=${k}`}"${k === current ? ' aria-current="page"' : ''}>${label}${n ? ` <span class="num">${n}</span>` : ''}</a>`).join('')}</nav>
     ${body}
-    <p class="foot-note">Court, time and cancelling are on the full site. <a class="adm-link" href="/admin/papawis/${esc(run.id)}?tab=settings" data-reload>Run settings</a></p>
+    <p class="foot-note">Court, time and cancelling are on the full site. <a class="adm-link" href="/admin/papawis/${esc(run.id)}?tab=settings" data-reload>Run settings</a>${run.completed ? ` · Someone played who wasn’t listed, or a guest is one of our players: <a class="adm-link" href="/admin/papawis/${esc(run.id)}" data-reload>Fix the list</a>` : ''}</p>
   </div>`;
 }
 
