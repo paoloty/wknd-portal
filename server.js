@@ -6323,6 +6323,7 @@ import { appSetupPhotoPage, appSetupDetailsPage, appSetupSeasonPage, appSetupDon
 import { appPicksPage, pickWhoHtml } from './views/app/picks.js';
 import { appTeamPage, appMePage, appScoringPage, appFeedAdminPage, appSettingsPage, appNotificationsPage, appNotificationRows } from './views/app/tabs.js';
 import { appPlayerPage, appPlayerMissing, appSeasonPage } from './views/app/season.js';
+import { appRacePage } from './views/app/race.js';
 import { appPapawisPage, appLockedBar, appPapawisRunPage, appPapawisPastRows } from './views/app/papawis.js';
 import { appPapawisFinishPage } from './views/app/papawis-score.js';
 import { papawisResultsPage, papawisResultsBody } from './views/papawis-results.js';
@@ -6357,7 +6358,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -10295,7 +10296,7 @@ function appBoardGap(list, i, fmt) {
 // One race's card on the strip: { key, label, href, locked } or { leader, gap, you }.
 function appRaceCard(season, key, pid) {
   const rm = raceModel(season, key);
-  const card = { key, label: key === 'mvp' ? 'MVP race' : 'Best Defender', href: '' };
+  const card = { key, label: key === 'mvp' ? 'MVP race' : 'Best Defender', href: `/app/season/${key}` };
   if (rm.locked) return { ...card, locked: true };
   if (!rm.all.length) return null;
   const [a, b] = rm.all;
@@ -10332,8 +10333,69 @@ function appLeadersData(me, boardKey) {
   const races = getSetting('mvp_race_enabled', '1') === '0' ? [] : ['mvp', 'dpoy'].map(k => appRaceCard(season, k, pid)).filter(Boolean);
   return { season, races, ranks, boards: APP_BOARDS.map(b => ({ k: b.k, label: b.label })), board: board.k, rows, mine, minGp: lb.minGp, anyGames: Object.values(lb.boards).some(l => l.length) };
 }
-app.get(['/app/season', '/app/season/:tab'], requireApp, (req, res) => {
+// The race screens /app/season/mvp and /app/season/dpoy (mockups Race.dc.html, Ballot.dc.html).
+// Open: the top 3 (medal colours), the stored race summary (never written here), the chase
+// (#4–10, movement vs last week), your row. Locked (raceModel): the ten A–Z with their season
+// lines and stored forecast cards, and on MVP the podium ballot, saved through the site's own
+// POST /api/mvp/ballot (mvp_podium_enabled, bonus cut-off and ballot close all live there).
+async function appRaceData(me, key) {
+  const season = String(getPortalCurrentSeason());
+  const rm = raceModel(season, key, { prev: true });
+  const teams = getAllTeams();
+  const one = n => (Math.round(n * 10) / 10).toFixed(1);
+  const statLine = (s, n = 3) => {
+    const gp = s.gp || 1;
+    return (key === 'mvp' ? [[s.pts, 'PTS'], [s.reb, 'REB'], [s.ast, 'AST']] : [[s.stl, 'STL'], [s.blk, 'BLK'], [s.reb, 'REB']])
+      .slice(0, n).map(([v, l]) => `${one((v || 0) / gp)} ${l}`).join(' · ');
+  };
+  const face = (p, teamId, teamName) => {
+    const name = displayPlayerName(p.name || '');
+    return { id: p.id, name, initials: initials(name), ring: teamColorById(teams, teamId), photoUrl: playerPhotoUrl(p.id, 192), team: titleCase(teamName || ''), me: p.id === me.playerId };
+  };
+  const base = { key, season, label: key === 'mvp' ? 'MVP race' : 'Best Defender' };
+  if (rm.locked) {
+    const ten = await mvpLockWriteups(mvpLockTen(season, key), season, { race: key });
+    const cands = ten.map(c => ({ ...face(c.player, c.player.team_id, c.player.team_name), sub: `${titleCase(c.team)} · ${statLine(c.player)}`, job: c.ai ? c.job : '', question: c.ai ? c.question : '' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    let ballot = null;
+    if (key === 'mvp' && mvpPodiumEnabled()) {
+      const st = mvpBallotState(season, me.playerId);
+      ballot = { closed: st.closed, picks: st.picks.map(id => (id && cands.some(c => c.id === String(id)) ? String(id) : null)), bonusOpen: st.bonusOpen, bonusAt: st.bonusAt, closeAt: st.closeAt,
+        until: st.bonusOpen ? st.bonusAt : st.closeAt };
+    }
+    return { ...base, locked: true, cands, ballot };
+  }
+  if (!rm.all.length) return { ...base, locked: false, empty: true };
+  const playoffsStarted = isPlayoffStarted(season);
+  const week = getSeasonLatestWeek(season)?.week ?? null;
+  const move = c => (c.prevRank === undefined ? null : c.prevRank === null ? { kind: 'new' } : { kind: c.prevRank > c.rank ? 'up' : c.prevRank < c.rank ? 'down' : 'same', n: Math.abs(c.prevRank - c.rank) });
+  const top = rm.top.map((c, i) => ({ ...c, rank: i + 1 }));
+  const row = (c, n) => ({ ...face(c.player, c.stats.team_id, c.stats.team_name), rank: c.rank, score: one(c.mvpScore), move: move(c), line: statLine(c.stats, n) });
+  const [a, b] = top;
+  const lead = row(a, 3);
+  lead.foot = [b ? `Leads by ${one(a.mvpScore - b.mvpScore)}` : '', a.prevRank === 1 ? 'held #1 from last week' : a.prevRank ? `up from #${a.prevRank} last week` : ''].filter(Boolean);
+  const meAt = rm.all.findIndex(c => c.player.id === me.playerId);
+  const summary = raceSummaries(season, key, { week, playoffsStarted, top: rm.top, read: true }).race || null;
+  return { ...base, locked: false,
+    sub: [`Season ${season}`, playoffsStarted ? 'final standings' : week ? `after week ${week}` : ''].filter(Boolean).join(' · '),
+    top3: [lead, ...top.slice(1, 3).map(c => row(c, 2))], summary,
+    chase: top.slice(3).map(c => row(c, 2)),
+    mine: meAt >= 10 ? row({ ...rm.all[meAt], rank: meAt + 1, prevRank: undefined }, 2) : null,
+    // Before the final week: what happens then (the lock, and on MVP the podium ballot).
+    note: !playoffsStarted ? (key === 'mvp' && mvpPodiumEnabled() ? 'Final week: ranks go hidden until awards night and the podium ballot opens. Call 1st, 2nd and 3rd for up to +3 Pickmaster points.' : 'Final week: ranks go hidden until awards night.') : '' };
+}
+app.get(['/app/season', '/app/season/:tab'], requireApp, async (req, res) => {
   const me = appMe(req);
+  if (req.params.tab === 'mvp' || req.params.tab === 'dpoy') {
+    if (getSetting('mvp_race_enabled', '1') === '0') return res.redirect('/app/season/leaders');
+    let d;
+    try { d = await appRaceData(me, req.params.tab); } catch (e) { console.error('[app race]', e.message); return res.status(500).send('Couldn’t load the race. Try again.'); }
+    const back = req.query.from === 'picks' ? { href: '/app/picks', label: 'Picks', tab: 'picks' } : { href: '/app/season/leaders', label: 'Leaders', tab: 'team' };
+    // Never kept on the phone (app.js, app-sw.js): a copy from before the reveal lock could show
+    // the order after it started.
+    res.set('X-App-No-Copy', '1');
+    return sendTab(res, me, { title: `${d.label} · WKND`, tab: back.tab, body: appRacePage({ ...d, back, from: req.query.from === 'picks' ? 'picks' : '' }) });
+  }
   if (req.params.tab === 'leaders') {
     const d = appLeadersData(me, String(req.query.board || ''));
     return sendTab(res, me, { title: `Leaders · Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ tab: 'leaders', season: d.season, leaders: d, back: { href: '/app/team', label: 'My Team' } }) });
@@ -10615,16 +10677,17 @@ app.get('/app/picks', requireApp, (req, res) => {
   }).filter(Boolean);
   sendTab(res, me, { title: 'Who wins? · WKND', tab: 'picks', body: appPicksPage({ record, games, board, past, podium: appPodiumRow(me.playerId) }) });
 });
-// The MVP podium ballot while it's open and this player's isn't in: the "Call the MVP podium"
-// bell (/mvp#ballot) opens Picks (appLinkFor). The ballot itself isn't in the app yet, so it's
-// an information row with "Soon" (views/app/picks.js), like the other site-only items.
+// The MVP podium ballot while it's open: a row on Picks to the ballot (/app/season/mvp, the
+// race screen; the "Call the MVP podium" bell opens it too, appLinkFor). done: your three are in.
 function appPodiumRow(pid) {
   if (!mvpPodiumEnabled()) return null;
   const season = getPortalCurrentSeason();
   if (!season || !isMvpLocked(season)) return null;
   const st = mvpBallotState(season, pid);
-  if (st.closed || st.picks.every(Boolean)) return null;
-  return { sub: st.bonusOpen && st.bonusAt ? `Up to +3 Pickmaster points · bonus closes ${st.bonusAt}` : `Pick 1st, 2nd and 3rd${st.closeAt ? ` · closes ${st.closeAt}` : ''}` };
+  if (st.closed) return null;
+  const done = st.picks.every(Boolean), until = st.bonusOpen ? st.bonusAt : st.closeAt;
+  return { done, sub: done ? `Your podium is in${until ? ` · change until ${until}` : ''}`
+    : st.bonusOpen && st.bonusAt ? `Up to +3 Pickmaster points · bonus closes ${st.bonusAt}` : `Pick 1st, 2nd and 3rd${st.closeAt ? ` · closes ${st.closeAt}` : ''}` };
 }
 
 // Who picked a game (the card's "N picked", views/app/picks.js pickWhoHtml): faces and names
@@ -11250,9 +11313,11 @@ function appLinkFor(link = '') {
   const pwRes = /^\/papawis\/([A-Za-z0-9_-]+)\/results$/.exec(path);
   if (pwRes) return `/app/papawis/${pwRes[1]}`;
   if (/^\/papawis/.test(path) || /^\/courts\//.test(path)) return '/app/papawis';
-  // /mvp (and the podium ballot, /mvp#ballot) → Picks, which shows the open ballot as a
-  // "Soon" row until the app has its own ballot screen.
-  if (/^\/picks/.test(path) || /^\/mvp/.test(path)) return '/app/picks';
+  // The races (and the podium ballot, /mvp#ballot, and the "You called 2 of 3" bell): the app's
+  // own race screens, where the ballot sits on top while it's open.
+  if (/^\/mvp/.test(path)) return '/app/season/mvp';
+  if (/^\/dpoy/.test(path)) return '/app/season/dpoy';
+  if (/^\/picks/.test(path)) return '/app/picks';
   // A poll (#poll-<id>) opens Home with that poll over it (views/app/poll.js); a bare /polls
   // the newest open poll the player can still vote in (server.js appPollFor).
   if (/^\/polls\/?$/.test(path)) { const pl = /#poll-([A-Za-z0-9_-]+)$/.exec(link); return `/app?poll=${pl ? pl[1] : 'open'}`; }
@@ -22375,6 +22440,20 @@ function raceModel(season, raceKey = 'mvp', { prev = false } = {}) {
   return { ...base, locked: false, all: hit.all, top };
 }
 
+// The race's section writeups ("race" under the header, "chase" under #4–10) for an open
+// race. Kept once the regular season is over, but only a copy written from the final
+// standings: one written before the last regular-season game day is rewritten once.
+// read: the app (stored copy only, never written on its page load).
+function raceSummaries(season, raceKey, { week, playoffsStarted, top, read = false }) {
+  return sectionSummaries(mvpSectionFacts({ season, week, playoffsStarted, top, race: raceKey }), {
+    keep: playoffsStarted, read,
+    staleBefore: playoffsStarted ? (() => {
+      const last = getAllGames().filter(g => String(g.season) === String(season) && g.game_type === 'regular').map(g => gameYmd(g.date)).sort().pop();
+      return last ? Date.parse(`${last}T23:59:59+08:00`) : 0;
+    })() : 0,
+  });
+}
+
 // /mvp and /dpoy: the same page, scoring and writeup flow (RACE_DATA + views/mvp.js RACES).
 async function renderRacePage(req, res, raceKey) {
   const race = RACE_DATA[raceKey];
@@ -22534,15 +22613,7 @@ async function renderRacePage(req, res, raceKey) {
         photo: mvpPhoto(season, c.player.id, photoMeta[c.player.id]),
       })),
       leagueSize: total,
-      // Kept once the regular season is over, but only a copy written from the final standings:
-      // one written before the last regular-season game day is rewritten once.
-      sections: sectionSummaries(mvpSectionFacts({ season, week, playoffsStarted, top: scored, race: raceKey }), {
-        keep: playoffsStarted,
-        staleBefore: playoffsStarted ? (() => {
-          const last = getAllGames().filter(g => String(g.season) === String(season) && g.game_type === 'regular').map(g => gameYmd(g.date)).sort().pop();
-          return last ? Date.parse(`${last}T23:59:59+08:00`) : 0;
-        })() : 0,
-      }),
+      sections: raceSummaries(season, raceKey, { week, playoffsStarted, top: scored }),
       season,
       week,
       totalGames,
@@ -23452,7 +23523,9 @@ const sectionFactsKey = (block, facts) => `s${SECTION_SUMMARY_VERSION}|${block}|
 // kicker, headline and body — stays as it was even if the facts later change (a stat
 // correction, a newer career high). Only an admin Regenerate replaces it.
 // staleBefore: a kept archive written before this time is rewritten (its stats were replaced).
-function sectionSummaries(factsMap, { keep = false, staleBefore = 0 } = {}) {
+// read=true: only what's stored (the app's screens, which are fetched ahead and in the
+// background: they never start a write).
+function sectionSummaries(factsMap, { keep = false, staleBefore = 0, read = false } = {}) {
   const out = {};
   for (const [name, f] of Object.entries(factsMap || {})) {
     if (!f) continue;
@@ -23473,7 +23546,7 @@ function sectionSummaries(factsMap, { keep = false, staleBefore = 0 } = {}) {
       out[name] = { kicker: keep ? (stored.kicker || f.kicker) : (f.kicker || stored.kicker), headline, body: stored.body };
       continue;
     }
-    if (!aiAvailable() || sectionSummaryInFlight.has(settingKey)) continue;
+    if (read || !aiAvailable() || sectionSummaryInFlight.has(settingKey)) continue;
     if (sectionSummaryInFlight.size >= SECTION_SUMMARY_MAX_IN_FLIGHT || Date.now() < sectionSummaryCooldownUntil) continue;
     if (Date.now() - (sectionSummaryFailedAt.get(settingKey) || 0) < SECTION_SUMMARY_RETRY_MS) continue;
     sectionSummaryInFlight.add(settingKey);

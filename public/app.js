@@ -916,6 +916,7 @@
     initSettle();
     initRate();
     initJersey();
+    initBallot();
     initConduct();
     initBlocks();
     initThreads();
@@ -2035,6 +2036,65 @@
       if (out) out.textContent = '₱' + Math.round(t + sh).toLocaleString('en-US');
     }
     form.addEventListener('change', function (e) { if (/^(jersey_|pockets)/.test(e.target.name || '')) update(); });
+  }
+
+  // ════ MVP podium ballot (views/app/race.js) ════
+  // Tap a name to fill the next empty spot (tap it again, or its spot, to take it off); Save
+  // posts the three to the site's own POST /api/mvp/ballot, so the ballot's rules (the ten,
+  // three different players, bonus cut-off, close) live in one place. Never queued offline.
+  function initBallot() {
+    var box = $('[data-ballot]');
+    if (!box || box._bound) return;
+    box._bound = true;
+    var picks = [null, null, null];
+    try { picks = JSON.parse(box.getAttribute('data-picks')) || picks; } catch (e) {}
+    var saved = picks.join('|'), busy = false, spot = ['1st', '2nd', '3rd'];
+    var save = $('[data-bl-save]', box), msg = $('[data-bl-msg]', box), empty = $('[data-bl-empty]', box);
+    var cands = {};
+    $$('[data-bl-pick]', box).forEach(function (b) { var f = $('.avatar-wrap', b); cands[b.getAttribute('data-bl-pick')] = { name: b.getAttribute('data-name'), face: f ? f.outerHTML : '' }; });
+    function paint() {
+      $$('[data-bl-slot]', box).forEach(function (s, i) {
+        var c = picks[i] && cands[picks[i]];
+        s.classList.toggle('is-set', !!c);
+        $('[data-bl-face]', s).innerHTML = c ? c.face : empty.innerHTML;
+        $('[data-bl-name]', s).textContent = c ? c.name : 'Pick ' + spot[i];
+        s.setAttribute('aria-label', c ? 'Clear ' + c.name + ' from ' + (i + 1) : 'Empty spot ' + (i + 1));
+      });
+      $$('[data-bl-pick]', box).forEach(function (b) {
+        var at = picks.indexOf(b.getAttribute('data-bl-pick')), tag = $('[data-bl-tag]', b);
+        b.classList.toggle('is-picked', at >= 0); b.setAttribute('aria-pressed', at >= 0 ? 'true' : 'false');
+        tag.textContent = at >= 0 ? at + 1 : ''; tag.className = 'rc-tag num' + (at >= 0 ? ' is-' + (at + 1) : '');
+      });
+      var full = picks.every(Boolean), same = picks.join('|') === saved;
+      save.disabled = busy || !full || same;
+      save.textContent = busy ? 'Saving…' : !full ? 'Pick all three to save' : same ? 'Podium saved' : 'Save my podium';
+    }
+    box.addEventListener('click', function (e) {
+      if (busy) return;
+      var s = e.target.closest('[data-bl-slot]'), c = e.target.closest('[data-bl-pick]');
+      if (s) { picks[Number(s.getAttribute('data-bl-slot'))] = null; msg.hidden = true; paint(); return; }
+      if (!c) return;
+      var id = c.getAttribute('data-bl-pick'), at = picks.indexOf(id);
+      if (at >= 0) picks[at] = null;
+      else { var free = picks.indexOf(null); if (free < 0) { toast('Tap a spot to clear it first', 'info'); return; } picks[free] = id; }
+      msg.hidden = true; paint();
+    });
+    save.addEventListener('click', function () {
+      if (busy || save.disabled) return;
+      if (!navigator.onLine) { msg.textContent = 'You’re offline. Your podium needs a connection, so nothing was sent.'; msg.hidden = false; return; }
+      busy = true; paint();
+      var done = function (text) { busy = false; if (text) { msg.textContent = text; msg.hidden = false; } paint(); };
+      fetch('/api/mvp/ballot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ p1: picks[0], p2: picks[1], p3: picks[2] }) })
+        .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (x) {} return { ok: r.ok && !!j && !!j.ok, status: r.status, j: j }; }); })
+        .then(function (res) {
+          if (res.status === 401) { location.href = '/app/login'; return; }
+          if (!res.ok) return done((res.j && res.j.error) || 'Couldn’t save your podium. Try again.');
+          saved = picks.join('|'); done('');
+          var until = box.getAttribute('data-until');
+          toast('Podium saved' + (until ? ' · change until ' + until : ''));
+        }, function () { done('No connection. Your podium wasn’t saved.'); });
+    });
+    paint();
   }
 
   // ════ Rate your game (views/app/rate.js) ════
