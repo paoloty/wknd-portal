@@ -3527,3 +3527,6 @@ html:has(.sp-take) body { overflow: hidden; }
 .rd-eff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px 12px; border-top: 1px solid var(--border); font-size: 14px; }
 .rd-eff span { font: 600 11px/1 var(--font-num); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .rd-eff b { font-weight: 600; }
+
+/* Jersey details (views/app/jersey.js): the sign-up's .sgn-* look; only the empty state's gap here. */
+.jr-empty { margin-top: 12px; }

@@ -2,7 +2,7 @@
 // from the same openPicks() objects as the site's pick cards (views/pick-card.js) and saved
 // through the same POST /games/:id/pick, so the rules live in one place. Same reveal rule as
 // the site: the pickers' split shows once you've picked (or picks are closed).
-import { esc, icons, appAvatar, chev } from './layout.js';
+import { esc, icons, appAvatar, chev, soonTag } from './layout.js';
 import { appSocialBar } from './comments.js';
 
 const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
@@ -92,7 +92,7 @@ export function pickCard(g) {
 // The Picks tab. record: { wl, net, rank, tied } | null · games: see card()
 // board: Pickmaster top 10 (+ the player's own row below when they're further down):
 //   [{ rank, tied, name, wl, net, me, gap }] · past: [{ date, matchup, pick, color, correct }]
-export function appPicksPage({ record, games = [], off = false, board = [], past = [] }) {
+export function appPicksPage({ record, games = [], off = false, board = [], past = [], podium = null }) {
   // Medal colours only for the first three places: a rank gets one while no more than three
   // players are at or above it (ten tied at 1st get none).
   const medal = r => r.rank <= 3 && board.filter(x => !x.gap && x.rank <= r.rank).length <= 3;
@@ -104,10 +104,13 @@ export function appPicksPage({ record, games = [], off = false, board = [], past
     ${r.gap ? '<div class="cell board__gap">···</div>' : ''}<div class="cell board${r.me ? ' is-me' : ''}"${r.pid ? ` data-pid="${esc(r.pid)}"` : ''}><span class="board__rk num${medal(r) ? ` board__rk--${r.rank}` : ''}">${r.tied ? 'T' : ''}${r.rank}</span><span class="cell__t">${esc(r.name)}${r.me ? ' <span class="muted board__you">· You</span>' : ''}<small>${esc(r.wl)}</small></span><span class="num board__net">${esc(r.net)}</span></div>`).join('')}</div>` : '';
   const pastHtml = past.length ? `<div class="sec">Your past picks</div><div class="group">${past.map(x => `
     <div class="cell"><span class="date">${esc(x.date)}</span><span class="cell__t">${esc(x.matchup)}<small><span class="dot past__dot" style="--c:${esc(x.color)}"></span>Picked ${esc(x.pick)}</small></span><span class="res ${x.correct ? 'res--w' : 'res--l'}">${x.correct ? 'Right' : 'Wrong'}</span></div>`).join('')}</div>` : '';
+  // The MVP podium ballot (server.js appPodiumRow): site-only for now, so information + "Soon".
+  const podiumHtml = podium ? `<div class="sec">MVP podium</div><div class="group group--icons"><div class="cell"><span class="ico ico--amber">${icons.trophy}</span><span class="cell__t">Call the MVP podium<small>${esc(podium.sub)}. On the full site for now.</small></span>${soonTag}</div></div>` : '';
   return `
   <header class="lt"><h1>Who wins?</h1></header>
   ${off ? '<div class="empty pick-empty">Picks are off right now.</div>' : `
   ${rec}
+  ${podiumHtml}
   ${games.length ? `<div class="sec">Open games</div><div class="stack" style="--gap:12px">${games.map(pickCard).join('')}</div>`
     : '<div class="empty pick-empty">No games to pick right now. They show up here once the next game day is on the schedule.</div>'}
   ${boardHtml}

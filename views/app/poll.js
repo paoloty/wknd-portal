@@ -4,10 +4,13 @@
 // centred, and a live countdown when the poll has a closing time. It comes in Home's own
 // HTML; public/app.js initPollTakeover lifts it out of the screen, opens it, and keeps
 // "Ask me later" (until the next Manila day, same key as the site) on this phone.
+// asked: opened from the poll's notification (/app?poll=<id>, server.js appPollFor): shown even
+// when it isn't a popup poll or was put off, and it can always be closed ("Not now").
 import { esc, icons } from './layout.js';
 
-export function appPollTakeover({ poll, total = 0 }) {
-  const later = !!poll.popup_later;
+export function appPollTakeover({ poll, total = 0, asked = false }) {
+  const later = !!poll.popup_later || asked;
+  const laterLabel = poll.popup && poll.popup_later ? 'Ask me later' : 'Not now';
   const hasArt = poll.has_art && poll.art_ver;
   const art = hasArt
     ? `<div class="tk__art"><img src="/api/poll-art/${encodeURIComponent(poll.id)}?v=${poll.art_ver}" alt="" width="${poll.art_w}" height="${poll.art_h}" decoding="async"></div>`
@@ -31,8 +34,8 @@ export function appPollTakeover({ poll, total = 0 }) {
         ${poll.option_details?.[i] ? `<span class="tk__detail">${esc(poll.option_details[i])}</span>` : ''}
       </button>`).join('');
 
-  return `<div class="tk" data-tk="${esc(poll.id)}" data-tk-later="${later ? '1' : '0'}" hidden>
-  ${later ? `<button type="button" class="tk__x" data-tk-later aria-label="Close, ask me later">${icons.close}</button>` : ''}
+  return `<div class="tk" data-tk="${esc(poll.id)}" data-tk-later="${later ? '1' : '0'}"${asked ? ' data-tk-asked' : ''} hidden>
+  ${later ? `<button type="button" class="tk__x" data-tk-later aria-label="Close, ${laterLabel.toLowerCase()}">${icons.close}</button>` : ''}
   <div class="tk__box" role="dialog" aria-modal="true" aria-labelledby="tk-q" tabindex="-1">
     ${art}
     <div class="kick tk__kick">Players are voting</div>
@@ -40,7 +43,7 @@ export function appPollTakeover({ poll, total = 0 }) {
     ${count}
     <div class="tk__opts">${rows}</div>
     <p class="tk__msg" data-tk-msg role="status">Tap one to vote. You can change it later.</p>
-    ${later ? '<button type="button" class="btn btn--plain" data-tk-later data-tk-later-btn>Ask me later</button>' : ''}
+    ${later ? '<button type="button" class="btn btn--plain" data-tk-later data-tk-later-btn>${laterLabel}</button>' : ''}
     <button type="button" class="btn" data-tk-done hidden>Done</button>
   </div>
 </div>`;

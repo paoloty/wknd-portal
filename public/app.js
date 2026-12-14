@@ -553,10 +553,14 @@
     if (!root) return;
     root.remove();
     var id = root.getAttribute('data-tk'), canLater = root.getAttribute('data-tk-later') === '1';
-    var LATER = 'wknd_poll_later_' + id, VOTED = 'wknd_poll_voted_' + id;
+    var LATER = 'wknd_poll_later_' + id, VOTED = 'wknd_poll_voted_' + id, SHUT = 'wknd_poll_shut_' + id;
+    var asked = root.hasAttribute('data-tk-asked');
     try {
       if (localStorage.getItem(VOTED)) return;
-      if (canLater && Number(localStorage.getItem(LATER) || 0) > Date.now()) return;
+      // Opened from its notification (data-tk-asked, /app?poll=): the player came for it, so
+      // "later" doesn't hide it; once closed here it stays closed for this visit (a refresh of
+      // the same screen would bring it back otherwise).
+      if (asked ? sessionStorage.getItem(SHUT) : canLater && Number(localStorage.getItem(LATER) || 0) > Date.now()) return;
     } catch (e) {}
     var opts = $$('[data-tk-opt]', root), msg = $('[data-tk-msg]', root), done = $('[data-tk-done]', root);
     var box = $('.tk__box', root), voted = false, busy = false, closed = false;
@@ -570,7 +574,7 @@
     // Until the start of the next day in Manila (UTC+8, no DST).
     function later() {
       var H8 = 8 * 3600000, DAY = 86400000;
-      try { localStorage.setItem(LATER, String(Math.floor((Date.now() + H8) / DAY + 1) * DAY - H8)); } catch (e) {}
+      try { localStorage.setItem(LATER, String(Math.floor((Date.now() + H8) / DAY + 1) * DAY - H8)); if (asked) sessionStorage.setItem(SHUT, '1'); } catch (e) {}
       close();
     }
     // After a vote every way out is the same: close, say so, and refresh Home (and its copy).
@@ -911,6 +915,7 @@
     initPush();
     initSettle();
     initRate();
+    initJersey();
     initConduct();
     initBlocks();
     initThreads();
@@ -2006,6 +2011,30 @@
           .catch(function (err) { msg.textContent = err.message; msg.hidden = false; btn.disabled = false; btn.classList.remove('is-busy'); });
       });
     });
+  }
+
+  // ════ Jersey details (views/app/jersey.js) ════
+  // The live price for the sizes picked (same sums as lib/season-pricing.js computeJerseyTotal:
+  // sizes past XL add a step each, pockets only with shorts), and the shorts-only bits follow
+  // the shorts. The form itself is a plain post to /app/jersey (data-busy).
+  function initJersey() {
+    var form = $('form[data-jr]');
+    if (!form || form._bound) return;
+    form._bound = true;
+    var k = $('[data-jr-price]', form), out = $('[data-jr-total]', form), pockets = $('[data-jr-pockets]', form), notes = $('[data-jr-notes]', form);
+    var num = function (a) { return Number(k.getAttribute(a)) || 0; };
+    var BIG = ['2XL', '3XL', '4XL', '5XL'];
+    var extra = function (s) { var i = BIG.indexOf(s); return i < 0 ? 0 : (i + 1) * num('data-step'); };
+    var val = function (name) { var i = $('input[name="' + name + '"]:checked', form); return i ? i.value : ''; };
+    function update() {
+      var top = val('jersey_top'), shorts = val('jersey_shorts'), pk = $('input[name="pockets"]', form).checked;
+      if (pockets) pockets.classList.toggle('is-off', !shorts);
+      if (notes) notes.hidden = !shorts;
+      var t = top ? num('data-top') + extra(top) : 0;
+      var sh = shorts ? num('data-short') + extra(shorts) + (pk ? num('data-pockets') : 0) : 0;
+      if (out) out.textContent = '₱' + Math.round(t + sh).toLocaleString('en-US');
+    }
+    form.addEventListener('change', function (e) { if (/^(jersey_|pockets)/.test(e.target.name || '')) update(); });
   }
 
   // ════ Rate your game (views/app/rate.js) ════

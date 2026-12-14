@@ -3415,6 +3415,22 @@ function popupPollFor(req) {
     && pollTierQualifies(p.visibility, identity) && pollTierQualifies(p.voter_eligibility, identity)
     && !getMyLeaguePollVote(p.id, identity.id)) || null;
 }
+// The app's Home (/app): a poll notification opens /app?poll=<id> (appLinkFor), which brings
+// up that poll even when it isn't switched to "Show as popup"; ?poll=open (an older bell
+// without the id) the newest open poll the player can still vote in. Else the popup poll.
+// asked = the player came for it: it can always be closed, and "Ask me later" doesn't hide it.
+function appPollFor(req) {
+  const want = String(req.query?.poll || '');
+  const identity = want && !req.session?.impersonating ? currentPollVoterIdentity(req) : null;
+  if (identity) {
+    const p = getAllLeaguePolls().find(x => (want === 'open' || x.id === want) && x.status === 'open'
+      && pollTierQualifies(x.visibility, identity) && pollTierQualifies(x.voter_eligibility, identity)
+      && !getMyLeaguePollVote(x.id, identity.id));
+    if (p) return { poll: p, asked: true };
+  }
+  const p = popupPollFor(req);
+  return p ? { poll: p, asked: false } : null;
+}
 // Not on /polls itself, where the same poll is already on the page.
 function pollPopupFor(req, currentPath) {
   const poll = currentPath === '/polls' ? null : popupPollFor(req);
@@ -6304,6 +6320,7 @@ import { appRatePage } from './views/app/rate.js';
 import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover } from './views/app/poll.js';
+import { appJerseyPage } from './views/app/jersey.js';
 import { getUnpaidPapawisForPlayer } from './lib/portal-db.js';
 import { depositPresets } from './views/utils.js';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
@@ -6325,7 +6342,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -6444,7 +6461,7 @@ function appSeasonState(me) {
   if (signup?.jersey_requested_at) {
     rows.push(signup.jersey_submitted_at
       ? { icon: 'shirt', title: 'Jersey details sent', done: true }
-      : { icon: 'shirt', title: 'Send your jersey details', sub: 'Size and name for your jersey', pill: 'Send details', href: '/jersey-request', done: false });
+      : { icon: 'shirt', title: 'Send your jersey details', sub: 'Size and name for your jersey', pill: 'Send details', href: '/app/jersey', done: false });
   }
   // Money: the amount leads (views/app/home.js todoCard). Red (late) once it's overdue or a
   // suspension warning went out, with the same rules as the ledger (lib/balance-reminders.js).
@@ -6853,8 +6870,9 @@ app.get('/app', requireApp, (req, res) => {
     .filter(t => !(promo && t.href === '/app/signup' && t.pill === 'Sign up'))
     .map(t => t.icon === 'wallet' ? { ...t, href: `${t.href}?from=home` } : t);
   const pin = getAppAnnouncements().find(a => a.pinned_until > Date.now() && !a.hidden_at);
-  // The site's poll popup, full screen over Home (views/app/poll.js).
-  const poll = popupPollFor(req);
+  // The site's poll popup, full screen over Home (views/app/poll.js); a poll notification's
+  // ?poll= brings up that poll (appPollFor).
+  const pollPick = appPollFor(req), poll = pollPick?.poll;
   // The Barkadahan (when it's on): the chat icon's count and the Home card.
   let bk = null;
   if (barkadahanOn()) {
@@ -6862,7 +6880,7 @@ app.get('/app', requireApp, (req, res) => {
     bk = { unread: countBarkadahanUnread(me.playerId), online: on.length, faces: on.filter(id => id !== me.playerId).slice(0, 4).map(bkPerson),
       latest: last ? { name: bkPerson(last.player_id).name.split(' ')[0], body: !last.body && last.card ? (last.card.startsWith('pw:') ? 'shared a Papawis run' : 'shared a Who wins? game') : last.body.length > 80 ? `${last.body.slice(0, 80)}…` : last.body } : null };
   }
-  sendTab(res, me, { title: 'WKND', tab: 'home', body: (promo?.popup ? appSignupPopup({ ...promo, ...signupPromoDetail(req, promo) }) : '') + (poll ? appPollTakeover({ poll, total: getLeaguePollVotes(poll.id).length }) : '') + appHomeFeedPage({
+  sendTab(res, me, { title: 'WKND', tab: 'home', body: (promo?.popup ? appSignupPopup({ ...promo, ...signupPromoDetail(req, promo) }) : '') + (poll ? appPollTakeover({ poll, total: getLeaguePollVotes(poll.id).length, asked: pollPick.asked }) : '') + appHomeFeedPage({
     header: homeHeader({ phase: appPhase(), unread: me.unread, bk }) + barkadahanCard(bk),
     setupHtml: setupCard(setup), installHtml: installCard, promoHtml: promo ? appSignupCard({ ...promo, resume: signupResume(req, promo.season) }) : '',
     todos, pinned: pin ? { ...appAnnItem(pin, true), social: appSocialFor([`ann:${pin.id}`], me.playerId)?.[`ann:${pin.id}`] || null } : null, rail,
@@ -10497,8 +10515,19 @@ app.get('/app/picks', requireApp, (req, res) => {
     const pick = x.side === 'a' ? g.team_a_name : g.team_b_name;
     return { date: shortDate(g.date), matchup: `${g.team_a_name} vs ${g.team_b_name}`, pick, color: colorOf(pick), correct: !!x.correct };
   }).filter(Boolean);
-  sendTab(res, me, { title: 'Who wins? · WKND', tab: 'picks', body: appPicksPage({ record, games, board, past }) });
+  sendTab(res, me, { title: 'Who wins? · WKND', tab: 'picks', body: appPicksPage({ record, games, board, past, podium: appPodiumRow(me.playerId) }) });
 });
+// The MVP podium ballot while it's open and this player's isn't in: the "Call the MVP podium"
+// bell (/mvp#ballot) opens Picks (appLinkFor). The ballot itself isn't in the app yet, so it's
+// an information row with "Soon" (views/app/picks.js), like the other site-only items.
+function appPodiumRow(pid) {
+  if (!mvpPodiumEnabled()) return null;
+  const season = getPortalCurrentSeason();
+  if (!season || !isMvpLocked(season)) return null;
+  const st = mvpBallotState(season, pid);
+  if (st.closed || st.picks.every(Boolean)) return null;
+  return { sub: st.bonusOpen && st.bonusAt ? `Up to +3 Pickmaster points · bonus closes ${st.bonusAt}` : `Pick 1st, 2nd and 3rd${st.closeAt ? ` · closes ${st.closeAt}` : ''}` };
+}
 
 // Who picked a game (the card's "N picked", views/app/picks.js pickWhoHtml): faces and names
 // always, sides once picks close.
@@ -10704,6 +10733,46 @@ app.get('/app/conduct', requireApp, (req, res) => {
   const me = appMe(req);
   const back = req.query.from === 'notifications' ? { href: '/app/notifications', label: 'Notifications' } : { href: '/app/me', label: 'Me' };
   sendTab(res, me, { title: 'Conduct · WKND', tab: 'me', body: appConductPage({ back, r: conductRecord(me.playerId) }) });
+});
+
+// Jersey details (views/app/jersey.js): the site's jersey request for the signed-in player. The
+// request is this season's sign-up with a live token (as /jersey-request/mine finds it); saving
+// runs the site's own checks and save (saveJerseyRequest), so nothing is ruled twice. Opened
+// from Me's To do row and the "Jersey details needed" bell (appLinkFor). A form, so never kept
+// on the phone (not in app-sw.js isScreen), like setup and the sign-up.
+function appJerseyRequest(me) {
+  const season = getSetting('signup_target_season', '');
+  const signup = season ? getSeasonSignup(me.reg.id, season) : null;
+  if (!signup?.jersey_requested_at) return { state: 'none' };
+  if (!signup.jersey_request_token || !(signup.jersey_request_token_exp > Date.now())) return { state: 'expired' };
+  return { state: 'open', signup };
+}
+function appJerseyScreen(req, me, { error = '', field = '', prefill = null } = {}) {
+  const back = req.query.from === 'home' ? { href: '/app', label: 'Home' } : { href: '/app/me', label: 'Me' };
+  const { state, signup } = appJerseyRequest(me);
+  if (state !== 'open') return appJerseyPage({ back, state });
+  const myRow = getSeasonRoster(signup.season).find(r => r.signup_id === signup.id);
+  const teamName = myRow ? (getSeasonTeams(signup.season).find(t => t.id === myRow.team_id)?.name || '') : '';
+  return appJerseyPage({
+    back, state, teamName, pricing: jerseyPricingNow(), error, field,
+    sentAt: signup.jersey_submitted_at ? manilaFormat(signup.jersey_submitted_at, { month: 'short', day: 'numeric' }) : '',
+    prefill: prefill || {
+      jersey_name: signup.jersey_name, jersey_number: signup.jersey_number, jersey_top: signup.jersey_top,
+      jersey_shorts: signup.jersey_shorts, pockets: !!signup.pockets, jersey_shorts_notes: signup.jersey_shorts_notes,
+    },
+  });
+}
+app.get('/app/jersey', requireApp, (req, res) => {
+  const me = appMe(req);
+  sendTab(res, me, { title: 'Jersey · WKND', tab: 'me', body: appJerseyScreen(req, me) });
+});
+app.post('/app/jersey', requireApp, express.urlencoded({ extended: false }), (req, res) => {
+  const me = appMe(req);
+  const { state, signup } = appJerseyRequest(me);
+  if (state !== 'open') return res.redirect('/app/jersey');
+  const r = saveJerseyRequest(signup, req.body);
+  if (r.error) { res.status(400); return sendTab(res, me, { title: 'Jersey · WKND', tab: 'me', body: appJerseyScreen(req, me, r) }); }
+  res.redirect('/app/jersey');
 });
 
 // Rate your game in the app: where a "Rate …" notification opens. Same data as the site's
@@ -11083,8 +11152,18 @@ function appLinkFor(link = '') {
   const pwRes = /^\/papawis\/([A-Za-z0-9_-]+)\/results$/.exec(path);
   if (pwRes) return `/app/papawis/${pwRes[1]}`;
   if (/^\/papawis/.test(path) || /^\/courts\//.test(path)) return '/app/papawis';
+  // /mvp (and the podium ballot, /mvp#ballot) → Picks, which shows the open ballot as a
+  // "Soon" row until the app has its own ballot screen.
   if (/^\/picks/.test(path) || /^\/mvp/.test(path)) return '/app/picks';
-  const gm = /^\/games\/([^/?#]+)/.exec(path);
+  // A poll (#poll-<id>) opens Home with that poll over it (views/app/poll.js); a bare /polls
+  // the newest open poll the player can still vote in (server.js appPollFor).
+  if (/^\/polls\/?$/.test(path)) { const pl = /#poll-([A-Za-z0-9_-]+)$/.exec(link); return `/app?poll=${pl ? pl[1] : 'open'}`; }
+  // Jersey details (the emailed /jersey-request?token=… link): the app's own form.
+  if (/^\/jersey-request/.test(path)) return '/app/jersey';
+  // Rate & Win: every message is about a free Papawis run (won, draw, tickets from rating
+  // runs), and the Papawis tab is where the prize is used. The app has no raffle screen.
+  if (/^\/raffle\/?$/.test(path)) return '/app/papawis';
+  const gm =/^\/games\/([^/?#]+)/.exec(path);
   // A comment notification (#talk) opens the game at its comments.
   // "Your stat card is ready" (?share=1) opens the app's share screen.
   if (gm && /[?&]share=1/.test(link)) { const r = findGameRef(decodeURIComponent(gm[1])); if (r?.id) return `/app/games/${encodeURIComponent(r.id)}/share`; }
@@ -18610,7 +18689,7 @@ async function autoPublishNotices() {
     const { recipients } = selectBroadcastRecipients();
     const result = x.type === 'post'
       ? await sendBroadcast({ kind: 'post_published', dedupeKey: x.key, segment: 'active_players', title: `New on WKND: ${x.p.title}`, body: 'Tap to read it.', link: `/posts/${x.p.slug}`, recipients })
-      : await sendBroadcast({ kind: 'poll_opened', dedupeKey: x.key, segment: 'active_players', title: `New poll: ${x.p.question}`, body: 'Cast your vote.', link: '/polls', recipients });
+      : await sendBroadcast({ kind: 'poll_opened', dedupeKey: x.key, segment: 'active_players', title: `New poll: ${x.p.question}`, body: 'Cast your vote.', link: `/polls#poll-${x.p.id}`, recipients });
     console.log(`[auto-nudges] ${x.key}: ${result.bell} bell(s)`);
   }
 }
@@ -28423,12 +28502,7 @@ app.get('/jersey-request', (req, res) => {
   // Jersey cost is billed separately from the season quota (see Start Season's charge
   // step) — shown here purely so the player knows what they're about to be on the hook
   // for, computed with the exact same function that does the real charging later.
-  const jerseyPricing = {
-    topPrice:      Number(getSetting('jersey_top_price', '0')) || 0,
-    shortPrice:    Number(getSetting('jersey_short_price', '0')) || 0,
-    surchargeStep: Number(getSetting('jersey_surcharge_step', '50')) || 0,
-    pocketsPrice:  Number(getSetting('jersey_pockets_price', '100')) || 0,
-  };
+  const jerseyPricing = jerseyPricingNow();
 
   res.send(renderPage(req, {
     title: 'Jersey Details — WKND Basketball', currentPath: '', ticker: '',
@@ -28446,35 +28520,28 @@ app.get('/jersey-request', (req, res) => {
   }));
 });
 
-app.post('/jersey-request', express.urlencoded({ extended: false }), (req, res) => {
-  const { token = '', jersey_name = '', jersey_number = '', jersey_top = '', jersey_shorts = '', pockets = '', jersey_shorts_notes = '' } = req.body;
-  const signup = token ? getSeasonSignupByJerseyToken(token) : null;
-
-  const jerseyPricing = {
-    topPrice:      Number(getSetting('jersey_top_price', '0')) || 0,
-    shortPrice:    Number(getSetting('jersey_short_price', '0')) || 0,
-    surchargeStep: Number(getSetting('jersey_surcharge_step', '50')) || 0,
-    pocketsPrice:  Number(getSetting('jersey_pockets_price', '100')) || 0,
-  };
-  const renderErr = (error, prefill) => res.status(400).send(renderPage(req, {
-    title: 'Jersey Details — WKND Basketball', currentPath: '', ticker: '',
-    body: jerseyRequestPage({ token, error, prefill, jerseyPricing }),
-  }));
-
-  if (!signup) {
-    return res.status(400).send(renderPage(req, {
-      title: 'Invalid Link — WKND Basketball', currentPath: '', ticker: '',
-      body: jerseyRequestPage({ invalid: true }),
-    }));
-  }
-
-  const prefill = { jersey_name, jersey_number, jersey_top, jersey_shorts, pockets: !!pockets, jersey_shorts_notes };
+// Jersey prices from the settings (lib/season-pricing.js computeJerseyTotal does the sums).
+const jerseyPricingNow = () => ({
+  topPrice:      Number(getSetting('jersey_top_price', '0')) || 0,
+  shortPrice:    Number(getSetting('jersey_short_price', '0')) || 0,
+  surchargeStep: Number(getSetting('jersey_surcharge_step', '50')) || 0,
+  pocketsPrice:  Number(getSetting('jersey_pockets_price', '100')) || 0,
+});
+// A player's own jersey details, checked and saved: the one copy of the rules behind the site's
+// tokenised /jersey-request form and the app's /app/jersey (views/app/jersey.js).
+// → { error, field, prefill } or { ok: true, prefill }.
+function saveJerseyRequest(signup, body = {}) {
+  const str = v => String(v ?? '');
+  const jersey_name = str(body.jersey_name), jersey_number = str(body.jersey_number), jersey_top = str(body.jersey_top);
+  const jersey_shorts = str(body.jersey_shorts), pockets = !!body.pockets, jersey_shorts_notes = str(body.jersey_shorts_notes);
+  const prefill = { jersey_name, jersey_number, jersey_top, jersey_shorts, pockets, jersey_shorts_notes };
+  const fail = (error, field) => ({ error, field, prefill });
   const num = jersey_number.trim();
-  if (!jersey_name.trim())            return renderErr('Enter the name to print on the jersey.', prefill);
-  if (!num)                            return renderErr('Enter a jersey number.', prefill);
-  if (!/^\d{1,2}$/.test(num))          return renderErr('Jersey number must be 0-99.', prefill);
-  if (!JERSEY_SIZES.includes(jersey_top)) return renderErr('Pick a jersey top size.', prefill);
-  if (jersey_shorts && !JERSEY_SIZES.includes(jersey_shorts)) return renderErr('Pick a valid shorts size.', prefill);
+  if (!jersey_name.trim())            return fail('Enter the name to print on the jersey.', 'jersey_name');
+  if (!num)                            return fail('Enter a jersey number.', 'jersey_number');
+  if (!/^\d{1,2}$/.test(num))          return fail('Jersey number must be 0-99.', 'jersey_number');
+  if (!JERSEY_SIZES.includes(jersey_top)) return fail('Pick a jersey top size.', 'jersey_top');
+  if (jersey_shorts && !JERSEY_SIZES.includes(jersey_shorts)) return fail('Pick a valid shorts size.', 'jersey_shorts');
 
   // Same team-scoped duplicate check /my-team/number uses for the head-edit path — a
   // player can pick any number here too, but not one already spoken for on their team.
@@ -28485,14 +28552,33 @@ app.post('/jersey-request', express.urlencoded({ extended: false }), (req, res) 
     if (team) {
       const computed = buildTeamRosterView(team, rosterRows, liveTeams, allHeads);
       const taken = computed.some(p => p.signupId !== signup.id && p.number && Number(p.number) === Number(num));
-      if (taken) return renderErr(`#${Number(num)} is already taken on your team.`, prefill);
+      if (taken) return fail(`#${Number(num)} is already taken on your team.`, 'jersey_number');
     }
   }
 
   submitJerseyDetails(signup.id, {
-    number: num, top: jersey_top, shorts: jersey_shorts, pockets: !!pockets,
+    number: num, top: jersey_top, shorts: jersey_shorts, pockets,
     jerseyName: jersey_name.trim().slice(0, 20), shortsNotes: jersey_shorts_notes.trim().slice(0, 200),
   });
+  return { ok: true, prefill };
+}
+
+app.post('/jersey-request', express.urlencoded({ extended: false }), (req, res) => {
+  const { token = '' } = req.body;
+  const signup = token ? getSeasonSignupByJerseyToken(token) : null;
+
+  if (!signup) {
+    return res.status(400).send(renderPage(req, {
+      title: 'Invalid Link — WKND Basketball', currentPath: '', ticker: '',
+      body: jerseyRequestPage({ invalid: true }),
+    }));
+  }
+
+  const r = saveJerseyRequest(signup, req.body);
+  if (r.error) return res.status(400).send(renderPage(req, {
+    title: 'Jersey Details — WKND Basketball', currentPath: '', ticker: '',
+    body: jerseyRequestPage({ token, error: r.error, prefill: r.prefill, jerseyPricing: jerseyPricingNow() }),
+  }));
 
   res.send(renderPage(req, {
     title: 'Jersey Details — WKND Basketball', currentPath: '', ticker: '',
