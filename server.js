@@ -159,7 +159,7 @@ import {
   setGamePick, setGamePickMargin, getGamePickMargin, getGamePickCounts, getPlayerGamePicks,
   getAllGamePicks, getGamePicksWithPlayers, getAllGamePickSettings, setGamePickClosed, setGamePickHideOdds, claimGamePickSettle,
   getGamePreview, saveGamePreview, getGamePreviewIds,
-  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney,
+  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney, getElevatedAdminRegistrations,
   getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
   createNotification, getNotificationsForPlayer, getUnreadNotificationCount, markNotificationsRead,
   bumpPageView, prunePageViews, bumpCtaClick, getCtaClickTotals, getGuestPageViews,
@@ -10322,8 +10322,35 @@ app.get('/app/me', requireApp, (req, res) => {
   const things = todos.length + (now ? 1 : 0);
   sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) },
     me, positions: parsePositions(me.player.positions).join(' · '), todos, now, week, doing, recent, things, feedAdmin: appFeedAdmin(req),
-    conduct: appConductRow(me.playerId),
+    conduct: appConductRow(me.playerId), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
+});
+
+// Payments in the app (money plan phase 3): admins who can open Money. views/app/admin-payments.js.
+const appFinanceAdmin = req => !!req.session?.isAdmin && !req.session.impersonating && isAdminWithSection(req, 'finance');
+function appPaymentsCounts() {
+  const owe = getAllBalances().filter(r => r.balance > 0.005);
+  return { toConfirm: getPendingTransactions().filter(t => t.type === 'payment').length, owe: owe.length, owed: owe.reduce((s, r) => s + r.balance, 0) };
+}
+app.get('/app/admin/payments', requireApp, (req, res) => {
+  const me = appMe(req);
+  if (!appFinanceAdmin(req)) return res.redirect('/app/me');
+  const tab = req.query.tab === 'owe' ? 'owe' : 'confirm';
+  const teams = getAllTeams();
+  const players = Object.fromEntries(getAllPlayers().map(p => [p.id, p]));
+  const banned = new Set(getBannedPlayerIds());
+  const reminders = getLastBalanceReminders();
+  const faceFor = id => pwFace({ player_id: id, player_name: players[id]?.name || '', team_id: players[id]?.team_id || '' }, teams, '');
+  const toConfirm = getPendingTransactions().filter(t => t.type === 'payment').reverse().map(t => ({
+    id: t.id, name: displayPlayerName(t.player_name || ''), face: faceFor(t.player_id), amount: Number(t.amount) || 0,
+    when: pwDay(t.date), method: t.payment_method || '', what: t.category === 'Papawis Deposit' ? 'deposit' : '',
+  }));
+  const owe = getAllBalances().filter(r => r.balance > 0.005 && players[r.player_id]).sort((a, b) => b.balance - a.balance).map(r => ({
+    playerId: r.player_id, name: displayPlayerName(players[r.player_id].name), face: faceFor(r.player_id), balance: r.balance,
+    banned: banned.has(r.player_id), lastPaidWhen: r.last_payment_date ? pwDay(r.last_payment_date) : '',
+    remindedWhen: reminders[r.player_id]?.at ? manilaFormat(reminders[r.player_id].at, { month: 'short', day: 'numeric' }) : '',
+  }));
+  sendTab(res, me, { title: 'Payments · WKND', tab: 'me', body: appAdminPaymentsPage({ tab, toConfirm, owe }) });
 });
 
 // One openPicks() entry shaped for the app's pick cards (views/app/picks.js card, and the
@@ -11071,6 +11098,7 @@ function appLinkFor(link = '') {
   if (/^\/me\/conduct\b/.test(path)) return '/app/conduct';
   if (/^\/me\b/.test(path)) return '/app/me';
   if (/^\/settle-balance/.test(path)) return '/app/settle';
+  if (/^\/admin\/ledger\/?$/.test(path)) return '/app/admin/payments';
   const ss = /^\/season-signup(\/(how|click|\d))?\/?$/.exec(path);
   if (ss) return `/app/signup${ss[1] || ''}`;
   if (/^\/game-face\/?$/.test(path)) return '/app/game-face';
@@ -13806,17 +13834,17 @@ app.get('/admin/ledger/transaction/:id/screenshot', requireAuth, (req, res) => {
   res.status(404).send('No screenshot');
 });
 
-// Shared by every real "money moved" event below — a confirmed charge or a confirmed
-// payment, never a pending one (pending isn't a real event from the player's side yet).
-function notifyLedgerEvent({ playerId, type, amount, notes }) {
-  const amt = `₱${Number(amount).toLocaleString()}`;
-  createNotification({
-    playerId,
-    type: type === 'charge' ? 'ledger_charge' : 'ledger_payment_confirmed',
-    title: type === 'charge' ? `You were charged ${amt}` : `Payment confirmed: ${amt}`,
-    body: notes || '',
-    link: '/settle-balance',
-  });
+// Bells for money events: notifyLedgerEvent, confirmPayment and rejectPayment are in
+// lib/money-actions.js. Admins who can open Money (unrestricted, or holding the finance section):
+const getFinanceAdminRegistrations = () => getElevatedAdminRegistrations().filter(r => { const s = expandAdminSections(getRegistrationAdminSections(r)); return !s || s.includes('finance'); });
+// A payment sent in by a player: a bell to every admin who can open Money (the email to
+// ADMIN_NOTIFY_EMAIL stays). Through createNotification, so it reaches phones too.
+function notifyFinanceAdmins({ playerId, amount }) {
+  const who = displayPlayerName(getPlayerById(playerId)?.name || '') || 'A player';
+  for (const reg of getFinanceAdminRegistrations()) {
+    if (!reg.player_id || reg.player_id === playerId) continue;
+    createNotification({ playerId: reg.player_id, type: 'admin_payment_sent', title: `${who} sent ₱${Number(amount).toLocaleString()}`, body: 'Check it arrived, then confirm it.', link: '/admin/ledger' });
+  }
 }
 
 // The season a ledger row is saved under (money audit, Paolo 2026-12-13). Papawis money takes
@@ -13851,48 +13879,17 @@ app.post('/admin/ledger/transaction', requireAuth, express.json(), (req, res) =>
 app.post('/admin/ledger/transaction/:id/confirm', requireAuth, express.json(), (req, res) => {
   // A category sent with the confirm is applied, "No category" ('') included; the season follows
   // it (setTransactionCategory).
-  const category = req.body?.category;
-  if (category != null) setTransactionCategory(req.params.id, String(category).trim());
-  const tx = getTransactionById(req.params.id);
-  const ok = confirmTransaction(req.params.id);
-  if (!ok) return res.status(400).json({ error: 'Transaction not found or not pending.' });
-  if (tx) notifyLedgerEvent({ playerId: tx.player_id, type: tx.type, amount: tx.amount, notes: tx.notes });
-  // A probation deposit can be confirmed from here instead of the Papawis admin page (which
-  // scopes to one signup) — this route only knows the player, so promote every signup of
-  // theirs still held on 'pending', not just one.
-  if (tx && tx.category === 'Papawis Deposit' && tx.type === 'payment') {
-    for (const signup of getPendingPapawisSignupsForPlayer(tx.player_id)) {
-      const result = promotePapawisPendingSignup(signup.id);
-      if (result.status === 'confirmed') {
-        const game = getPapawisGame(signup.game_id);
-        if (game) createNotification({
-          playerId: signup.player_id, type: 'papawis_promoted',
-          title: `You're confirmed for ${game.title || 'Papawis'}!`,
-          body: 'Your deposit was confirmed and you have a spot.',
-          link: `/papawis#pw-game-${game.id}`,
-        });
-      }
-    }
-  }
+  // (confirmPayment; a held deposit sign-up is promoted from here too).
+  const r = confirmPayment(req.params.id, { category: req.body?.category ?? null, actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true });
 });
 
 // Voiding a confirmed row needs a reason (kept on the row). Voiding a payment still waiting to be
 // confirmed is "Not received": the player gets a bell, so a payment never vanishes silently.
 app.post('/admin/ledger/transaction/:id/void', requireAuth, express.json(), (req, res) => {
-  const tx = getTransactionById(req.params.id);
-  const reason = String(req.body?.reason || '').trim().slice(0, 300);
-  if (tx?.status === 'confirmed' && !reason) return res.status(400).json({ error: 'Say why it’s being voided. It stays in the history.' });
-  const ok = voidTransaction(req.params.id, { reason, by: currentAdminActor(req).name });
-  if (!ok) return res.status(400).json({ error: 'Transaction not found, or already voided.' });
-  if (tx.status === 'pending' && tx.type === 'payment') {
-    createNotification({
-      playerId: tx.player_id, type: 'ledger_payment_rejected',
-      title: `We couldn’t find your ₱${Number(tx.amount).toLocaleString()} payment`,
-      body: reason || 'Check the amount and the account you sent it to, then send it again or message an admin.',
-      link: '/settle-balance',
-    });
-  }
+  const r = rejectPayment(req.params.id, { reason: req.body?.reason, actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true });
 });
 
@@ -25431,6 +25428,8 @@ app.post('/activate/liveness-token', express.json(), async (req, res) => {
 
 // ── Settle Balance (member-facing) ─────────────────────────────────────────────
 import { settleBalancePage } from './views/settle-balance.js';
+import { appAdminPaymentsPage } from './views/app/admin-payments.js';
+import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
 import { playerMoneyView, suggestPaymentCategory } from './lib/money-view.js';
 
 app.get('/settle-balance', (req, res) => {
@@ -25507,6 +25506,7 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
     screenshot_url: screenshotDataUrl,
   });
 
+  notifyFinanceAdmins({ playerId, amount: amt });
   const origin = getRequestOrigin(req);
   sendMail({
     to: ADMIN_NOTIFY_EMAIL,
@@ -29446,11 +29446,11 @@ app.post('/admin/papawis/:id/signups/:signupId/confirm-deposit', requireAuth, ex
     if (!tx || tx.player_id !== signup.player_id || tx.status !== 'pending' || tx.category !== 'Papawis Deposit') {
       return res.status(400).json({ error: 'That submitted deposit is no longer available — refresh and try again.' });
     }
-    if (minDeposit && tx.amount < minDeposit) {
-      return res.status(400).json({ error: `Their submitted amount (₱${tx.amount.toLocaleString()}) is below the ₱${minDeposit.toLocaleString()} minimum — ask them to top up, or confirm a different amount manually.` });
-    }
-    if (!confirmTransaction(txId)) return res.status(400).json({ error: 'Could not confirm that payment.' });
-    notifyLedgerEvent({ playerId: tx.player_id, type: 'payment', amount: tx.amount, notes: tx.notes });
+    // confirmPayment promotes every held sign-up of theirs, this one included.
+    const r = confirmPayment(txId, { minDeposit, actor: currentAdminActor(req).name });
+    if (r.error) return res.status(400).json({ error: r.error });
+    const now = getPapawisSignupById(signup.id);
+    if (now?.status !== 'pending') return res.json({ ok: true, status: now?.status });
   } else {
     // The deposit picker's last option is "Other amount", typed into amount_other.
     const amount = Number(req.body?.amount === '__other__' ? req.body?.amount_other : req.body?.amount) || 0;
@@ -29734,10 +29734,8 @@ app.post('/admin/papawis/:id/signups/:signupId/confirm-link', requireAuth, expre
   if (!signup || signup.game_id !== game.id) return res.status(404).json({ error: 'Not found.' });
   const tx = getPendingRunPayments(signup.player_id, game.date).find(x => x.id === String(req.body?.tx_id || ''));
   if (!tx) return res.status(400).json({ error: 'That payment is no longer waiting. Refresh and try again.' });
-  setTransactionCategory(tx.id, 'Papawis');
-  if (!confirmTransaction(tx.id)) return res.status(400).json({ error: 'Could not confirm that payment.' });
-  notifyLedgerEvent({ playerId: tx.player_id, type: tx.type, amount: tx.amount, notes: tx.notes });
-  console.log(`[papawis] ${currentAdminActor(req).name} confirmed tx=${tx.id} (${tx.amount}, was ${tx.category || 'no category'}) from run=${game.id}`);
+  const r = confirmPayment(tx.id, { category: 'Papawis', actor: currentAdminActor(req).name });
+  if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true });
 });
 

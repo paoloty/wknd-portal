@@ -64,7 +64,8 @@ const spark = (pts, color) => {
 };
 // feedAdmin: an admin, so Me has the Feed posts row (/app/admin/feed).
 // conduct: { sub, alert } for the Conduct row (server.js appConductRow), or null.
-export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null }) {
+// payments: { toConfirm, owe, owed } for admins who can open Money (the Payments row), or null.
+export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -98,6 +99,9 @@ export function appMePage({ me, positions, todos = [], scoring = null, cover = n
   <div class="group">${recent.map(recentRow).join('')}</div>` : ''}
   ${scoring ? `<div class="group group--icons me-scoring">
     <a class="cell" href="/app/scoring"><span class="ico ico--amber">${icons.ball}</span><span class="cell__t">${scoring.league || scoring.admin ? 'Scoring' : 'Learn to score Papawis'}<small>${scoring.games ? `${scoring.games} to score now` : scoring.league || scoring.admin ? 'Games to score, practice, guides' : 'A practice run and the guide'}</small></span>${scoring.games ? `<span class="count">${scoring.games}</span>` : ''}${chev}</a>
+  </div>` : ''}
+  ${payments ? `<div class="group group--icons me-scoring">
+    <a class="cell" href="/app/admin/payments${payments.toConfirm ? '' : '?tab=owe'}"><span class="ico${payments.toConfirm ? ' ico--amber' : ''}">${icons.wallet || icons.megaphone}</span><span class="cell__t">Payments<small>Admin: ${esc([payments.toConfirm ? `${payments.toConfirm} to confirm` : 'nothing to confirm', payments.owe ? `${payments.owe} owe ₱${Math.round(payments.owed).toLocaleString('en-PH')}` : ''].filter(Boolean).join(' · '))}</small></span>${payments.toConfirm ? `<span class="count">${payments.toConfirm}</span>` : ''}${chev}</a>
   </div>` : ''}
   ${feedAdmin ? `<div class="group group--icons me-scoring">
     <a class="cell" href="/app/admin/feed"><span class="ico">${icons.megaphone}</span><span class="cell__t">Feed posts<small>Admin: highlights, photos, Facebook posts, announcements</small></span>${chev}</a>

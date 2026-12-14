@@ -1325,6 +1325,10 @@ html.tk-lock { overflow: hidden; }
 .adm-pill--quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--field-border); }
 .adm-pill--done { background: color-mix(in srgb, var(--win) 14%, transparent); color: var(--win); }
 .adm-pill.is-busy, .adm-pill:disabled { opacity: .6; pointer-events: none; }
+/* Payments (views/app/admin-payments.js): Confirm + Not received side by side; a Banned tag. */
+.adm-pay__acts { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.adm-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 2px; margin-left: 4px; }
+.adm-tag--red { background: var(--err-bg); color: var(--on-err); }
 
 .adm-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
 .adm-stats > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
