@@ -6335,7 +6335,7 @@ import { appSettlePage } from './views/app/settle.js';
 import { appRatePage } from './views/app/rate.js';
 import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
-import { appPollTakeover } from './views/app/poll.js';
+import { appPollTakeover, appPollsPage } from './views/app/poll.js';
 import { appJerseyPage } from './views/app/jersey.js';
 import { getUnpaidPapawisForPlayer } from './lib/portal-db.js';
 import { depositPresets } from './views/utils.js';
@@ -7237,7 +7237,7 @@ app.post('/app/thread/:key/comments/:id/delete', requireAppData, requireThread, 
 
 // Where a game or post screen's back button goes: the screen it was opened from.
 // The third item: the tab it lives under, when that isn't the key itself.
-const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'My Team'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'], leaders: ['/app/season/leaders', 'Leaders', 'team'] };
+const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'My Team'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'], leaders: ['/app/season/leaders', 'Leaders', 'team'], season: ['/app/season', 'Season', 'team'] };
 const appBack = req => { const [href, label, tab] = APP_BACK[req.query.from] || APP_BACK.home; return { href, label, tab: tab || (APP_BACK[req.query.from] ? req.query.from : 'home') }; };
 
 // A finished game: video, score, recap, players of the game, both box scores, comments.
@@ -10019,39 +10019,42 @@ app.get('/app/setup/done', requireApp, (req, res) => {
 
 // ── Tabs ──
 // My Team: the team, Up next (the countdown), this season's schedule and results, roster.
-app.get('/app/team', requireApp, (req, res) => {
-  const me = appMe(req);
-  if (!me.team) return sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage({ me }) });
+// appTeamView builds it for any team: My Team (yours) and /app/teams/:id (any other team, the
+// same layout under a back bar). mine: it's the player's own team (links go back to My Team;
+// another team's go back to the Season screen, where they're opened from).
+function appTeamView(me, team, mine) {
+  const from = mine ? 'team' : 'season';
   const teams = getAllTeams();
-  const { next, played, all } = appGames(me);
+  const color = team.color || teamColor(team.name);
+  const { next, played, all } = appGames({ team });
   const season = String(getPortalCurrentSeason());
   const seasonGames = played.filter(g => String(g.season) === season);
   const regularGames = seasonGames.filter(g => g.game_type !== 'playoff');
   const roster = getAllPlayers()
-    .filter(p => p.team_id === me.team.id && p.status === 'active') // as the site's team page
+    .filter(p => p.team_id === team.id && p.status === 'active') // as the site's team page
     .map(p => ({
       id: p.id, name: displayPlayerName(p.name || '') || `${p.first_name} ${p.last_name}`.trim(), number: String(p.number ?? ''),
       positions: parsePositions(p.positions).join(' · '), photoUrl: playerPhotoUrl(p.id, 96),
       initials: `${(p.first_name || '').charAt(0)}${(p.last_name || '').charAt(0)}`.toUpperCase(),
-      isMe: p.id === me.playerId, isHead: getHeadTeamIds(p.id).includes(me.team.id),
+      isMe: p.id === me.playerId, isHead: getHeadTeamIds(p.id).includes(team.id),
     }))
     .sort((a, b) => (b.isHead - a.isHead) || a.name.localeCompare(b.name));
   let upNext = null;
   if (next) {
-    const r = teamResult(next, me.team.id);
+    const r = teamResult(next, team.id);
     const ymd = gameYmd(next.date);
     const tip = /^\d{2}:\d{2}$/.test(String(next.tip_time || '')) ? next.tip_time : '00:00';
     upNext = {
       kicker: `Up next · ${next.playoff_round || gameTypeLabel(next) || 'Regular season'}`,
-      mine: me.team.name, opp: r.oppName, oppColor: teamColorById(teams, r.oppId),
+      mine: team.name, opp: r.oppName, oppColor: teamColorById(teams, r.oppId),
       dateLabel: [manilaDayLabel(ymd), gameTipLabel(next)].filter(Boolean).join(' · '),
       court: next.court_id ? (getPapawisCourtById(next.court_id)?.name || '') : '',
       countTo: Date.parse(`${ymd}T${tip}:00+08:00`),
       // The team card already has the record: here, how the last meeting went.
       foot: (() => {
-        const last = played.find(g => teamResult(g, me.team.id).oppId === r.oppId);
+        const last = played.find(g => teamResult(g, team.id).oppId === r.oppId);
         if (!last) return `First meeting with ${r.oppName}`;
-        const lr = teamResult(last, me.team.id);
+        const lr = teamResult(last, team.id);
         return `Last met ${shortDate(last.date)} · ${lr.won ? 'W' : 'L'} ${lr.my}–${lr.opp}`;
       })(),
     };
@@ -10059,23 +10062,24 @@ app.get('/app/team', requireApp, (req, res) => {
   // The season in date order: results link to the game screen, upcoming games show the day.
   const schedule = all
     // The next game is the Up next card, so it isn't listed again under Coming up.
-    .filter(g => String(g.season) === season && !g.under_review && teamSide(g, me.team.id) && (isPlayedGame(g) || ((g.status === 'scheduled' || g.scheduled) && g.id !== next?.id)))
+    .filter(g => String(g.season) === season && !g.under_review && teamSide(g, team.id) && (isPlayedGame(g) || ((g.status === 'scheduled' || g.scheduled) && g.id !== next?.id)))
     .sort((x, y) => gameYmd(x.date).localeCompare(gameYmd(y.date)) || String(x.tip_time).localeCompare(String(y.tip_time)))
     .map(g => {
-      const r = teamResult(g, me.team.id), done = isPlayedGame(g);
+      const r = teamResult(g, team.id), done = isPlayedGame(g);
       return { date: shortDate(g.date), opp: r.oppName, oppColor: teamColorById(teams, r.oppId), played: done, won: r.won, my: r.my, oppScore: r.opp,
-        when: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), href: done ? `/app/games/${encodeURIComponent(g.id)}?from=team` : '' };
+        when: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), // Not played yet: the opponent's page (yours: My Team).
+        href: done ? `/app/games/${encodeURIComponent(g.id)}?from=${from}` : r.oppId === me.team?.id ? '/app/team' : r.oppId ? `/app/teams/${encodeURIComponent(r.oppId)}` : '' };
     });
   let standing = '';
   try {
     const rows = standingsSectionData(season, all).rows;
-    const i = rows.findIndex(r => r.team_id === me.team.id || String(r.team_name || r.name || '').toUpperCase() === String(me.team.name).toUpperCase());
+    const i = rows.findIndex(r => r.team_id === team.id || String(r.team_name || r.name || '').toUpperCase() === String(team.name).toUpperCase());
     if (i >= 0 && seasonGames.length) standing = `${ordinal(i + 1)} of ${rows.length}`;
   } catch (e) { console.error('[app team standing]', e.message); }
   // The Season screen's three ways in, each with one fact for this team.
   let links = null;
   try {
-    const d = appSeasonData(me), m = d.m, id = me.team.id;
+    const d = appSeasonData(me), m = d.m, id = team.id;
     const nextDay = d.days.find(x => x.upcoming);
     const inSemi = [[m.st1, m.s1, m.s4], [m.st2, m.s2, m.s3]].find(([, hi, lo]) => hi?.id === id || lo?.id === id);
     links = {
@@ -10085,11 +10089,25 @@ app.get('/app/team', requireApp, (req, res) => {
       games: nextDay ? `Next ${nextDay.date.replace(/^\w+, /, '')}` : `${d.days.length} game days`,
     };
   } catch (e) { console.error('[app team season links]', e.message); }
-  sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage({
-    me, season, upNext, schedule, roster, links,
+  return {
+    me, season, upNext, schedule, roster, links, from,
     // Regular-season record, as the site's standings and team page show it.
-    team: { name: me.team.name, color: me.ring, record: regularGames.length ? `${recordIn(regularGames, me.team.id)} in Season ${season}` : '', standing },
-  }) });
+    team: { name: team.name, color, record: regularGames.length ? `${recordIn(regularGames, team.id)} in Season ${season}` : '', standing },
+  };
+}
+app.get('/app/team', requireApp, (req, res) => {
+  const me = appMe(req);
+  if (!me.team) return sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage({ me }) });
+  sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage(appTeamView(me, me.team, true)) });
+});
+// Another team's page (Season standings, a game's opponent): My Team's layout.
+app.get('/app/teams/:id', requireApp, (req, res) => {
+  const me = appMe(req);
+  const team = getAllTeams().find(t => String(t.id) === String(req.params.id));
+  if (team && team.id === me.team?.id) return res.redirect('/app/team');
+  const back = { href: '/app/season', label: 'Season' };
+  if (!team) return sendTab(res, me, { title: 'Team · WKND', tab: 'team', body: appTeamPage({ me, other: { back }, missing: true }) });
+  sendTab(res, me, { title: `${titleCase(team.name)} · WKND`, tab: 'team', body: appTeamPage({ ...appTeamView(me, team, false), other: { back } }) });
 });
 const ordinal = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
 
@@ -10196,6 +10214,7 @@ function appSeasonData(me) {
     const res = sd.games.filter(g => g.team_a_id === r.id || g.team_b_id === r.id)
       .sort((x, y) => String(x.date).localeCompare(String(y.date))).map(g => (winnerOf(g) === r.id ? 'W' : 'L'));
     return { seed: i < m.seeds.length ? i + 1 : null, name: titleCase(r.name), color: colorOf(r), wl: `${r.wins}–${r.losses}`, diff: Number(r.point_diff) || 0,
+      href: r.id === myTeamId ? '/app/team' : `/app/teams/${encodeURIComponent(r.id)}`,
       last5: res.slice(-5).join(''), mine: r.id === myTeamId,
       tag: m.champ?.id === r.id ? 'CHAMPS' : out.has(r.id) || (m.seeds.length && i >= m.seeds.length) ? 'OUT' : inFinal.has(r.id) ? 'FINALS' : '' };
   });
@@ -10506,10 +10525,33 @@ app.get('/app/me', requireApp, (req, res) => {
     text: cn.analysis, focus: FOCUS_LABELS[cn.focus_tag] || '', date: cn.generated_at ? manilaFormat(Number(cn.generated_at), { month: 'short', day: 'numeric' }) : '',
     video: FOCUS_VIDEOS[cn.focus_tag] && ytId(FOCUS_VIDEOS[cn.focus_tag].url) ? { id: ytId(FOCUS_VIDEOS[cn.focus_tag].url), title: FOCUS_VIDEOS[cn.focus_tag].title } : null,
   } : null;
-  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) }, coach,
+  const pl = appPollsFor(req);
+  const polls = pl.length ? { open: pl.filter(p => p.open && p.canVote && !p.voted).length } : null;
+  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) }, coach, polls,
     me, positions: parsePositions(me.player.positions).join(' · '), todos, now, week, doing, recent, things, feedAdmin: appFeedAdmin(req),
     conduct: appConductRow(me.playerId), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
+});
+
+// The polls list (/app/polls, views/app/poll.js appPollsPage; Me has the row): what the site's
+// /polls shows this player (visibility tier), open ones first, then the 5 newest closed ones.
+// Voting stays in the takeover (/app?poll=<id> → the site's own POST /polls/:id/vote).
+function appPollsFor(req) {
+  const identity = req.session?.impersonating ? null : currentPollVoterIdentity(req);
+  if (!identity) return [];
+  const all = getAllLeaguePolls().filter(p => pollTierQualifies(p.visibility, identity));
+  return [...all.filter(p => p.status === 'open'), ...all.filter(p => p.status !== 'open').slice(0, 5)].map(p => {
+    const { counts, total } = pollTally(p, getLeaguePollVotes(p.id));
+    const mine = getMyLeaguePollVote(p.id, identity.id);
+    const max = Math.max(0, ...counts);
+    return { id: p.id, question: p.question, open: p.status === 'open', canVote: pollTierQualifies(p.voter_eligibility, identity), voted: !!mine, total,
+      closes: p.closes_at ? manilaFormat(Number(p.closes_at), { weekday: 'short', month: 'short', day: 'numeric' }) : '',
+      results: p.options.map((label, i) => ({ label, pct: total ? Math.round((counts[i] / total) * 100) : 0, mine: mine?.option_index === i, top: total > 0 && counts[i] === max })) };
+  });
+}
+app.get('/app/polls', requireApp, (req, res) => {
+  const me = appMe(req);
+  sendTab(res, me, { title: 'Polls · WKND', tab: 'me', body: appPollsPage({ polls: appPollsFor(req) }) });
 });
 
 // Payments in the app (money plan phase 3): admins who can open Money. views/app/admin-payments.js.

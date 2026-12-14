@@ -6,7 +6,7 @@
 // "Ask me later" (until the next Manila day, same key as the site) on this phone.
 // asked: opened from the poll's notification (/app?poll=<id>, server.js appPollFor): shown even
 // when it isn't a popup poll or was put off, and it can always be closed ("Not now").
-import { esc, icons } from './layout.js';
+import { esc, icons, chev, backChev } from './layout.js';
 
 export function appPollTakeover({ poll, total = 0, asked = false }) {
   const later = !!poll.popup_later || asked;
@@ -47,4 +47,25 @@ export function appPollTakeover({ poll, total = 0, asked = false }) {
     <button type="button" class="btn" data-tk-done hidden>Done</button>
   </div>
 </div>`;
+}
+
+// The polls list (/app/polls, 2026-12-14; from Me): the open polls first, then the recent closed
+// ones. One you can still vote in opens in the takeover over Home (/app?poll=<id>, the same
+// voting and rules as the notification); one you voted in, or a closed one, shows its results
+// here (bars, your vote marked). polls: [{ id, question, open, canVote, voted, total, closes,
+// results: [{ label, pct, mine, top }] }]
+export function appPollsPage({ polls }) {
+  const nav = `<div class="navbar"><a class="navbar__back" href="/app/me" data-hist-back>${backChev}Me</a><span class="navbar__title">Polls</span><span></span></div>`;
+  if (!polls.length) return `${nav}<div class="empty">No polls right now. New ones show up here and in your notifications.</div>`;
+  const card = p => {
+    const sub = [p.open ? 'Open' : 'Closed', `${p.total} vote${p.total === 1 ? '' : 's'}`, p.open && p.closes ? `closes ${p.closes}` : ''].filter(Boolean).join(' · ');
+    if (p.open && p.canVote && !p.voted) return `<a class="cell" href="/app?poll=${esc(encodeURIComponent(p.id))}"><span class="ico ico--amber">${icons.form}</span><span class="cell__t">${esc(p.question)}<small>${esc(sub)}</small></span><span class="pill">Vote</span>${chev}</a>`;
+    return `<div class="cell pl-res"><span class="cell__t">${esc(p.question)}<small>${esc(sub)}${p.voted ? ' · you voted' : ''}</small></span>
+      <div class="pl-bars">${p.results.map(r => `<div class="pl-bar${r.top ? ' is-top' : ''}${r.mine ? ' is-mine' : ''}"><span class="pl-bar__fill" style="width:${r.pct}%"></span><span class="pl-bar__l">${esc(r.label)}${r.mine ? ` <span class="pl-bar__me">${icons.check}</span>` : ''}</span><b class="num">${r.pct}%</b></div>`).join('')}</div></div>`;
+  };
+  const open = polls.filter(p => p.open), done = polls.filter(p => !p.open);
+  return `${nav}
+  ${open.length ? `<div class="sec">Open</div><div class="group">${open.map(card).join('')}</div>` : ''}
+  ${done.length ? `<div class="sec">Recent</div><div class="group">${done.map(card).join('')}</div>` : ''}
+  <div style="height:12px"></div>`;
 }

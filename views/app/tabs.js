@@ -12,7 +12,11 @@ const resCell = g => `<span class="res ${g.won ? 'res--w' : 'res--l'}">${g.won ?
 // schedule: [{ date, opp, oppColor, played, won, my, oppScore, when, href }]
 // roster: [{ id, name, number, positions, photoUrl, initials, isMe, isHead }]
 // links: { standing, bracket, games } — the Season screen's tiles, each with one fact (or null).
-export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null }) {
+// other: { back: { href, label } } for another team's page (/app/teams/:id): a back bar over the
+// same layout, its name in place of "My Team" (missing: that team isn't there any more).
+// from: the APP_BACK key profiles opened from the roster go back to.
+export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null, other = null, missing = false, from = 'team' }) {
+  if (other && (missing || !team)) return `<div class="navbar"><a class="navbar__back" href="${esc(other.back.href)}" data-hist-back>${backChev}${esc(other.back.label)}</a><span class="navbar__title">Team</span><span></span></div><div class="empty">That team isn't here any more.</div>`;
   if (!team) {
     return `${lt('My Team')}<div class="empty">You're not on a team yet. Teams show up here once rosters are out.</div>`;
   }
@@ -23,18 +27,20 @@ export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [
   }).join('');
   const upcoming = schedule.filter(g => !g.played), results = schedule.filter(g => g.played).reverse();
   // No team card: Up next already names the team, so the record and standing sit under the title.
-  return `<header class="lt"><div><h1>My Team</h1><div class="lt__sub"><span class="dot" style="--c:${esc(team.color)}"></span>${esc([team.name, team.record, team.standing].filter(Boolean).join(' · '))}</div></div></header>
+  const head = other ? `<div class="navbar"><a class="navbar__back" href="${esc(other.back.href)}" data-hist-back>${backChev}${esc(other.back.label)}</a><span class="navbar__title"></span><span></span></div>` : '';
+  const title = other ? String(team.name).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'My Team';
+  return `${head}<header class="lt"><div><h1>${esc(title)}</h1><div class="lt__sub"><span class="dot" style="--c:${esc(team.color)}"></span>${esc([team.name, team.record, team.standing].filter(Boolean).join(' · '))}</div></div></header>
   ${links ? `<div class="ss-links">
     <a class="ss-link" href="/app/season"><span class="ico">${icons.me}</span><b>Standings</b><small>${esc(links.standing)}</small></a>
     <a class="ss-link" href="/app/season/bracket"><span class="ico">${icons.trophy}</span><b>Bracket</b><small>${esc(links.bracket)}</small></a>
     <a class="ss-link" href="/app/season/games"><span class="ico">${icons.ball}</span><b>Games</b><small>${esc(links.games)}</small></a>
   </div>` : ''}
-  ${upNextCard(upNext)}
+  ${other && !upNext ? '' : upNextCard(upNext)}
   ${upcoming.length ? `<div class="sec">Coming up</div><div class="group">${rows(upcoming)}</div>` : ''}
   ${results.length ? `<div class="sec">Season ${esc(season)} results</div><div class="group">${rows(results)}</div>` : ''}
   <div class="sec">Roster · ${roster.length}</div>
   <div class="group">${roster.map(p => `
-    <a class="cell" href="${p.isMe ? '/app/me' : `/app/players/${encodeURIComponent(p.id)}?from=team`}">
+    <a class="cell" href="${p.isMe ? '/app/me' : `/app/players/${encodeURIComponent(p.id)}?from=${esc(from)}`}">
       ${appAvatar({ playerId: p.id, initials: p.initials, ring: team.color, photoUrl: p.photoUrl })}
       <span class="cell__t">${esc(p.name)}${p.isMe ? ' <span class="muted" style="font-weight:400">· You</span>' : ''}<small>${esc([p.positions, p.isHead ? 'Team head' : ''].filter(Boolean).join(' · ') || ' ')}</small></span>
       <span class="num roster__no">${p.number !== '' ? `#${esc(p.number)}` : ''}</span>${chev}
@@ -79,7 +85,7 @@ function coachCard(c) {
   </section>
   <p class="foot-note">Written by the coach AI from your career stats. Only you see it.</p>`;
 }
-export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null, coach = null }) {
+export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null, coach = null, polls = null }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -114,6 +120,9 @@ export function appMePage({ me, positions, todos = [], scoring = null, cover = n
   <div class="group">${recent.map(recentRow).join('')}</div>` : ''}
   ${scoring ? `<div class="group group--icons me-scoring">
     <a class="cell" href="/app/scoring"><span class="ico ico--amber">${icons.ball}</span><span class="cell__t">${scoring.league || scoring.admin ? 'Scoring' : 'Learn to score Papawis'}<small>${scoring.games ? `${scoring.games} to score now` : scoring.league || scoring.admin ? 'Games to score, practice, guides' : 'A practice run and the guide'}</small></span>${scoring.games ? `<span class="count">${scoring.games}</span>` : ''}${chev}</a>
+  </div>` : ''}
+  ${polls ? `<div class="group group--icons me-scoring">
+    <a class="cell" href="/app/polls"><span class="ico${polls.open ? ' ico--amber' : ''}">${icons.form}</span><span class="cell__t">Polls<small>${polls.open ? `${polls.open} to vote in` : 'Results of the latest polls'}</small></span>${polls.open ? `<span class="count">${polls.open}</span>` : ''}${chev}</a>
   </div>` : ''}
   ${payments ? `<div class="group group--icons me-scoring">
     <a class="cell" href="/app/admin/payments${payments.toConfirm ? '' : '?tab=owe'}"><span class="ico${payments.toConfirm ? ' ico--amber' : ''}">${icons.wallet || icons.megaphone}</span><span class="cell__t">Payments<small>Admin: ${esc([payments.toConfirm ? `${payments.toConfirm} to confirm` : 'nothing to confirm', payments.owe ? `${payments.owe} owe ₱${Math.round(payments.owed).toLocaleString('en-PH')}` : ''].filter(Boolean).join(' · '))}</small></span>${payments.toConfirm ? `<span class="count">${payments.toConfirm}</span>` : ''}${chev}</a>

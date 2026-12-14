@@ -95,7 +95,7 @@ const seg = tab => `<nav class="seg ss-seg" aria-label="Season">${TABS.map(([k, 
 const marked = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const dotOf = c => `<span class="dot" style="--c:${esc(c)}"></span>`;
 
-// standings: [{ seed, name, color, wl, diff, last5: 'WLWWL', tag, mine }] · read: { headline, body } | null
+// standings: [{ seed, name, color, wl, diff, last5: 'WLWWL', tag, mine, href (the team's page) }] · read: { headline, body } | null
 function standingsTab({ standings, read, label }) {
   if (!standings.length) return '<div class="empty">The table fills in after the first game.</div>';
   return `<div class="sec">${esc(label)}</div>
@@ -103,7 +103,7 @@ function standingsTab({ standings, read, label }) {
     <thead><tr><th></th><th class="l">Team</th><th>W–L</th><th>Diff</th><th>Last 5</th></tr></thead>
     <tbody>${standings.map(r => `<tr${r.mine ? ' class="is-mine"' : ''}>
       <td class="ss-seed num">${r.seed || ''}</td>
-      <td class="l"><span class="ss-team">${dotOf(r.color)}${esc(r.name)}${r.tag ? ` <span class="ss-tag${r.tag === 'OUT' ? '' : ' is-in'}">${esc(r.tag)}</span>` : ''}</span></td>
+      <td class="l"><a class="ss-team" href="${esc(r.href)}">${dotOf(r.color)}${esc(r.name)}${r.tag ? ` <span class="ss-tag${r.tag === 'OUT' ? '' : ' is-in'}">${esc(r.tag)}</span>` : ''}</a></td>
       <td class="num">${esc(r.wl)}</td><td class="num ${r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : ''}">${r.diff > 0 ? '+' : r.diff < 0 ? '−' : ''}${Math.abs(r.diff)}</td>
       <td><span class="ss-form" aria-label="Last five: ${esc(r.last5.split('').join(' '))}">${r.last5.split('').map(x => `<i class="${x === 'W' ? 'w' : 'l'}"></i>`).join('')}</span></td></tr>`).join('')}</tbody>
   </table></div>

@@ -2828,6 +2828,7 @@ html:has(.bk.is-pinned), html:has(.bk.is-pinned) body { height: 100%; overflow: 
 .ss-tbl th.l, .ss-tbl td.l { text-align: left; }
 .ss-seed { width: 22px; padding-left: 14px !important; padding-right: 0 !important; color: var(--muted); font: 700 13px/1 var(--font-num); text-align: left !important; }
 .ss-team { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+a.ss-team { min-height: 44px; color: var(--text); }
 .ss-tag { font: 700 10px/1 var(--font-num); letter-spacing: .06em; padding: 3px 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
 .ss-tag.is-in { color: var(--win); background: color-mix(in srgb, var(--win) 12%, transparent); }
 .ss-form { display: inline-flex; gap: 2px; vertical-align: middle; }
@@ -3619,3 +3620,14 @@ html:has(.sp-take) body { overflow: hidden; }
 
 /* Jersey details (views/app/jersey.js): the sign-up's .sgn-* look; only the empty state's gap here. */
 .jr-empty { margin-top: 12px; }
+
+/* Polls list (views/app/poll.js appPollsPage, 2026-12-14): results as bars, the leader amber */
+.pl-res { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
+.pl-bars { display: flex; flex-direction: column; gap: 6px; }
+.pl-bar { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: var(--r-in); background: var(--surface-2); overflow: hidden; font-size: 14px; }
+.pl-bar__fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.pl-bar.is-top .pl-bar__fill { background: color-mix(in srgb, var(--amber) 22%, transparent); }
+.pl-bar__l { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.pl-bar__me { display: inline-flex; color: var(--amber-text); }
+.pl-bar__me svg { width: 14px; height: 14px; }
+.pl-bar b { position: relative; flex: none; font-size: 15px; }
