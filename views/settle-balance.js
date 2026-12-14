@@ -12,6 +12,10 @@ const SB_STYLES = `<style>
 .sb-owed__line { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; color: var(--text-muted); }
 .sb-owed__line + .sb-owed__line { border-top: 1px solid var(--border); }
 .sb-owed__line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sb-owed__line--tick { cursor: pointer; align-items: center; }
+.sb-owed__line--tick span { display: flex; align-items: center; gap: 10px; }
+.sb-owed__line--tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--amber); }
+.sb-owed__hint { margin: 0; padding: 10px 0 6px; font-size: 12.5px; color: var(--text-muted); border-top: 1px solid var(--border); }
 .sb-history { margin-top: 24px; }
 .sb-history__rows { padding: 4px 20px 8px; }
 .sb-history__row { display: grid; grid-template-columns: 1fr auto 110px; align-items: center; gap: 12px; padding: 10px 0; font-size: 13.5px; }
@@ -126,7 +130,10 @@ ${SB_STYLES}`;
     <span class="sb-balance-strip__label">Current balance</span>
     <span class="sb-balance-strip__amount">₱${Number(balance).toLocaleString()}</span>
   </div>
-  ${owed.length > 1 ? `<div class="sb-owed">${owed.map(l => `<div class="sb-owed__line"><span>${escHtml(l.label)}</span><b>${peso(l.amount)}</b></div>`).join('')}</div>` : ''}
+  ${owed.length > 1 ? `<div class="sb-owed">${owed.map(l => l.id
+    ? `<label class="sb-owed__line sb-owed__line--tick"><span><input type="checkbox" checked data-owe-tick value="${escHtml(l.id)}" data-amt="${l.amount}">${escHtml(l.label)}</span><b>${peso(l.amount)}</b></label>`
+    : `<div class="sb-owed__line"><span>${escHtml(l.label)}</span><b>−${peso(-l.amount)}</b></div>`).join('')}
+    <p class="sb-owed__hint">Paying for only some of these? Untick the rest.</p></div>` : ''}
   ${pending.map(p => `<p class="sb-pending">We’re checking your ₱${Number(p.amount).toLocaleString()} sent ${escHtml(p.when)}. Your balance updates once it’s confirmed.</p>`).join('')}
 
   <div class="sb-layout ${hasPaymentInfo ? 'sb-layout--split' : 'sb-layout--full'}">
@@ -191,6 +198,19 @@ ${SB_STYLES}
 <script>
 (function() {
   var categorySelect = document.getElementById('sb-category');
+  // Ticked lines (money plan phase 4): the amount follows what's ticked, and the payment is made
+  // for those charges. All ticked = the whole balance, no target.
+  var ticks = Array.prototype.slice.call(document.querySelectorAll('[data-owe-tick]'));
+  var targetIds = '';
+  ticks.forEach(function (t) {
+    t.addEventListener('change', function () {
+      var on = ticks.filter(function (x) { return x.checked; });
+      var all = on.length === ticks.length;
+      var sum = on.reduce(function (s, x) { return s + Number(x.getAttribute('data-amt')); }, 0);
+      targetIds = all ? '' : on.map(function (x) { return x.value; }).join(',');
+      document.getElementById('sb-amount').value = all ? ${JSON.stringify(balance)} : (Math.round(sum * 100) / 100 || '');
+    });
+  });
 
   // Papawis Deposit gets the same "N papawis games" preset picker as the admin's Pending
   // Deposit panel (views/admin/papawis.js) instead of a bare number field — same
@@ -270,7 +290,7 @@ ${SB_STYLES}
     btn.disabled = true; btn.textContent = 'SUBMITTING…';
     fetch('/settle-balance', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: Number(amount), category: category, payment_method: method, reference_no: referenceNo, screenshot: screenshotDataUrl })
+      body: JSON.stringify({ amount: Number(amount), category: category, target: targetIds, payment_method: method, reference_no: referenceNo, screenshot: screenshotDataUrl })
     })
     .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
     .then(function(res) {

@@ -75,7 +75,7 @@ import {
   toggleMarketplaceListingReaction, getMarketplaceListingReactionState, getMarketplaceListingReactionCounts,
   getSeasonBalances, getSeasonSummary, getAllBalances, getPlayerBalanceRow, getLastBalanceReminders, getLastBalanceReminderFor, getBannedPlayerIds, setPlayerBanned, getAllSummary, getLedgerSeasons, getLastTransactionDates,
   getConfirmedSeasonPlayerIds,
-  getSeasonQuota, setSeasonQuota, getSeasonFeePaid, voidTransaction,
+  getSeasonQuota, setSeasonQuota, getSeasonFeePaid, getSeasonFeePaidByPlayer, voidTransaction,
   getPendingTransactions, getCategoryTotals, getTeamTotals, getRecentTransactions,
   getAllTeams, getAllPlayers, getAllGames, getGameCover, getCommunityStats, getRecentlyApprovedMembers,
   getPlayerSeasonLines, getSeasonPointsByGame, getPlayerSeasonTotalsLite, getPapawisPlayedCounts, getPapawisRunNumber,
@@ -159,7 +159,7 @@ import {
   setGamePick, setGamePickMargin, getGamePickMargin, getGamePickCounts, getPlayerGamePicks,
   getAllGamePicks, getGamePicksWithPlayers, getAllGamePickSettings, setGamePickClosed, setGamePickHideOdds, claimGamePickSettle,
   getGamePreview, saveGamePreview, getGamePreviewIds,
-  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney, getElevatedAdminRegistrations,
+  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney, reallocateAll, getElevatedAdminRegistrations,
   getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
   createNotification, getNotificationsForPlayer, getUnreadNotificationCount, markNotificationsRead,
   bumpPageView, prunePageViews, bumpCtaClick, getCtaClickTotals, getGuestPageViews,
@@ -13757,12 +13757,8 @@ app.get('/admin/ledger', requireAuth, (req, res) => {
   const seasons  = getLedgerSeasons();
   const season   = ledgerSeasonFromQuery(req.query.season, seasons);
   const quota    = season ? getSeasonQuota(season) : 0;
-  // Fee progress counts Season Fee payments tagged with that season only, the same rule as
-  // Finance's getSeasonFeePaid.
-  const feePaidByPlayer = {};
-  if (season) for (const t of getAllTransactionsBySeason(season)) {
-    if (t.season === season && t.category === 'Season Fee' && t.type === 'payment' && t.status === 'confirmed') feePaidByPlayer[t.player_id] = (feePaidByPlayer[t.player_id] || 0) + t.amount;
-  }
+  // Fee progress: money applied to the season's fee charges (the same rule as Finance's getSeasonFeePaid).
+  const feePaidByPlayer = season ? getSeasonFeePaidByPlayer(season) : {};
   // One scope for everything pending: all time. getPendingTransactions is newest first, so
   // the first ref seen per player is their latest pending ref.
   const pendingNewest = getPendingTransactions();
@@ -13806,9 +13802,7 @@ app.get('/admin/ledger/:id', requireAuth, (req, res) => {
   const allTxs  = getPlayerTransactions(player.id);
   const txs     = season ? getPlayerTransactionsBySeason(player.id, season) : allTxs;
   const quota   = season ? getSeasonQuota(season) : 0;
-  const feePaid = season ? allTxs
-    .filter(t => t.season === season && t.category === 'Season Fee' && t.type === 'payment' && t.status === 'confirmed')
-    .reduce((s, t) => s + t.amount, 0) : 0;
+  const feePaid = season ? (getSeasonFeePaidByPlayer(season)[player.id] || 0) : 0;
   const pending = allTxs.filter(t => t.status === 'pending').reverse().map(t => ({ ...t, player_name: player.name }));
   res.send(renderAdminPage(req, {
     title: `${displayPlayerName(player.name)} · Ledger`,
@@ -25432,7 +25426,7 @@ import { appAdminPaymentsPage } from './views/app/admin-payments.js';
 import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
 import { sendMoneyDigest } from './lib/money-digest.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
-import { playerMoneyView, suggestPaymentCategory } from './lib/money-view.js';
+import { playerMoneyView, suggestPaymentCategory, cleanTarget } from './lib/money-view.js';
 
 app.get('/settle-balance', (req, res) => {
   if (!req.session?.playerRegId || !req.session?.playerPlayerId) return res.redirect(loginUrl(req));
@@ -25482,7 +25476,9 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
   const displayName = displayPlayerName(player?.name || '');
   // Players aren't asked what it's for (money plan phase 2): the server files it, the admin can
   // change it at confirm. A deposit (the deposit deep link) stays a deposit.
-  const categoryTrimmed = suggestPaymentCategory(playerId, amt, String(category || '').trim());
+  // Ticked charges (phase 4) are kept on the payment as its target, only if they're the player's own open charges.
+  const targetIds = cleanTarget(playerId, req.body.target);
+  const categoryTrimmed = suggestPaymentCategory(playerId, amt, String(category || '').trim(), targetIds);
   // "Season Fee" is the one category tied to a specific season — auto-tag it with
   // whatever season is currently active rather than asking the player to know/pick it.
   // Once a player is confirmed for the season being signed up for (Season 5 on), their fee
@@ -25505,7 +25501,7 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
     id: txId, player_id: playerId, amount: amt, type: 'payment',
     payment_method: payment_method.trim(), date: today, status: 'pending',
     notes: '', reference_no: reference_no.trim(), season, category: categoryTrimmed,
-    screenshot_url: screenshotDataUrl,
+    screenshot_url: screenshotDataUrl, target: targetIds.join(','),
   });
 
   notifyFinanceAdmins({ playerId, amount: amt });
@@ -31114,6 +31110,9 @@ function runBanJobs() {
     syncSuspensions();
   } catch (e) { console.error('[fines] sweep failed:', e.message); }
 }
+// Payments applied to charges (money plan phase 4) are derived: rebuilt for everyone at start, so
+// the table can never drift from the ledger for long. Before the ban sweep, which reads runs and fines.
+try { const n = reallocateAll(); console.log(`[money] applied payments to charges for ${n} players`); } catch (e) { console.error('[money] reallocate failed:', e.message); }
 runBanJobs();
 setInterval(runBanJobs, 60 * 60 * 1000);
 

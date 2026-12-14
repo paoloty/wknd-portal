@@ -34,7 +34,7 @@ test('history runs the balance oldest first and shows newest first; pending and 
       ['Season 5 fee', 5000, false],
     ]);
     assert.deepEqual(v.pending.map(p => p.amount), [1000]);
-    assert.deepEqual(v.owed, [{ kind: 'other', label: 'Season 5 fee', amount: 3000 }]);
+    assert.deepEqual(v.owed.map(l => [l.id, l.kind, l.label, l.amount]), [['mv1', 'fee', 'Season 5 fee (rest)', 3000]]);
     assert.equal(suggestPaymentCategory(PID, 1500), 'Season Fee');
     assert.equal(suggestPaymentCategory(PID, 500, 'Papawis Deposit'), 'Papawis Deposit');
   });

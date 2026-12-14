@@ -1937,6 +1937,22 @@
         $$('[data-st-preset]', form).forEach(function (x) { x.classList.toggle('is-on', x === b); });
       });
     });
+    // Ticked owed lines (money plan phase 4): the amount, the QR's amount and the payment's target
+    // follow what's ticked. All ticked = the whole balance, no target.
+    var ticks = $$('[data-owe-tick]');
+    ticks.forEach(function (t) {
+      t.addEventListener('change', function () {
+        var on = ticks.filter(function (x) { return x.checked; });
+        var all = on.length === ticks.length, tgt = form.elements.target;
+        var sum = Math.round(on.reduce(function (s, x) { return s + Number(x.getAttribute('data-amt')); }, 0) * 100) / 100;
+        var amt = all && tgt ? Number(tgt.getAttribute('data-st-balance')) : sum;
+        form.elements.amount.value = amt || '';
+        if (tgt) tgt.value = all ? '' : on.map(function (x) { return x.value; }).join(',');
+        var qr = $('[data-st-qr]'), qa = $('[data-st-qramt]');
+        if (qr && amt) qr.setAttribute('src', '/app/settle/qr.png?amount=' + encodeURIComponent(amt));
+        if (qa && amt) qa.textContent = '₱' + amt.toLocaleString();
+      });
+    });
     // The picker opens from its <label> alone (as the setup photo does): a file.click() here
     // too opened it twice, and on iPhone the second open dropped the picked screenshot.
     file.addEventListener('change', function () {
@@ -1962,7 +1978,7 @@
       if (!shot) return say('Add the receipt screenshot from GCash (or your bank).');
       var btn = $('[data-st-send]', form); btn.classList.add('is-busy'); msg.hidden = true; form._sending = true;
       fetch('/settle-balance', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, category: el.category ? el.category.value : '', payment_method: el.payment_method.value, reference_no: el.reference_no.value, screenshot: shot }) })
+        body: JSON.stringify({ amount: amt, category: el.category ? el.category.value : '', target: el.target ? el.target.value : '', payment_method: el.payment_method.value, reference_no: el.reference_no.value, screenshot: shot }) })
         .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (x) {} return { ok: r.ok && !!j && !!j.ok, status: r.status, j: j }; }); })
         .then(function (res) {
           btn.classList.remove('is-busy'); form._sending = false;

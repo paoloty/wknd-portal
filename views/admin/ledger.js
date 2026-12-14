@@ -81,7 +81,7 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
     const name = displayPlayerName(tx.player_name || '');
     const cat = canonCategory(tx.category);
     const what = [tx.type === 'charge' ? 'Charge' : methodLabel(tx.payment_method) || 'Payment', fmtDate(tx.date), refLabel(tx)].filter(Boolean).join(' · ');
-    const opts = [['', 'No category'], ...PAYMENT_CATEGORIES.map(c => [c, c])];
+    const opts = [['', 'No category (pays oldest first)'], ...PAYMENT_CATEGORIES.map(c => [c, c])];
     return `<form class="alg-q" data-json-action="/admin/ledger/transaction/${attr(tx.id)}/confirm" data-done="${attr(`Confirmed ${name}’s ${peso(tx.amount)}.`)}">
       ${showName ? avatar(name, colorById[tx.player_id] || '', { size: 34, playerId: tx.player_id }) : ''}
       <span class="alg-q__who">${showName ? `<a class="alg-q__name" href="/admin/ledger?season=${encodeURIComponent(seasonParam(season))}&player=${encodeURIComponent(tx.player_id)}">${escHtml(name)}</a>` : ''}<span class="alg-q__sub">${escHtml(what)}</span></span>
@@ -140,7 +140,7 @@ function chargeDrawer({ id, action, seasons, season, players = null, playerId = 
     ${segmented({ name: 'type', value: 'charge', label: 'Type', options: [['charge', 'Charge'], ['payment', 'Payment']] })}
     ${fieldGrid(`
       ${field({ label: 'Amount', name: 'amount', type: 'money', required: true, placeholder: '0', attrs: 'data-alg-amount' })}
-      ${field({ label: 'Category', name: 'category', type: 'select', options: [['', 'No category'], ...PAYMENT_CATEGORIES.map(c => [c, c])], attrs: 'data-alg-category' })}
+      ${field({ label: 'Category', name: 'category', type: 'select', options: [['', 'No category (pays oldest first)'], ...PAYMENT_CATEGORIES.map(c => [c, c])], attrs: 'data-alg-category' })}
       ${field({ label: 'Status', name: 'status', type: 'select', value: 'confirmed', options: [['confirmed', 'Confirmed'], ['pending', 'Pending']], attrs: 'data-alg-status' })}
       ${field({ label: 'Date', name: 'date', type: 'date', value: today, required: true })}
       ${field({ label: 'Method', name: 'payment_method', type: 'select', value: 'gcash', options: METHODS })}
