@@ -65,7 +65,21 @@ const spark = (pts, color) => {
 // feedAdmin: an admin, so Me has the Feed posts row (/app/admin/feed).
 // conduct: { sub, alert } for the Conduct row (server.js appConductRow), or null.
 // payments: { toConfirm, owe, owed } for admins who can open Money (the Payments row), or null.
-export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null }) {
+// coach: the stored coach's note (server.js /app/me; mockup Coach.dc.html) or null:
+// { text, focus (FOCUS_LABELS), date, video: { id (YouTube), title } | null }. The drill video
+// plays in the app (public/app.js mountPlayer) once its row is opened.
+function coachCard(c) {
+  if (!c) return '';
+  return `<section class="card me-coach" aria-label="Coach’s note">
+    <div class="me-coach__hd"><span class="ico ico--amber">${icons.comment}</span><span class="cell__t">Coach’s note${c.date ? `<small>Written ${esc(c.date)}</small>` : ''}</span></div>
+    <p class="me-coach__t">${esc(c.text)}</p>
+    ${c.focus ? `<div class="me-coach__chips"><span class="me-coach__chip">Focus: ${esc(c.focus)}</span></div>` : ''}
+    ${c.video ? `<details class="me-coach__vid"><summary><span class="ico">${icons.play}</span><span class="cell__t">${esc(c.video.title)}<small>Plays in the app</small></span>${chev}</summary>
+      <div class="media player" data-yt="${esc(c.video.id)}"><img src="https://i.ytimg.com/vi/${esc(c.video.id)}/hqdefault.jpg" alt="" decoding="async"><i class="media__play">${icons.play}</i></div></details>` : ''}
+  </section>
+  <p class="foot-note">Written by the coach AI from your career stats. Only you see it.</p>`;
+}
+export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null, coach = null }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -95,6 +109,7 @@ export function appMePage({ me, positions, todos = [], scoring = null, cover = n
   ${todos.length ? `<div class="sec">To do</div>${todoCard(todos)}` : ''}
   ${doing ? `<div class="sec">How you’re doing</div>
   <div class="me-minis${doing.papawis ? '' : ' me-minis--one'}">${mini(doing.season.label, doing.season, 'var(--blue, #3b82f6)')}${mini('Papawis', doing.papawis, 'var(--amber)')}</div>` : ''}
+  ${coachCard(coach)}
   ${recent.length ? `<div class="sec">Recent</div>
   <div class="group">${recent.map(recentRow).join('')}</div>` : ''}
   ${scoring ? `<div class="group group--icons me-scoring">

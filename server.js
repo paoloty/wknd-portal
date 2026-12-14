@@ -10498,7 +10498,15 @@ app.get('/app/me', requireApp, (req, res) => {
       href: `/app/papawis/${encodeURIComponent(r.id)}?from=me`, share: `/app/papawis/${encodeURIComponent(r.id)}/share?from=me` })) : []),
   ].sort((x, y) => String(y.ymd).localeCompare(String(x.ymd))).slice(0, 4);
   const things = todos.length + (now ? 1 : 0);
-  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) },
+  // The coach's note (mockup Coach.dc.html): the one the site's own profile wrote and stored
+  // (getOrGenerateCoachNote, lib/player-analysis.js). Read only: an app GET never writes one,
+  // so with nothing stored there's no card.
+  const cn = getCoachAnalysis(me.playerId);
+  const coach = cn?.analysis ? {
+    text: cn.analysis, focus: FOCUS_LABELS[cn.focus_tag] || '', date: cn.generated_at ? manilaFormat(Number(cn.generated_at), { month: 'short', day: 'numeric' }) : '',
+    video: FOCUS_VIDEOS[cn.focus_tag] && ytId(FOCUS_VIDEOS[cn.focus_tag].url) ? { id: ytId(FOCUS_VIDEOS[cn.focus_tag].url), title: FOCUS_VIDEOS[cn.focus_tag].title } : null,
+  } : null;
+  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) }, coach,
     me, positions: parsePositions(me.player.positions).join(' · '), todos, now, week, doing, recent, things, feedAdmin: appFeedAdmin(req),
     conduct: appConductRow(me.playerId), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
