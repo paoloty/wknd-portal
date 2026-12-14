@@ -10518,7 +10518,8 @@ app.get('/app/me', requireApp, (req, res) => {
   ].sort((x, y) => String(y.ymd).localeCompare(String(x.ymd))).slice(0, 4);
   const things = todos.length + (now ? 1 : 0);
   // The coach's note (mockup Coach.dc.html): the one the site's own profile wrote and stored
-  // (getOrGenerateCoachNote, lib/player-analysis.js). Read only: an app GET never writes one,
+  // (getOrGenerateCoachNote, lib/player-analysis.js; also written when a game's stats go public,
+  // refreshCoachNotes). Read only: an app GET never writes one,
   // so with nothing stored there's no card.
   const cn = getCoachAnalysis(me.playerId);
   const coach = cn?.analysis ? {
@@ -18335,6 +18336,9 @@ function notifyStatCards(gameId) {
       const line = `${Number(s.pts) || 0} PTS${best ? ` · ${best.v} ${best.l}` : ''}`;
       createNotification({ playerId: s.player_id, type: 'stat_card', title: 'Your stat card is ready', body: `${line} vs ${titleCase(opp)}. Share it to your story →`, link });
     }
+    // The coach's note: the app only reads it, so write the new one now, while the game's
+    // stats go public, instead of waiting for the player to open their site profile.
+    refreshCoachNotes(stats.map(s => s.player_id).filter(id => accounts.has(id)));
   } catch (err) {
     console.error(`[stat cards] notify ${gameId} failed:`, err.message);
   }
@@ -24448,6 +24452,24 @@ async function getOrGenerateCoachNote(playerId, player, totals) {
     // Serve the last good analysis rather than nothing if regeneration fails.
     return stored ? { analysis: stored.analysis, focus_tag: stored.focus_tag, generated_at: stored.generated_at, stale: true } : null;
   }
+}
+
+// Coach's notes for the players of a game whose stats just went public (notifyStatCards,
+// once per game). In the background, one player at a time; getOrGenerateCoachNote skips a
+// player whose stored note already matches their totals, so it's at most one AI call each.
+function refreshCoachNotes(playerIds) {
+  const ids = [...new Set(playerIds)];
+  if (!ids.length) return;
+  setTimeout(async () => {
+    for (const id of ids) {
+      try {
+        const player = getPlayerWithTeam(id);
+        if (player) await getOrGenerateCoachNote(id, player, getPlayerTotals(id));
+      } catch (err) {
+        console.error(`[coach note] ${id} failed:`, err.message);
+      }
+    }
+  }, 0);
 }
 
 app.get('/front-office', (req, res) => {

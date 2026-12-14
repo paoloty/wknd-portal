@@ -66,7 +66,7 @@ Mockup: claude.ai/artifact/3hM6uYrLqkXKNnweruMFx7.
 
 ## Coach's note on Me (2026-12-14, mockup Coach.dc.html)
 - A card under "How you're doing" (views/app/tabs.js `coachCard`): the note's text, its focus as a chip (`FOCUS_LABELS`, lib/player-analysis.js; one focus per note), and the focus drill (`FOCUS_VIDEOS`) as a row that opens the video in the app's own player (a `.media.player[data-yt]` inside a `<details>`: `initVideos` mounts it once it's opened). Small print: "Only you see it."
-- Read only: `getCoachAnalysis` (what the site's own profile wrote, `getOrGenerateCoachNote`). An app GET never writes one; no stored note, no card. So the note only gets newer when the player opens their profile on the site (or an admin regenerates it).
+- Read only: `getCoachAnalysis` (what the site's own profile wrote, `getOrGenerateCoachNote`). An app GET never writes one; no stored note, no card. A new one is written in the background when a game's stats go public (`refreshCoachNotes`, called from `notifyStatCards`, once per game, players with a login), and still when the player opens their profile on the site.
 
 ## Papawis (`/app/papawis`)
 - `views/app/papawis.js` + server.js `appPapawisRuns` / `appPapawisHistory`. The upcoming runs (`status = 'open'`, not past) as run cards: the run's picture as the hero (`papawisCoverUrl`, same order as the site's homepage hero: the run's own cover, else the court photo, else the map; the feed's Papawis card shows it too) with day/time and an "N open / Full" chip, countdown to tip-off (or to sign-ups opening), who's in (faces, yours in amber), per-head estimate, cancel-by date, waitlist, and one action. Then "Your runs": past runs with what each cost and whether it's paid.
