@@ -89,8 +89,8 @@ export function appPlayerMissing(back) {
   return `${navbar(back)}<div class="empty">That player isn't here any more.</div>`;
 }
 
-// ── The Season screen: Standings · Bracket · Games (one screen, three tabs as links) ──
-const TABS = [['standings', 'Standings', '/app/season'], ['bracket', 'Bracket', '/app/season/bracket'], ['games', 'Games', '/app/season/games']];
+// ── The Season screen: Standings · Bracket · Games · Leaders (one screen, tabs as links) ──
+const TABS = [['standings', 'Standings', '/app/season'], ['bracket', 'Bracket', '/app/season/bracket'], ['games', 'Games', '/app/season/games'], ['leaders', 'Leaders', '/app/season/leaders']];
 const seg = tab => `<nav class="seg ss-seg" aria-label="Season">${TABS.map(([k, label, href]) => `<a class="seg__b${k === tab ? ' is-on' : ''}" href="${href}"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 const marked = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const dotOf = c => `<span class="dot" style="--c:${esc(c)}"></span>`;
@@ -138,8 +138,34 @@ function gamesTab({ days, mineOnly, myTeam }) {
   }).join('')}</div>`).join('')}`;
 }
 
-// tab: 'standings' | 'bracket' | 'games' · back: { href, label }
-export function appSeasonPage({ tab, back, season, standings, read, label, series, champ, days, mineOnly, myTeam }) {
-  const body = tab === 'bracket' ? bracketTab({ series, champ }) : tab === 'games' ? gamesTab({ days, mineOnly, myTeam }) : standingsTab({ standings, read, label });
+// Leaders (mockup Main.dc.html; data: server.js appLeadersData).
+// races: [{ key, label, href, locked } | { …, leader: { id, first, last, initials, ring, photoUrl }, gap, you }]
+// ranks: [{ k, rank, label, value, gap }] (boards where you're top 10) · boards: [{ k, label }] · board: the one shown
+// rows: [{ id, rank, name, initials, ring, photoUrl, sub, value, me }] (top 5) · mine: your own row below them, or null
+const lbFace = r => appAvatar({ playerId: r.id, initials: r.initials, ring: r.ring, photoUrl: r.photoUrl });
+const lbRow = r => `<a class="cell board${r.me ? ' is-me' : ''}" href="/app/players/${esc(encodeURIComponent(r.id))}?from=leaders"><span class="board__rk num">${r.rank ?? '–'}</span>${lbFace(r)}<span class="cell__t">${r.me ? 'You' : esc(r.name)}<small>${esc(r.sub)}</small></span><b class="num lb-v">${esc(r.value)}</b></a>`;
+function raceCard(c) {
+  const head = `<span class="lb-race__k">${esc(c.label)}${c.href ? chev : ''}</span>`;
+  const body = c.locked
+    ? `<span class="lb-race__who"><span class="ico">${icons.lock}</span><b>Ranks hidden</b></span><small>Until awards night</small>`
+    : `<span class="lb-race__who">${appAvatar({ playerId: c.leader.id, initials: c.leader.initials, ring: c.leader.ring, photoUrl: c.leader.photoUrl })}<b>${esc(c.leader.first)}<br>${esc(c.leader.last)}</b></span><small>${c.gap ? `Leads by <b class="num">${esc(c.gap)}</b>` : 'Leads'}${c.you ? ` · ${esc(c.you)}` : ''}</small>`;
+  return c.href ? `<a class="card lb-race" href="${esc(c.href)}">${head}${body}</a>` : `<div class="card lb-race">${head}${body}</div>`;
+}
+function leadersTab({ races, ranks, boards, board, rows, mine, minGp, anyGames }) {
+  if (!anyGames) return '<div class="empty">Leaders show up once the first game’s stats are published.</div>';
+  return `${races.length ? `<div class="sec">Races</div><div class="lb-races">${races.map(raceCard).join('')}</div>` : ''}
+  <div class="sec">Where you rank</div>
+  ${ranks.length ? `<div class="group">${ranks.map(r => `<a class="cell" href="/app/season/leaders?board=${esc(r.k)}"><b class="num lb-rk${r.rank <= 3 ? ' is-top' : ''}">${esc(ordinalOf(r.rank))}</b><span class="cell__t">${esc(r.label)}<small>${esc(r.gap)}</small></span><b class="num lb-v">${esc(r.value)}</b></a>`).join('')}</div>`
+    : '<div class="empty">Not in a top 10 yet. The boards move after every game.</div>'}
+  <div class="sec">Leaderboards${minGp > 1 ? `<span class="sec__r">Min. ${minGp} games</span>` : ''}</div>
+  <nav class="ss-chips lb-chips" aria-label="Leaderboards">${boards.map(b => `<a class="ss-chip${b.k === board ? ' is-on' : ''}" href="/app/season/leaders?board=${esc(b.k)}"${b.k === board ? ' aria-current="page"' : ''}>${esc(b.label)}</a>`).join('')}</nav>
+  ${rows.length ? `<div class="group lb-board">${rows.map(lbRow).join('')}${mine ? `<div class="cell board__gap">···</div>${lbRow(mine)}` : ''}</div>` : '<div class="empty">Nobody on this board yet.</div>'}
+  <p class="foot-note">Regular season. Per game, except threes (made). Updates when a game’s stats are published.</p>`;
+}
+const ordinalOf = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
+
+// tab: 'standings' | 'bracket' | 'games' | 'leaders' · back: { href, label }
+export function appSeasonPage({ tab, back, season, standings, read, label, series, champ, days, mineOnly, myTeam, leaders }) {
+  const body = tab === 'leaders' ? leadersTab(leaders) : tab === 'bracket' ? bracketTab({ series, champ }) : tab === 'games' ? gamesTab({ days, mineOnly, myTeam }) : standingsTab({ standings, read, label });
   return `${navbar(back, `Season ${season}`)}${seg(tab)}${body}<div style="height:12px"></div>`;
 }

@@ -39,7 +39,7 @@ import { pickFacesRow } from './views/pick-card.js';
 import { highlightsPage } from './views/highlights.js';
 import { gamePage, reactorsWho, liveParts, sscFamiliesFor } from './views/game.js';
 import { gameFlow, keyPlays, howItWasWon, teamTotals, duelAndCast, playerHistory, duelVerdict, seasonContext, badgeFor, quarterMarkers, flowHooks, shortName, gameScore } from './lib/game-detail.js';
-import { leadersPage, leadersScript, buildLeadersModel, sectionFacts, PER_GAME, TOTALS, fmtPerGame, fmtTotals, RECORD_CATS, recordContext, cardSnapshot } from './views/leaders.js';
+import { leadersPage, leadersScript, buildLeadersModel, boardModel, sectionFacts, PER_GAME, TOTALS, fmtPerGame, fmtTotals, RECORD_CATS, recordContext, cardSnapshot } from './views/leaders.js';
 import { renderLeaderCardPng, renderLeaderWidePng, renderMvpCardPng, renderMvpWidePng } from './lib/leader-card-image.js';
 import { roastPage, buildRoastModel, ROAST_CATS, DISASTER_CATS } from './views/roast.js';
 import { standingsPage, standingsModel, TEAM_STAT_CATS, teamStatVal, teamStatFmt, findTriangle, winnerOf } from './views/standings.js';
@@ -3052,6 +3052,21 @@ function buildLeaderPlayers(season) {
 function buildLeaderPlayersAllTime() {
   return getLeadersAllTime().map(p => ({ ...p, team_wins: 0, team_losses: 0, min_gp: CAREER_MIN_GP }));
 }
+
+// A season's stats in one short string (~0.1 ms): its games (count, scores, status, review) and
+// every box-score line, weighted by player so a stat moved from one player to another changes
+// it too. The app's leader boards and the race standings (raceModel) are kept until it changes,
+// so a published game, a score fix or a game going under review shows at once, with nothing to
+// remember to clear. STATS_MEMO_MS is the backstop for what it doesn't see (a player's team or
+// name changed).
+const STATS_MEMO_MS = 10 * 60 * 1000;
+const stmtStatsFingerprint = portalDb.prepare(`SELECT
+  (SELECT COUNT(*) || ':' || TOTAL(team_a_score) || ':' || TOTAL(team_b_score) || ':' || TOTAL(status = 'complete') || ':' || TOTAL(status = 'final') || ':' || TOTAL(under_review) || ':' || TOTAL(game_type = 'regular')
+     FROM games WHERE season = ?) || '|' ||
+  (SELECT COUNT(*) || ':' || TOTAL((gps.pts + gps.reb * 3 + gps.ast * 7 + gps.stl * 11 + gps.blk * 13 + gps.turnover * 17 + gps.pf * 19 + gps.fg2m * 23 + gps.fg3m * 29 + gps.fg2m_miss * 31 + gps.fg3m_miss * 37 + gps.ftm * 41 + gps.ft_miss * 43)
+       * (unicode(gps.player_id) * 31 + unicode(substr(gps.player_id, -1)) * 7 + unicode(substr(gps.player_id, -2)) + length(gps.player_id)))
+     FROM game_player_stats gps JOIN games g ON g.id = gps.game_id WHERE g.season = ?) AS fp`);
+const statsFingerprint = season => stmtStatsFingerprint.get(String(season), String(season))?.fp || '';
 
 // Homepage fallback for the League Leaders carousel during the gap between a new season's
 // roster being drafted and its first game being recorded (getLeaders() has nothing to show
@@ -7220,8 +7235,9 @@ app.post('/app/thread/:key/comments/:id/delete', requireAppData, requireThread, 
 });
 
 // Where a game or post screen's back button goes: the screen it was opened from.
-const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'My Team'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'] };
-const appBack = req => { const [href, label] = APP_BACK[req.query.from] || APP_BACK.home; return { href, label, tab: APP_BACK[req.query.from] ? req.query.from : 'home' }; };
+// The third item: the tab it lives under, when that isn't the key itself.
+const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'My Team'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'], leaders: ['/app/season/leaders', 'Leaders', 'team'] };
+const appBack = req => { const [href, label, tab] = APP_BACK[req.query.from] || APP_BACK.home; return { href, label, tab: tab || (APP_BACK[req.query.from] ? req.query.from : 'home') }; };
 
 // A finished game: video, score, recap, players of the game, both box scores, comments.
 app.get('/app/games/:id', requireApp, (req, res) => {
@@ -10238,8 +10254,90 @@ function appSeasonData(me) {
     label: sd.games.length && !sd.scheduled.length ? `Regular season · final` : `Regular season`,
     myTeam: me.team ? { name: titleCase(me.team.name), color: me.ring } : null };
 }
+// Season › Leaders (mockup Main.dc.html, 2026-12-14): the two races (leader, gap to #2, your
+// place; "Ranks hidden" under the MVP reveal lock), the boards where you're top 10, and one
+// board at a time (chips are links, ?board=reb): top 5 plus your own row. Regular season only,
+// the site's own boards (buildLeaderPlayers + boardModel), so the per-game boards keep the
+// site's games rule (lib/qualification.js). Threes are made, not per game, as the mockup.
+// The ranked boards are kept until the season's stats change (statsFingerprint).
+const APP_BOARDS = [
+  { k: 'pts', label: 'Points', long: 'Points per game', cat: PER_GAME.find(c => c.id === 'pts'), mode: 'pg' },
+  { k: 'reb', label: 'Rebounds', long: 'Rebounds per game', cat: PER_GAME.find(c => c.id === 'reb'), mode: 'pg' },
+  { k: 'ast', label: 'Assists', long: 'Assists per game', cat: PER_GAME.find(c => c.id === 'ast'), mode: 'pg' },
+  { k: 'stl', label: 'Steals', long: 'Steals per game', cat: PER_GAME.find(c => c.id === 'stl'), mode: 'pg' },
+  { k: 'blk', label: 'Blocks', long: 'Blocks per game', cat: PER_GAME.find(c => c.id === 'blk'), mode: 'pg' },
+  { k: 'tpm', label: 'Threes', long: 'Threes made', cat: TOTALS.find(c => c.id === 'fg3m'), mode: 'tot' },
+];
+const appLeadersMemo = new Map();
+function appLeaderBoards(season) {
+  const fp = statsFingerprint(season);
+  const hit = appLeadersMemo.get(String(season));
+  if (hit && hit.fp === fp && Date.now() - hit.at < STATS_MEMO_MS) return hit;
+  const players = buildLeaderPlayers(season);
+  const teams = getAllTeams();
+  const boards = {};
+  for (const b of APP_BOARDS) {
+    const fmt = b.mode === 'pg' ? fmtPerGame : fmtTotals;
+    const m = boardModel(b.cat, players, { mode: b.mode, season: String(season), fmt, take: Infinity });
+    boards[b.k] = m ? [m.lead, ...m.rest].map(x => ({ id: x.p.id, name: displayPlayerName(x.p.name || ''), team: titleCase(x.p.team_name || ''), color: teamColorById(teams, x.p.team_id), gp: x.p.games_played, v: x.v, s: x.s })) : [];
+  }
+  const byId = Object.fromEntries(players.map(p => [p.id, p]));
+  const val = { fp, at: Date.now(), boards, byId, minGp: Math.max(1, ...players.map(p => p.min_gp || 1)) };
+  appLeadersMemo.set(String(season), val);
+  return val;
+}
+// "3 behind JM ANGELES" / "Tied with …" / "Leads by 1.2" for place i on a ranked board.
+function appBoardGap(list, i, fmt) {
+  const x = list[i], up = list[i - 1], down = list[i + 1];
+  if (!up) return down ? (down.v === x.v ? `Tied with ${down.name}` : `Leads by ${fmt(x.v - down.v)}`) : 'Leads';
+  return up.v === x.v ? `Tied with ${up.name}` : `${fmt(up.v - x.v)} behind ${up.name}`;
+}
+// One race's card on the strip: { key, label, href, locked } or { leader, gap, you }.
+function appRaceCard(season, key, pid) {
+  const rm = raceModel(season, key);
+  const card = { key, label: key === 'mvp' ? 'MVP race' : 'Best Defender', href: '' };
+  if (rm.locked) return { ...card, locked: true };
+  if (!rm.all.length) return null;
+  const [a, b] = rm.all;
+  const teams = getAllTeams();
+  const i = rm.all.findIndex(c => c.player.id === pid);
+  const name = displayPlayerName(a.player.name || '');
+  return { ...card, leader: { id: a.player.id, first: name.split(' ').slice(0, -1).join(' ') || name, last: name.split(' ').pop(), initials: initials(name), ring: teamColorById(teams, a.stats.team_id), photoUrl: playerPhotoUrl(a.player.id, 96) },
+    gap: b ? (a.mvpScore - b.mvpScore).toFixed(1) : '', you: i >= 0 ? (i === 0 ? 'you lead' : `you’re ${ordinal(i + 1)}`) : '' };
+}
+function appLeadersData(me, boardKey) {
+  const season = String(getPortalCurrentSeason());
+  const pid = me.playerId;
+  const lb = appLeaderBoards(season);
+  const board = APP_BOARDS.find(b => b.k === boardKey) || APP_BOARDS[0];
+  const fmtOf = b => (b.mode === 'pg' ? fmtPerGame : fmtTotals);
+  // Where you rank: every board you're top 10 on, best place first.
+  const ranks = APP_BOARDS.map(b => {
+    const list = lb.boards[b.k], i = list.findIndex(x => x.id === pid);
+    return i >= 0 && i < 10 ? { k: b.k, rank: i + 1, label: b.long, value: list[i].s, gap: appBoardGap(list, i, fmtOf(b)) } : null;
+  }).filter(Boolean).sort((x, y) => x.rank - y.rank);
+  const list = lb.boards[board.k];
+  const row = (x, i) => ({ id: x.id, rank: i + 1, name: x.name, initials: initials(x.name), ring: x.color, photoUrl: playerPhotoUrl(x.id, 96), sub: `${x.team} · ${x.gp} GP`, value: x.s, me: x.id === pid });
+  const rows = list.slice(0, 5).map(row);
+  // Your own row under the five: your place, or (per game, not enough games yet) your average
+  // and how many games you need.
+  let mine = null;
+  const i = list.findIndex(x => x.id === pid);
+  if (i >= 5) mine = row(list[i], i);
+  else if (i < 0 && lb.byId[pid]?.games_played) {
+    const p = lb.byId[pid], v = board.cat.fn(p);
+    if (Number.isFinite(v) && v > 0) mine = { id: pid, rank: null, name: me.name, initials: me.initials, ring: me.ring, photoUrl: me.photoUrl, me: true, value: fmtOf(board)(v),
+      sub: board.mode === 'pg' && !qualifiesPerGame(p) ? `${p.games_played} GP · ranks after ${p.min_gp}` : `${p.games_played} GP` };
+  }
+  const races = getSetting('mvp_race_enabled', '1') === '0' ? [] : ['mvp', 'dpoy'].map(k => appRaceCard(season, k, pid)).filter(Boolean);
+  return { season, races, ranks, boards: APP_BOARDS.map(b => ({ k: b.k, label: b.label })), board: board.k, rows, mine, minGp: lb.minGp, anyGames: Object.values(lb.boards).some(l => l.length) };
+}
 app.get(['/app/season', '/app/season/:tab'], requireApp, (req, res) => {
   const me = appMe(req);
+  if (req.params.tab === 'leaders') {
+    const d = appLeadersData(me, String(req.query.board || ''));
+    return sendTab(res, me, { title: `Leaders · Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ tab: 'leaders', season: d.season, leaders: d, back: { href: '/app/team', label: 'My Team' } }) });
+  }
   const tab = ['bracket', 'games'].includes(req.params.tab) ? req.params.tab : 'standings';
   if (req.params.tab && tab === 'standings' && req.params.tab !== 'standings') return res.redirect('/app/season');
   const d = appSeasonData(me);
@@ -22248,44 +22346,53 @@ app.post('/api/mvp/ballot', express.json(), (req, res) => {
 });
 
 // /mvp and /dpoy: the same page, scoring and writeup flow (RACE_DATA + views/mvp.js RACES).
+// One race's standings for a season: /mvp and /dpoy (renderRacePage) and the app's Season ›
+// Leaders strip and race screens all read it, so the MVP reveal lock (lib/mvp-lock.js) lives
+// here. Locked: only { locked: true } (callers build the ten A–Z from mvpLockTen); no score,
+// rank or movement ever leaves this function. Open: every candidate with 1+ game, best first
+// (all), the top 10 (top) and, with prev, last week's rank on each of the top 10 (prevRank:
+// a number, null = new to the list, undefined = no earlier week).
+// The sorted list is kept per season until the season's stats change (statsFingerprint).
+const raceMemo = new Map();
+function raceModel(season, raceKey = 'mvp', { prev = false } = {}) {
+  const race = RACE_DATA[raceKey];
+  const key = `${raceKey}|${season}`, fp = statsFingerprint(season);
+  let hit = raceMemo.get(key);
+  if (!hit || hit.fp !== fp || Date.now() - hit.at > STATS_MEMO_MS) {
+    const raw = getMvpCandidates(season);
+    hit = { fp, at: Date.now(), empty: !raw.length,
+      all: raw.map(s => ({ player: s, stats: s, mvpScore: race.score(s) })).filter(c => c.stats.gp >= 1).sort((a, b) => b.mvpScore - a.mvpScore) };
+    raceMemo.set(key, hit);
+  }
+  const base = { race, raceKey, season, empty: hit.empty };
+  if (isMvpLocked(season)) return { ...base, locked: true };
+  const top = hit.all.slice(0, 10).map(c => ({ ...c }));
+  if (prev) {
+    const completed = byDate(getAllGames()).filter(g => !g.scheduled && !g.under_review && (Number(g.team_a_score) + Number(g.team_b_score)) > 0);
+    const pr = mvpPrevRanks(season, completed, race.score);
+    for (const c of top) c.prevRank = pr ? (pr[c.player.id] ?? null) : undefined;
+  }
+  return { ...base, locked: false, all: hit.all, top };
+}
+
+// /mvp and /dpoy: the same page, scoring and writeup flow (RACE_DATA + views/mvp.js RACES).
 async function renderRacePage(req, res, raceKey) {
   const race = RACE_DATA[raceKey];
   const currentSeason = getPortalCurrentSeason();
   const season = Number(req.query.season) || Number(currentSeason) || 3;
   const playoffsStarted = isPlayoffStarted(season);
-  const raw = getMvpCandidates(season);
+  const rm = raceModel(season, raceKey, { prev: true });
   const totalGames = getTotalSeasonGamesForMvp(season);
   // mvp_race_enabled hides /mvp while a new season has no candidates yet, but a season
   // that already has games played (e.g. a Facebook-shared link to a past season) should stay reachable.
-  if (raceKey === 'mvp' && getSetting('mvp_race_enabled', '1') === '0' && !raw.length) return res.status(404).send(
+  if (raceKey === 'mvp' && getSetting('mvp_race_enabled', '1') === '0' && rm.empty) return res.status(404).send(
     renderPage(req, { title: 'Not Found', currentPath: '/mvp', body: '<div class="container"><p style="padding:40px;color:var(--text-muted)">Page not found.</p></div>' })
   );
 
-  const allGames   = byDate(getAllGames());
-  const completedGames = allGames.filter(g =>
-    !g.scheduled && !g.under_review && (Number(g.team_a_score) + Number(g.team_b_score)) > 0
-  );
-
-  // Team records from regular complete games — used in AI writeups so the W-L is the team's
-  // actual record, not the individual player's personal participation record.
-  const teamRecords = {};
-  for (const g of completedGames.filter(g => g.game_type === 'regular' && String(g.season) === String(season))) {
-    const a = g.team_a_id, b = g.team_b_id;
-    if (!teamRecords[a]) teamRecords[a] = { w: 0, l: 0 };
-    if (!teamRecords[b]) teamRecords[b] = { w: 0, l: 0 };
-    if (Number(g.team_a_score) > Number(g.team_b_score)) { teamRecords[a].w++; teamRecords[b].l++; }
-    else if (Number(g.team_b_score) > Number(g.team_a_score)) { teamRecords[b].w++; teamRecords[a].l++; }
-  }
-
-  // mvpScore holds the race's own score (the defense score on /dpoy).
-  const allQualified = raw
-    .map(s => ({ player: s, stats: s, mvpScore: race.score(s) }))
-    .filter(c => c.stats.gp >= 1);
-
-  // MVP reveal lock (lib/mvp-lock.js): the top 3 A–Z as finalists. Scores, ranks, movement,
-  // writeups (they state the race position), section summaries and share links never reach
-  // the page; the candidates handed to the view carry no score at all.
-  if (isMvpLocked(season)) {
+  // MVP reveal lock (lib/mvp-lock.js, via raceModel): scores, ranks, movement, writeups (they
+  // state the race position), section summaries and share links never reach the page; the
+  // candidates handed to the view carry no score at all.
+  if (rm.locked) {
     // The ten cases, shuffled, with forecast writeups (mvpLockTen); /mvp also has the podium
     // ballot, /dpoy doesn't.
     const ten = await mvpLockWriteups(mvpLockTen(season, raceKey), season, { generate: true, race: raceKey });
@@ -22308,23 +22415,25 @@ async function renderRacePage(req, res, raceKey) {
       }),
     }));
   }
-  if (isMvpLocked(season)) {
-    const finalists = mvpFinalists(allQualified, c => c.mvpScore, c => c.player.name)
-      .map(c => ({ player: c.player, stats: c.stats }));
-    const photoMeta = getMvpPhotoMeta(season);
-    return res.send(renderPage(req, {
-      title: `Season ${season} ${raceKey === 'mvp' ? 'MVP' : 'Best Defender'} Finalists | WKND Basketball`,
-      currentPath: req.path,
-      metaTags: buildMvpOgTags(req, finalists, season, { locked: true, race: raceKey }),
-      body: mvpPage({
-        race: raceKey,
-        locked: true,
-        candidates: finalists.map(c => ({ ...c, photo: mvpPhoto(season, c.player.id, photoMeta[c.player.id]) })),
-        season,
-        isAdmin: !!req.session?.isAdmin,
-      }),
-    }));
+
+  const allGames   = byDate(getAllGames());
+  const completedGames = allGames.filter(g =>
+    !g.scheduled && !g.under_review && (Number(g.team_a_score) + Number(g.team_b_score)) > 0
+  );
+
+  // Team records from regular complete games — used in AI writeups so the W-L is the team's
+  // actual record, not the individual player's personal participation record.
+  const teamRecords = {};
+  for (const g of completedGames.filter(g => g.game_type === 'regular' && String(g.season) === String(season))) {
+    const a = g.team_a_id, b = g.team_b_id;
+    if (!teamRecords[a]) teamRecords[a] = { w: 0, l: 0 };
+    if (!teamRecords[b]) teamRecords[b] = { w: 0, l: 0 };
+    if (Number(g.team_a_score) > Number(g.team_b_score)) { teamRecords[a].w++; teamRecords[b].l++; }
+    else if (Number(g.team_b_score) > Number(g.team_a_score)) { teamRecords[b].w++; teamRecords[a].l++; }
   }
+
+  // mvpScore holds the race's own score (the defense score on /dpoy).
+  const allQualified = rm.all;
 
   // Pre-compute per-game league ranks for every stat either race shows or prompts with.
   function leagueRank(arr, fn) {
@@ -22346,14 +22455,9 @@ async function renderRacePage(req, res, raceKey) {
   };
   const total = allQualified.length;
 
-  const scored = allQualified
-    .sort((a, b) => b.mvpScore - a.mvpScore)
-    .slice(0, 10);
-
-  // Last week's ranks for the up/down arrows: replay the race with every game from the
-  // latest game week (Mon–Sun) excluded. No prior week → no arrows.
-  const prevRanks = mvpPrevRanks(season, completedGames, race.score);
-  for (const c of scored) c.prevRank = prevRanks ? (prevRanks[c.player.id] ?? null) : undefined;
+  // The top 10, each with last week's rank for the up/down arrows (raceModel: the race replayed
+  // with every game from the latest game week (Mon–Sun) left out; no prior week → no arrows).
+  const scored = rm.top;
 
   // Fetch or generate writeups for top candidates (locked once playoffs begin). At most 3
   // AI calls in flight — firing all 10 at once after "Regenerate All" tripped Gemini's

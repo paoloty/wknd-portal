@@ -2858,6 +2858,25 @@ html:has(.bk.is-pinned), html:has(.bk.is-pinned) body { height: 100%; overflow: 
 .ss-chips { display: flex; gap: 8px; margin: 12px 16px 0; }
 .ss-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--surface-2); font-size: 14px; font-weight: 600; color: var(--muted); line-height: 1; }
 .ss-chip.is-on { background: color-mix(in srgb, var(--amber) 15%, transparent); color: var(--amber-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent); }
+
+/* Season › Leaders (views/app/season.js leadersTab, mockup Main.dc.html 2026-12-14) */
+.lb-races { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 16px; }
+.lb-race { margin: 0; padding: 14px; min-width: 0; display: flex; flex-direction: column; gap: 10px; color: var(--text); }
+a.lb-race:active { filter: brightness(.94); }
+.lb-race__k { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 600 11px/1 var(--font-num); letter-spacing: .1em; text-transform: uppercase; color: var(--amber-text); }
+.lb-race__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lb-race__who b { min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.lb-race__who .ico { width: 36px; height: 36px; border-radius: 50%; }
+.lb-race small { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.lb-race small b { font-size: 14px; color: var(--text); }
+.lb-rk { flex: none; width: 40px; font-size: 20px; font-weight: 700; line-height: 1; }
+.lb-rk.is-top { color: var(--amber-text); }
+.lb-v { flex: none; font-size: 18px; font-weight: 700; line-height: 1; }
+.lb-chips { margin: 0 0 6px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+.lb-chips::-webkit-scrollbar { display: none; }
+.lb-chips .ss-chip { flex: none; position: relative; }
+.lb-chips .ss-chip::after { content: ''; position: absolute; inset: -4px 0; } /* 44px to tap */
+.lb-board .board__rk { text-align: center; }
 .ss-gm { display: flex; align-items: center; gap: 12px; padding: 10px 14px; color: var(--text); }
 .ss-gm + .ss-gm { border-top: 1px solid var(--hair); }
 .ss-gm__teams { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }

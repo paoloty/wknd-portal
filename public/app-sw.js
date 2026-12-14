@@ -49,7 +49,7 @@ const isShellAsset = (url) => url.origin === location.origin
 // Season screen. Not
 // sign-in, setup, Face ID, Settle (money), forms (sign-up, jersey details) or anything that posts.
 const isScreen = (url) => url.origin === location.origin
-  && /^\/app(\/(picks|papawis|papawis\/(?!past$)[^/]+|team|me|settings|players\/[^/]+|season|season\/(bracket|games)|notifications|games\/[^/]+|games\/[^/]+\/share|posts\/[^/]+|score|score\/[^/]+|practice|table|help\/scoring|help\/scoring\/[^/]+))?\/?$/.test(url.pathname);
+  && /^\/app(\/(picks|papawis|papawis\/(?!past$)[^/]+|team|me|settings|players\/[^/]+|season|season\/(bracket|games|leaders)|notifications|games\/[^/]+|games\/[^/]+\/share|posts\/[^/]+|score|score\/[^/]+|practice|table|help\/scoring|help\/scoring\/[^/]+))?\/?$/.test(url.pathname);
 const isData = (url) => url.origin === location.origin && (/^\/app\/(feed|notifications)\/items$/.test(url.pathname) || url.pathname === '/app/papawis/past' || url.pathname === '/app/rail');
 const isImage = (url) => url.origin === location.origin
   && (/^\/api\/photo\/[^/]+$/.test(url.pathname) || /^\/api\/player\/[^/]+\/(photo|cover)$/.test(url.pathname) || /^\/app\/announcements\/[^/]+\/image$/.test(url.pathname) || /^\/api\/papawis-(cover\/[^/]+|court\/[^/]+\/photo|map\/photo)$/.test(url.pathname));
