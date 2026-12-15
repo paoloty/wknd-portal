@@ -4,6 +4,7 @@ import { FOCUS_LABELS, FOCUS_VIDEOS } from '../lib/player-analysis.js';
 import { RATING_CATEGORIES } from '../lib/peer-ratings.js';
 import { ICON_CHECK as POLL_ICON_CHECK } from './polls.js';
 import { BADGE_ICONS } from '../lib/badges.js';
+import { careerFeats } from '../lib/feats.js';
 import { pickProgress, fmtCloseTime } from './pick-box.js';
 import { pickCard, pickCardScript } from './pick-card.js';
 import { resultChips } from './picks-widget.js';
@@ -1911,6 +1912,11 @@ function prfHighlights(o) {
     const x = prfGame(g);
     rows.push(`<a class="prf-line" href="/games/${encodeURIComponent(gameSlug(g))}"><span><b>Career high: ${g[k]} ${label}</b><small>${escHtml(prfDay(g.date))} vs ${escHtml(tcase(x.opp))}</small></span><span class="prf-big prf-big--sm font-condensed">${g[k]}</span></a>`);
   }
+  // Career feats (lib/feats.js, the app's Career highlights): double-doubles, 30-point games and
+  // the rest, league games and playoffs, kept for good.
+  const n = k => Number(k) || 0;
+  const lines = played.slice().reverse().map(g => ({ ...g, game_id: g.id, pts: n(g.pts), reb: n(g.reb), ast: n(g.ast), stl: n(g.stl), blk: n(g.blk), fg3m: n(g.fg3m) }));
+  for (const c of careerFeats(lines).counts) rows.push(`<div class="prf-line"><span><b>${escHtml(c.n === 1 ? c.one : c.label)}</b><small>League games and playoffs</small></span><span class="prf-big prf-big--sm font-condensed">${c.n}</span></div>`);
   if (!rows.length) return '';
   return `<div class="card"><div class="card-label"><span>HIGHLIGHTS</span></div><div class="prf-body prf-body--list">${rows.join('')}</div></div>`;
 }

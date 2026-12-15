@@ -84,7 +84,7 @@ import {
   getGameById, getGameDetailStats, getGameStats,
   getPlayerWithTeam, getPlayerById, getTeamById, getPlayersByTeam, getPlayerLastTeamIdBeforeSeason,
   getPlayerTotals, getPlayerGameLog, getPlayerPotgCandidates,
-  getPlayerCareerHighs, getPlayerCareerHighsBefore, getLeagueBestBefore, getTeamBestScoreBefore, getCareerPointsBefore, getPlayerAwards, getSeasonAwards, getAwardSeasons, getGameDnpPlayers, getGameRecords,
+  getPlayerCareerHighs, getPlayerCareerHighsBefore, getFeatLines, getLeagueBestBefore, getTeamBestScoreBefore, getCareerPointsBefore, getPlayerAwards, getSeasonAwards, getAwardSeasons, getGameDnpPlayers, getGameRecords,
   getTeamGamesCount,
   getPlayerStatsByType,
   upsertAward, deleteAward, clearAwardType, getActivePlayers, getSeasonPlayerStats,
@@ -6337,6 +6337,9 @@ import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover, appPollsPage } from './views/app/poll.js';
 import { appJerseyPage } from './views/app/jersey.js';
+import { appIntroPage } from './views/app/intro.js';
+import { appComparePage, appComparePickPage } from './views/app/compare.js';
+import { FEAT_BY, HIGHS, careerFeats, nightFeats, seasonFeats, nightLine, nightScore } from './lib/feats.js';
 import { getUnpaidPapawisForPlayer } from './lib/portal-db.js';
 import { depositPresets } from './views/utils.js';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
@@ -7282,6 +7285,7 @@ app.get('/app/games/:id', requireApp, (req, res) => {
     myTeamId: mine?.team_id || '', full: appGameRecap(g, stats, me),
     shareHref: mine && statsShareable(g) ? `/app/games/${encodeURIComponent(g.id)}/share?from=${back.tab}` : '',
     review: reviewCard,
+    feats: appGameFeats(g, stats, me.playerId), meHighlights: mine ? `/app/players/${encodeURIComponent(me.playerId)}?from=me#pp-feats` : '',
   }) });
 });
 // A finished game's Review card in the app (games admins): start a review (re-track from the
@@ -10137,6 +10141,214 @@ app.post('/app/me/cover/remove', requireAppData, (req, res) => {
   deletePlayerCover(req.session.playerPlayerId);
   res.json({ ok: true });
 });
+// ── Career feats (lib/feats.js; mockup claude.ai/artifact/B1DA87kbwrubqHZifnUiZH, 2a–2c) ──
+// League games and playoffs, kept for good. The profile's Career highlights, a game's
+// "Your night" and "Big nights", Leaders' "Feats this season", and the bell when stats go public.
+const featKind = l => `Season ${l.season}${gameTypeLabel(l) ? ` ${gameTypeLabel(l)}` : ''}`;
+function featResult(l) {
+  const a = l.team_id === l.team_a_id;
+  const my = Number(a ? l.team_a_score : l.team_b_score) || 0, opp = Number(a ? l.team_b_score : l.team_a_score) || 0;
+  return { won: my > opp, text: `${my > opp ? 'W' : my < opp ? 'L' : 'T'} ${my}–${opp}`, opp: titleCase(a ? l.team_b_name : l.team_a_name) };
+}
+const featPerson = (pid, name, teamId, teams = getAllTeams()) => { const n = displayPlayerName(name || ''); return { playerId: pid, name: n, initials: initials(n), ring: teamColorById(teams, teamId), photoUrl: playerPhotoUrl(pid, 96) }; };
+const ordinalWord = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
+const featLinesBy = ids => {
+  const by = new Map();
+  for (const l of getFeatLines({ playerIds: ids })) { if (!by.has(l.player_id)) by.set(l.player_id, []); by.get(l.player_id).push(l); }
+  return by;
+};
+// One game's line on a player's career: the rows "Your night" lists.
+function featRows(nf) {
+  return [
+    ...nf.highs.map(h => ({ t: `New career high: ${h.v} ${h.word}`, s: `Your best was ${h.was} (${shortDate(h.wasLine.date)}, ${featKind(h.wasLine)})` })),
+    ...nf.feats.map(f => ({ t: f.first ? `Your first ${f.noun}` : `${f.one}, your ${ordinalWord(f.nth)}`, s: 'Saved to your Career highlights' })),
+  ];
+}
+// The profile's Career highlights, or null with no feat and no career high.
+function appCareerFeats(pid) {
+  const c = careerFeats(getFeatLines({ playerIds: [pid] }));
+  if (!c.games || (!c.counts.length && !c.nights.length)) return null;
+  const href = l => `/app/games/${encodeURIComponent(l.game_id)}`;
+  // Count tiles three to a row, never a half-empty row.
+  const counts = c.counts.length >= 6 ? c.counts.slice(0, 6) : c.counts.slice(0, 3);
+  return {
+    sub: `${c.games} game${c.games === 1 ? '' : 's'} · ${c.seasons} season${c.seasons === 1 ? '' : 's'}`,
+    counts: counts.map(x => ({ n: x.n, label: x.n === 1 ? x.one : x.label })),
+    nights: c.nights.map(n => {
+      const r = featResult(n.line), ymd = gameYmd(n.line.date);
+      return { mon: manilaFormat(Date.parse(`${ymd}T12:00:00+08:00`), { month: 'short' }).toUpperCase(), day: Number(ymd.slice(8)),
+        line: nightLine(n.line), sub: `${r.text} vs ${r.opp} · ${featKind(n.line)}`, href: href(n.line),
+        chips: [...n.highs.map(k => ({ t: HIGHS.find(h => h.k === k).chip, hi: true })), ...n.feats.map(k => ({ t: FEAT_BY[k].one }))] };
+    }),
+    highs: c.highs.slice(0, 4).map(h => ({ v: h.v, label: h.label, date: shortDate(h.line.date), href: href(h.line) })),
+  };
+}
+// A finished game: the signed-in player's night (null when it added nothing to their career)
+// and everyone's big nights in it, best first.
+function appGameFeats(g, stats, meId) {
+  const ids = stats.map(s => s.player_id);
+  if (!ids.length) return { night: null, big: [] };
+  const byP = featLinesBy(ids), teams = getAllTeams();
+  let night = null;
+  const big = [];
+  for (const s of stats) {
+    const nf = nightFeats(byP.get(s.player_id) || [], g.id);
+    if (!nf || (!nf.highs.length && !nf.feats.length)) continue;
+    const l = nf.line;
+    if (s.player_id === meId) {
+      const hi = new Set(nf.highs.map(h => h.k));
+      const fourth = l.blk > l.stl ? ['blk', 'BLK'] : ['stl', 'STL'];
+      night = { tiles: [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], fourth].map(([k, label]) => ({ v: l[k], label, hi: hi.has(k) })), rows: featRows(nf) };
+    }
+    big.push({ ...featPerson(s.player_id, s.name, s.team_id, teams), me: s.player_id === meId, v: l.pts, score: nightScore(l),
+      sub: [...nf.highs.map(h => HIGHS.find(x => x.k === h.k).chip), ...nf.feats.map(f => f.one)].join(' · ') });
+  }
+  big.sort((x, y) => y.score - x.score);
+  big.splice(5);
+  return { night, big };
+}
+// Leaders' "Feats this season" (regular season and playoffs), or null before any game.
+function appSeasonFeats(me, season) {
+  const lines = getFeatLines({ season });
+  if (!lines.length) return null;
+  const f = seasonFeats(lines, getFeatLines());
+  const teams = getAllTeams();
+  const href = l => `/app/games/${encodeURIComponent(l.game_id)}?from=leaders`;
+  const vs = l => { const r = featResult(l); return { date: shortDate(l.date), res: r.text, opp: r.opp }; };
+  const top = f.dd.rows.slice(0, 3);
+  const mineRow = f.dd.rows.find(r => r.playerId === me.playerId);
+  const ddRows = mineRow && !top.includes(mineRow) ? [...top, mineRow] : top;
+  return {
+    tds: f.tds.slice(-3).reverse().map(t => { const v = vs(t.line); return { ...featPerson(t.line.player_id, t.line.name, t.line.team_id, teams), href: href(t.line), firstEver: t.firstEver,
+      sub: `${v.date} · ${v.res} vs ${v.opp}`, stats: qualifyingCats(t.line).map(([k, label]) => ({ v: t.line[k], label })) }; }),
+    p30: { n: f.p30.length, rows: f.p30.slice(0, 5).map(l => { const v = vs(l); return { ...featPerson(l.player_id, l.name, l.team_id, teams), me: l.player_id === me.playerId, sub: `${v.date} vs ${v.opp}`, v: l.pts, href: href(l) }; }) },
+    dd: { total: f.dd.total, rows: ddRows.map(r => ({ ...featPerson(r.playerId, r.name, r.teamId, teams), me: r.playerId === me.playerId, v: r.n, rank: f.dd.rows.indexOf(r) + 1 })) },
+    counts: [[f.counts.s5, '5-steal game', '5-steal games'], [f.counts.b5, '5-block game', '5-block games'], [f.counts.t4, 'Game with 4+ threes', 'Games with 4+ threes']].map(([n, one, many]) => ({ n, label: n === 1 ? one : many })),
+  };
+}
+// When a game's stats go public (notifyStatCards): a bell (and push) to each player whose
+// night made their Career highlights: a career high, a triple-double, a 30-point or 5-block
+// game, or a first of anything. Once per player per game (notifyStatCards runs once a game).
+function notifyFeats(game, stats, accounts) {
+  const ids = stats.map(s => s.player_id).filter(id => accounts.has(id));
+  if (!ids.length) return;
+  const byP = featLinesBy(ids);
+  const link = `/games/${encodeURIComponent(gameSlug(game))}`;
+  for (const id of ids) {
+    const nf = nightFeats(byP.get(id) || [], game.id);
+    if (!nf?.notable) continue;
+    const opp = featResult(nf.line).opp;
+    const h = nf.highs.find(x => x.k === 'pts') || nf.highs[0];
+    const lead = h ? null : nf.feats.find(f => f.k === 'td') || nf.feats.find(f => f.first) || nf.feats.find(f => ['p30', 'b5'].includes(f.k));
+    const title = h ? `New career high: ${h.v} ${h.word}` : lead.first ? `Your first ${lead.noun}` : lead.one;
+    const more = [
+      ...nf.highs.filter(x => x !== h).map(x => `New high in ${x.word} too (${x.v}).`),
+      ...nf.feats.filter(f => f !== lead && (f.first || ['td', 'p30', 'b5'].includes(f.k))).map(f => (f.first ? `Your first ${f.noun} too.` : `${f.one} too.`)),
+    ].slice(0, 2);
+    createNotification({ playerId: id, type: 'stat_card_feat', title, body: [`${nightLine(nf.line)} vs ${opp}.`, ...more, 'Saved to your Career highlights.'].join(' '), link });
+  }
+}
+
+// ── Player compare (views/app/compare.js; mockup claude.ai/artifact/B1DA87kbwrubqHZifnUiZH 3a–3b) ──
+// You against another player: per game over a season or the career (regular season, the
+// numbers the site's /api/compare take is written from), then the games you met in (playoffs
+// too). The take is the site's /api/compare, fetched only on a tap.
+const comparePerson = (p, teams = getAllTeams()) => {
+  const name = displayPlayerName(p.name || '');
+  return { id: p.id, name, initials: initials(name), ring: teamColorById(teams, p.team_id), photoUrl: playerPhotoUrl(p.id, 96),
+    meta: [titleCase(p.team_name || '') || 'No team', parsePositions(p.positions).join(', ')].filter(Boolean).join(' · ') };
+};
+// The games two players were on opposite sides of, oldest first: [{ a: lineA, b: lineB }].
+function compareMeetings(aId, bId) {
+  const by = new Map();
+  for (const l of getFeatLines({ playerIds: [aId, bId] })) {
+    const m = by.get(l.game_id) || {};
+    m[l.player_id === aId ? 'a' : 'b'] = l;
+    by.set(l.game_id, m);
+  }
+  return [...by.values()].filter(m => m.a && m.b && m.a.team_id !== m.b.team_id);
+}
+function appCompareData(me, other, seasonQ) {
+  const seasons = getLeaderSeasons().map(Number).filter(Boolean).sort((x, y) => y - x);
+  const season = seasonQ === 'career' ? null : (seasons.includes(Number(seasonQ)) ? Number(seasonQ) : (seasons[0] ?? null));
+  const key = season == null ? 'career' : String(season);
+  const base = `/app/compare/${encodeURIComponent(other.id)}`;
+  const teams = getAllTeams();
+  const lines = getPlayerSeasonLines(season);
+  const tA = lines.find(r => r.id === me.playerId), tB = lines.find(r => r.id === other.id);
+  const meP = comparePerson(getPlayerWithTeam(me.playerId) || { id: me.playerId, name: me.name }, teams), oP = comparePerson(other, teams);
+  const first = oP.name.split(' ')[0];
+  let rows = null, empty = '';
+  if (tA?.games_played && tB?.games_played) {
+    const per = (t, k) => t[k] / t.games_played;
+    const pct = (m, x) => (m + x > 0 ? m / (m + x) : null);
+    const shot = t => ({ fg: pct(t.fg2m + t.fg3m + t.fg4m, t.fg2m_miss + t.fg3m_miss + t.fg4m_miss), tp: pct(t.fg3m, t.fg3m_miss), ft: pct(t.ftm, t.ft_miss) });
+    const sA = shot(tA), sB = shot(tB);
+    const raw = [
+      ...[['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK']].map(([k, label]) => ({ label, a: per(tA, k), b: per(tB, k), fmt: v => v.toFixed(1) })),
+      { label: 'TO', a: per(tA, 'turnover'), b: per(tB, 'turnover'), fmt: v => v.toFixed(1), low: true },
+      ...[['fg', 'FG%'], ['tp', '3P%'], ['ft', 'FT%']].filter(([k]) => sA[k] != null && sB[k] != null).map(([k, label]) => ({ label, a: sA[k], b: sB[k], fmt: v => `${Math.round(v * 100)}%` })),
+    ];
+    rows = raw.map(r => {
+      const fa = r.fmt(r.a), fb = r.fmt(r.b), max = Math.max(r.a, r.b) || 1;
+      const win = fa === fb ? '' : (r.low ? r.a < r.b : r.a > r.b) ? 'a' : 'b';
+      return { label: r.label, a: fa, b: fb, wa: (r.a / max) * 100, wb: (r.b / max) * 100, win };
+    });
+  } else {
+    const range = season == null ? 'games' : `Season ${season} games`;
+    empty = !tA?.games_played && !tB?.games_played ? `Neither of you has ${range} yet.` : !tA?.games_played ? `You don’t have ${range} yet.` : `${first} doesn’t have ${range} yet.`;
+  }
+  const meetings = compareMeetings(me.playerId, other.id).filter(m => season == null || String(m.a.season) === String(season));
+  let met = null;
+  if (meetings.length) {
+    const won = m => { const r = featResult(m.a); return r.won; };
+    const w = meetings.filter(won).length, l = meetings.length - w;
+    const avg = k => (meetings.reduce((s, m) => s + m[k].pts, 0) / meetings.length).toFixed(1);
+    const last = meetings[meetings.length - 1], r = featResult(last.a);
+    met = { n: meetings.length, lead: w > l ? `You lead ${w}–${l}` : w < l ? `${first} leads ${l}–${w}` : `Even at ${w}–${l}`, avgA: avg('a'), avgB: avg('b'),
+      last: { label: `${shortDate(last.a.date)}${gameTypeLabel(last.a) ? `, ${gameTypeLabel(last.a).toLowerCase()}` : ''}`, res: r.text, line: `${last.a.pts} vs ${last.b.pts}`, href: `/app/games/${encodeURIComponent(last.a.game_id)}` } };
+  }
+  const takeQ = new URLSearchParams({ a: me.playerId, b: other.id, season: key });
+  return {
+    me: meP, other: oP, season: key, rows, empty, gp: { a: tA?.games_played || 0, b: tB?.games_played || 0 }, met,
+    metEmpty: season == null ? `You haven’t played against ${first} yet.` : `You haven’t played against ${first} in Season ${season}.`,
+    seg: [...seasons.slice(0, 2).map(s => ({ label: `Season ${s}`, href: `${base}?season=${s}`, on: key === String(s) })), { label: 'Career', href: `${base}?season=career`, on: key === 'career' }],
+    pickHref: `/app/compare?season=${encodeURIComponent(key)}&from=${encodeURIComponent(other.id)}`,
+    takeUrl: rows ? `/api/compare?${takeQ}` : '',
+  };
+}
+app.get('/app/compare', requireApp, (req, res) => {
+  const me = appMe(req);
+  const teams = getAllTeams();
+  const season = String(req.query.season || '');
+  const back = req.query.from ? { href: `/app/compare/${encodeURIComponent(String(req.query.from))}${season ? `?season=${encodeURIComponent(season)}` : ''}`, label: 'Compare' } : { href: '/app/me', label: 'Me' };
+  const hrefFor = id => `/app/compare/${encodeURIComponent(id)}${season ? `?season=${encodeURIComponent(season)}` : ''}`;
+  // Everyone with a league game, newest season's players first, then A to Z.
+  const career = getPlayerSeasonLines(null).filter(r => r.id !== me.playerId && r.games_played);
+  const players = new Map(career.map(r => [r.id, getPlayerWithTeam(r.id)]).filter(([, p]) => p));
+  const person = (p, sub) => ({ ...comparePerson(p, teams), sub, href: hrefFor(p.id) });
+  const faced = new Map();
+  for (const l of getFeatLines({ playerIds: [me.playerId] })) faced.set(l.game_id, l.team_id);
+  const against = new Map();
+  if (faced.size) for (const l of getFeatLines({ playerIds: [...players.keys()] })) {
+    if (faced.has(l.game_id) && faced.get(l.game_id) !== l.team_id) against.set(l.player_id, (against.get(l.player_id) || 0) + 1);
+  }
+  const facedMost = [...against.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3)
+    .map(([id, n]) => person(players.get(id), `${titleCase(players.get(id).team_name || '') || 'No team'} · ${n} game${n === 1 ? '' : 's'} against you`));
+  const teamId = me.player.team_id;
+  const mates = teamId ? [...players.values()].filter(p => p.team_id === teamId).map(p => person(p, comparePerson(p, teams).meta)) : [];
+  const all = [...players.values()].map(p => person(p, comparePerson(p, teams).meta)).sort((x, y) => x.name.localeCompare(y.name));
+  sendTab(res, me, { title: 'Compare · WKND', tab: 'me', body: appComparePickPage({ back, faced: facedMost, team: mates, all }) });
+});
+app.get('/app/compare/:id', requireApp, (req, res) => {
+  const me = appMe(req);
+  const other = getPlayerWithTeam(req.params.id);
+  const back = { href: other ? `/app/players/${encodeURIComponent(other.id)}` : '/app/me', label: other ? displayPlayerName(other.name || '').split(' ')[0] : 'Me' };
+  if (!other || other.id === me.playerId) return res.redirect('/app/compare');
+  const d = appCompareData(me, other, String(req.query.season || ''));
+  sendTab(res, me, { title: `You vs ${d.other.name} · WKND`, tab: 'me', body: appComparePage({ ...d, back }) });
+});
+
 app.get('/app/players/:id', requireApp, (req, res) => {
   const me = appMe(req);
   const back = APP_BACK[req.query.from] ? appBack(req) : { href: '/app', label: 'Back', tab: 'home' };
@@ -10190,6 +10402,8 @@ app.get('/app/players/:id', requireApp, (req, res) => {
     awards: getPlayerAwards(p.id).map(a => ({ icon: AWARD_META[a.award_type]?.icon || '🏅', label: AWARD_META[a.award_type]?.label || a.award_type, season: a.season, top: APP_TOP_AWARDS.has(a.award_type) })),
     papawis: getSetting('papawis_enabled', '0') === '1' ? (getPapawisTotalsForPlayer(p.id)?.played || 0) : 0,
     pwStats: papawisProfileFor(p.id),
+    feats: appCareerFeats(p.id),
+    compareHref: !mine && log.length ? `/app/compare/${encodeURIComponent(p.id)}` : '',
   }) });
 });
 
@@ -10417,6 +10631,7 @@ app.get(['/app/season', '/app/season/:tab'], requireApp, async (req, res) => {
   }
   if (req.params.tab === 'leaders') {
     const d = appLeadersData(me, String(req.query.board || ''));
+    d.feats = appSeasonFeats(me, d.season);
     return sendTab(res, me, { title: `Leaders · Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ tab: 'leaders', season: d.season, leaders: d, back: { href: '/app/team', label: 'My Team' } }) });
   }
   const tab = ['bracket', 'games'].includes(req.params.tab) ? req.params.tab : 'standings';
@@ -10974,6 +11189,12 @@ function appJerseyScreen(req, me, { error = '', field = '', prefill = null } = {
     },
   });
 }
+// Your intro (views/app/intro.js): the profile's About. Saved by the site's own POST /me/writeup.
+app.get('/app/me/intro', requireApp, (req, res) => {
+  const me = appMe(req);
+  const back = req.query.from === 'profile' ? { href: `/app/players/${encodeURIComponent(me.playerId)}?from=me`, label: 'Profile' } : { href: '/app/me', label: 'Me' };
+  sendTab(res, me, { title: 'Your intro · WKND', tab: 'me', body: appIntroPage({ back, text: String(me.player.writeup || '').trim() }) });
+});
 app.get('/app/jersey', requireApp, (req, res) => {
   const me = appMe(req);
   sendTab(res, me, { title: 'Jersey · WKND', tab: 'me', body: appJerseyScreen(req, me) });
@@ -18336,6 +18557,7 @@ function notifyStatCards(gameId) {
       const line = `${Number(s.pts) || 0} PTS${best ? ` · ${best.v} ${best.l}` : ''}`;
       createNotification({ playerId: s.player_id, type: 'stat_card', title: 'Your stat card is ready', body: `${line} vs ${titleCase(opp)}. Share it to your story →`, link });
     }
+    try { notifyFeats(game, stats, accounts); } catch (err) { console.error(`[feats] notify ${gameId} failed:`, err.message); }
     // The coach's note: the app only reads it, so write the new one now, while the game's
     // stats go public, instead of waiting for the player to open their site profile.
     refreshCoachNotes(stats.map(s => s.player_id).filter(id => accounts.has(id)));

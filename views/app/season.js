@@ -39,9 +39,11 @@ function teamCover(p) {
 }
 
 // mine: your own profile — a camera on the photo changes it (the cover is changed in Settings).
-export function appPlayerPage({ back, p, cover, mine = false, season, stats, games, badges = [], career, awards, papawis, pwStats = null }) {
+// feats: server.js appCareerFeats — { sub, counts: [{ n, label }], nights: [{ mon, day, line, sub, href, chips: [{ t, hi }] }], highs: [{ v, label, date, href }] } | null
+// compareHref: "Compare with me" (another player's profile with league games), or ''.
+export function appPlayerPage({ back, p, cover, mine = false, season, stats, games, badges = [], career, awards, papawis, pwStats = null, feats = null, compareHref = '' }) {
   const first = p.name.split(' ')[0];
-  const parts = [stats && ['pp-stats', 'Stats'], ['pp-games', 'Games'], badges.length && ['pp-badges', 'Badges'], career.length && ['pp-career', 'Career'], pwStats && ['pp-papawis', 'Papawis'], awards.length && ['pp-awards', 'Awards']].filter(Boolean);
+  const parts = [stats && ['pp-stats', 'Stats'], ['pp-games', 'Games'], feats && ['pp-feats', 'Highlights'], badges.length && ['pp-badges', 'Badges'], career.length && ['pp-career', 'Career'], pwStats && ['pp-papawis', 'Papawis'], awards.length && ['pp-awards', 'Awards']].filter(Boolean);
   const shown = badges.slice(0, 8), more = badges.slice(8);
   const badgeTile = b => `<div class="pp-bdg">${medal(b)}<span>${esc(b.name)}<small>${esc([b.tier && b.tier !== 'legendary' ? b.tier.charAt(0).toUpperCase() + b.tier.slice(1) : '', b.meta].filter(Boolean).join(' · '))}</small></span></div>`;
   return `<div class="pp" data-pp>
@@ -58,6 +60,7 @@ export function appPlayerPage({ back, p, cover, mine = false, season, stats, gam
     <h1 class="pp-hero__name" data-pp-name>${esc(p.name)}</h1>
     <div class="pp-hero__meta"><span class="dot" style="--c:${esc(p.ring)}"></span>${esc([p.team || 'No team', p.number !== '' ? `#${p.number}` : '', p.positions].filter(Boolean).join(' · '))}</div>
     ${awards.some(a => a.top) ? `<div class="pp-chips">${awards.filter(a => a.top).slice(0, 3).map(a => `<span class="pp-chip">${esc(a.icon)} ${esc(a.label)} S${esc(a.season)}</span>`).join('')}</div>` : ''}
+    ${compareHref ? `<a class="btn btn--outline pp-compare" href="${esc(compareHref)}">Compare with me</a>` : ''}
     ${badges.length ? `<a class="pp-hero__bdg" href="#pp-badges" data-pp-go="pp-badges" aria-label="${badges.length} badge${badges.length === 1 ? '' : 's'} this season">${badges.slice(0, 5).map(medal).join('')}${badges.length > 5 ? `<em class="num">+${badges.length - 5}</em>` : ''}</a>` : ''}
   </div>
   ${stats ? `<div class="sec" id="pp-stats">${esc(stats.label)}</div>
@@ -68,6 +71,7 @@ export function appPlayerPage({ back, p, cover, mine = false, season, stats, gam
     <a class="cell" href="${esc(g.href)}"><span class="date">${esc(g.date)}</span><span class="cell__t">vs ${esc(g.opp)}${g.kind ? `<small>${esc(g.kind)}</small>` : ''}</span>
       ${resCell(g)}<span class="line">${esc(g.line)}</span>${chev}</a>`).join('')}</div>
   <p class="foot-note">Points · rebounds · assists</p>` : '<div class="empty">No games played yet.</div>'}
+  ${featsBlock(feats)}
   ${badges.length ? `<div class="sec" id="pp-badges">Badges · Season ${esc(season)} · ${badges.length}</div>
   <div class="pp-bdgs">${shown.map(badgeTile).join('')}</div>
   ${more.length ? `<details class="pp-more"><summary>See all ${badges.length}</summary><div class="pp-bdgs">${more.map(badgeTile).join('')}</div></details>` : ''}` : ''}
@@ -79,10 +83,25 @@ export function appPlayerPage({ back, p, cover, mine = false, season, stats, gam
   ${papawisStatsBlock(pwStats, { id: 'pp-papawis', from: 'player', pid: p.id, max: 5 })}
   ${awards.length ? `<div class="sec" id="pp-awards">Awards</div>
   <div class="group group--icons">${awards.map(a => `<div class="cell"><span class="ico">${esc(a.icon)}</span><span class="cell__t">${esc(a.label)}<small>Season ${esc(a.season)}</small></span></div>`).join('')}</div>` : ''}
-  ${p.writeup ? `<div class="sec">About</div><div class="card pp-about">${esc(p.writeup).replace(/\n+/g, '<br>')}</div>` : ''}
+  ${p.writeup ? `<div class="sec" id="pp-about">About${mine ? '<a class="pill pp-edit" href="/app/me/intro?from=profile">Edit</a>' : ''}</div><div class="card pp-about">${esc(p.writeup).replace(/\n+/g, '<br>')}</div>`
+    : mine ? `<div class="sec" id="pp-about">About</div><div class="card pp-about pp-about--empty"><b>Tell people about your game</b><span>Only you see this until you write it.</span><a class="btn" href="/app/me/intro?from=profile">Write your intro</a></div>` : ''}
   ${papawis && !pwStats ? `<div class="sec">Papawis</div><div class="group"><div class="cell"><span class="ico">${icons.ball}</span><span class="cell__t">${papawis} run${papawis === 1 ? '' : 's'} played</span></div></div>` : ''}
   <div style="height:12px"></div>
   </div>`;
+}
+
+// Career highlights (mockup 2a): feat counts, best nights (4, the rest folded), career highs.
+const nightRow = n => `<a class="cell ch-night" href="${esc(n.href)}"><span class="ch-date num">${esc(n.mon)}<b>${n.day}</b></span><span class="cell__t"><b class="num ch-line">${esc(n.line)}</b><small>${esc(n.sub)}</small><span class="ch-chips">${n.chips.map(c => `<span class="ch-chip${c.hi ? ' is-hi' : ''}">${esc(c.t)}</span>`).join('')}</span></span>${chev}</a>`;
+function featsBlock(f) {
+  if (!f) return '';
+  const shown = f.nights.slice(0, 4), more = f.nights.slice(4);
+  return `<div class="sec" id="pp-feats">Career highlights<span class="sec__r">${esc(f.sub)}</span></div>
+  ${f.counts.length ? `<div class="ch-counts">${f.counts.map(c => `<div class="ch-count"><b class="num">${c.n}</b><small>${esc(c.label)}</small></div>`).join('')}</div>` : ''}
+  ${shown.length ? `<div class="sec">Best nights</div>
+  <div class="group">${shown.map(nightRow).join('')}${more.length ? `<details class="ch-more"><summary class="cell">See all ${f.nights.length} nights</summary>${more.map(nightRow).join('')}</details>` : ''}</div>` : ''}
+  ${f.highs.length ? `<div class="sec">Career highs</div>
+  <div class="ch-highs" style="--n:${f.highs.length}">${f.highs.map(h => `<a class="ch-high" href="${esc(h.href)}"><b class="num">${h.v}</b><small>${esc(h.label)} · ${esc(h.date)}</small></a>`).join('')}</div>` : ''}
+  <p class="foot-note">League games, playoffs included. Kept for good: they don’t reset with the season like badges do.</p>`;
 }
 
 export function appPlayerMissing(back) {
@@ -151,16 +170,34 @@ function raceCard(c) {
     : `<span class="lb-race__who">${appAvatar({ playerId: c.leader.id, initials: c.leader.initials, ring: c.leader.ring, photoUrl: c.leader.photoUrl })}<b>${esc(c.leader.first)}<br>${esc(c.leader.last)}</b></span><small>${c.gap ? `Leads by <b class="num">${esc(c.gap)}</b>` : 'Leads'}${c.you ? ` · ${esc(c.you)}` : ''}</small>`;
   return c.href ? `<a class="card lb-race" href="${esc(c.href)}">${head}${body}</a>` : `<div class="card lb-race">${head}${body}</div>`;
 }
-function leadersTab({ races, ranks, boards, board, rows, mine, minGp, anyGames }) {
+function leadersTab({ races, ranks, boards, board, rows, mine, minGp, anyGames, feats = null }) {
   if (!anyGames) return '<div class="empty">Leaders show up once the first game’s stats are published.</div>';
   return `${races.length ? `<div class="sec">Races</div><div class="lb-races">${races.map(raceCard).join('')}</div>` : ''}
   <div class="sec">Where you rank</div>
   ${ranks.length ? `<div class="group">${ranks.map(r => `<a class="cell" href="/app/season/leaders?board=${esc(r.k)}"><b class="num lb-rk${r.rank <= 3 ? ' is-top' : ''}">${esc(ordinalOf(r.rank))}</b><span class="cell__t">${esc(r.label)}<small>${esc(r.gap)}</small></span><b class="num lb-v">${esc(r.value)}</b></a>`).join('')}</div>`
     : '<div class="empty">Not in a top 10 yet. The boards move after every game.</div>'}
+  ${seasonFeatsBlock(feats)}
   <div class="sec">Leaderboards${minGp > 1 ? `<span class="sec__r">Min. ${minGp} games</span>` : ''}</div>
   <nav class="ss-chips lb-chips" aria-label="Leaderboards">${boards.map(b => `<a class="ss-chip${b.k === board ? ' is-on' : ''}" href="/app/season/leaders?board=${esc(b.k)}"${b.k === board ? ' aria-current="page"' : ''}>${esc(b.label)}</a>`).join('')}</nav>
   ${rows.length ? `<div class="group lb-board">${rows.map(lbRow).join('')}${mine ? `<div class="cell board__gap">···</div>${lbRow(mine)}` : ''}</div>` : '<div class="empty">Nobody on this board yet.</div>'}
   <p class="foot-note">Regular season. Per game, except threes (made). Updates when a game’s stats are published.</p>`;
+}
+// Feats this season (mockup 2c): triple-doubles first, then 30-point games, most double-doubles
+// (you added under the top 3) and the rest as counts. Regular season and playoffs.
+const featFace = r => appAvatar({ playerId: r.playerId, initials: r.initials, ring: r.ring, photoUrl: r.photoUrl });
+function seasonFeatsBlock(f) {
+  if (!f) return '';
+  const td = t => `<a class="card lf-td" href="${esc(t.href)}"><span class="lf-td__top"><span class="kick">Triple-double</span>${t.firstEver ? '<span class="pill">First in WKND history</span>' : ''}</span>
+    <span class="lf-td__who">${appAvatar({ playerId: t.playerId, initials: t.initials, ring: t.ring, photoUrl: t.photoUrl })}<span class="cell__t"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></span></span>
+    <span class="lf-td__stats">${t.stats.map(s => `<span><b class="num">${s.v}</b> <small>${esc(s.label)}</small></span>`).join('')}</span></a>`;
+  const row = (r, sub) => `<${r.href ? `a href="${esc(r.href)}"` : 'div'} class="cell lf-row${r.me ? ' is-me' : ''}">${featFace(r)}<span class="cell__t">${r.me ? 'You' : esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><b class="num lb-v">${r.v}</b>${r.href ? chev : ''}</${r.href ? 'a' : 'div'}>`;
+  const any = f.tds.length || f.p30.n || f.dd.total || f.counts.some(c => c.n);
+  if (!any) return '';
+  return `<div class="sec">Feats this season<span class="sec__r">Playoffs included</span></div>
+  ${f.tds.map(td).join('')}
+  ${f.p30.n ? `<div class="sec">30-point games · ${f.p30.n}</div><div class="group">${f.p30.rows.map(r => row(r, r.sub)).join('')}</div>` : ''}
+  ${f.dd.total ? `<div class="sec">Most double-doubles · ${f.dd.total} in all</div><div class="group">${f.dd.rows.map(r => row({ ...r, href: `/app/players/${encodeURIComponent(r.playerId)}?from=leaders` }, r.rank > 3 ? `${ordinalOf(r.rank)} in the league` : '')).join('')}</div>` : ''}
+  <div class="ch-counts lf-counts">${f.counts.map(c => `<div class="ch-count"><b class="num">${c.n}</b><small>${esc(c.label)}</small></div>`).join('')}</div>`;
 }
 const ordinalOf = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
 

@@ -915,6 +915,8 @@
     initPush();
     initSettle();
     initRate();
+    initIntro();
+    initCompare();
     initJersey();
     initBallot();
     initConduct();
@@ -2145,6 +2147,82 @@
           refreshScreen(true);
         }, function () { done(); say('No connection. Nothing was sent.'); });
     });
+  }
+
+  // ════ Your intro (views/app/intro.js) ════
+  // A counter in the box's corner, starter chips that add the start of a sentence, and Save
+  // posts to the site's own POST /me/writeup (same 500 cap), then back where it came from.
+  function initIntro() {
+    var form = $('[data-it-form]');
+    if (!form || form._bound) return;
+    form._bound = true;
+    var box = $('[data-it-text]', form), count = $('[data-it-count]', form), msg = $('[data-it-msg]', form);
+    var max = Number(box.getAttribute('maxlength')) || 500;
+    var was = box.value;
+    // Typed in: a background refresh of this screen leaves it alone (dirty()).
+    var upd = function () { count.textContent = box.value.length + '/' + max; count.classList.toggle('is-full', box.value.length >= max); if (box.value !== was) form.setAttribute('data-dirty', '1'); else form.removeAttribute('data-dirty'); };
+    box.addEventListener('input', upd);
+    form.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-it-start]');
+      if (!c) return;
+      var v = box.value.replace(/s+$/, ''), start = c.getAttribute('data-it-start');
+      box.value = (v ? v + (/[.!?]$/.test(v) ? ' ' : '. ') : '') + start;
+      box.value = box.value.slice(0, max);
+      upd(); box.focus();
+      try { box.setSelectionRange(box.value.length, box.value.length); } catch (x) {}
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (form._sending) return;
+      if (!navigator.onLine) { msg.textContent = 'No connection. Nothing was saved.'; msg.hidden = false; return; }
+      var btn = $('[data-it-save]', form); btn.disabled = true; btn.classList.add('is-busy'); msg.hidden = true; form._sending = true;
+      var text = box.value.trim();
+      postJson('/me/writeup', { writeup: text }).then(function () {
+        form._sending = false; form.removeAttribute('data-dirty'); // saved: nothing unsaved here any more
+        pages = {}; // Me and the profile show the old intro
+        toast(text ? 'Intro saved' : 'Intro removed');
+        var back = form.getAttribute('data-it-back') || '/app/me';
+        if (history.state && history.state.app) history.back(); else if (navOn) go(back, true); else location.href = back;
+      }, function (err) {
+        form._sending = false; btn.disabled = false; btn.classList.remove('is-busy');
+        msg.textContent = err && err.message && err.message !== 'failed' ? err.message : 'That didn’t save. Try again.'; msg.hidden = false;
+      });
+    });
+  }
+
+  // ════ Compare (views/app/compare.js) ════
+  // Get the take: the site's own /api/compare (the AI take, cached there), only on a tap.
+  // The picker: typing filters everyone; with the box empty, Faced most and Your team.
+  function initCompare() {
+    var take = $('[data-cp-take]');
+    if (take && !take._bound) {
+      take._bound = true;
+      take.addEventListener('click', function () {
+        var out = $('[data-cp-out]');
+        if (take._busy || !out) return;
+        if (!navigator.onLine) return toast('You’re offline. Try again when you’re back.', 'err');
+        take._busy = true; take.classList.add('is-busy');
+        out.hidden = false; out.className = 'card cp-take__out is-loading'; out.textContent = 'Writing the take…';
+        fetch(take.getAttribute('data-cp-take'), { credentials: 'same-origin' })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.writeup) throw new Error(j.error || 'failed'); return j; }); })
+          .then(function (j) { take._busy = false; take.hidden = true; out.className = 'card cp-take__out'; out.textContent = j.writeup; },
+            function () { take._busy = false; take.classList.toggle('is-busy', false); out.hidden = true; toast('The take didn’t come through. Try again in a bit.', 'err'); });
+      });
+    }
+    var q = $('[data-cp-search]');
+    if (q && !q._bound) {
+      q._bound = true;
+      var lists = $('[data-cp-lists]'), all = $('[data-cp-all]'), none = $('[data-cp-none]');
+      q.addEventListener('input', function () {
+        var v = q.value.trim().toLowerCase();
+        lists.hidden = !!v; all.hidden = !v;
+        if (!v) return;
+        var shown = 0;
+        $$('[data-cp-name]', all).forEach(function (a) { var hit = a.getAttribute('data-cp-name').indexOf(v) >= 0; a.hidden = !hit; if (hit) shown++; });
+        none.hidden = shown > 0;
+        $$('.sec, .group', all).forEach(function (el) { el.hidden = shown === 0; });
+      });
+    }
   }
 
   // ════ Push notifications (lib/push.js) ════

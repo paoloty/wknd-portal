@@ -187,3 +187,16 @@ A heads' screen (appeal reviews, `/fines`), awards and picks results as feed car
 - `views/app/jersey.js`: the site's jersey request (`/jersey-request?token=…`, sent by an admin from Season Signups) for the signed-in player, in the sign-up's `.sgn-*` look: name and number, top size, shorts (optional) + pockets + notes, the live jersey cost (app.js `initJersey`, the same sums as `computeJerseyTotal`).
 - The request is this season's sign-up (`signup_target_season`) with a live token, as the site's `/jersey-request/mine` finds it (server.js `appJerseyRequest`); an expired one says to ask an admin, no request says nothing's needed. Saving posts to `/app/jersey`, which runs the site's own checks and save (`saveJerseyRequest`, shared with `POST /jersey-request`), then shows the form again with "Sent …" (changes allowed until jerseys are ordered).
 - Opened from Me's To do row ("Send your jersey details") and the "Jersey details needed" bell. A form: not kept on the phone (not in `isScreen`).
+
+## Your intro (`/app/me/intro`)
+Me › Profile › Write / Edit your intro, and an Edit pill on your own profile's About (an owner-only "Tell people about your game" card while there's none). A textarea capped at 500 with starter chips; Save posts to the site's own `POST /me/writeup`, so the site's inline edit and this are one thing. Clearing the box and saving removes it.
+
+## Career feats (lib/feats.js)
+Worked out from the box scores on every read (nothing stored, so a re-track changes them): double-doubles (a triple-double counts too), triple-doubles, 30-point, 5-block and 5-steal games, games with 4+ threes, and career highs in PTS/REB/AST/STL/BLK. League games and playoffs, kept for good, unlike the season badges.
+- Profile: Career highlights (counts three to a row, Best nights with chips, Career highs). The site profile's Career › Highlights card shows the same counts.
+- Game screen: "Your night" when the game added to your career (new career high vs your best before it, first/nth feat) with Share my night and My highlights; "Big nights in this game" (top 5).
+- Season › Leaders: "Feats this season" under Where you rank (triple-doubles with "First in WKND history", 30-point games, most double-doubles with you added, counts).
+- Bell + push (`stat_card_feat`, the games push kind) from `notifyStatCards`, once per game when its stats go public: a career high, a triple-double, a 30-point or 5-block game, or a first of anything.
+
+## Compare (`/app/compare/:id`, picker `/app/compare`)
+"Compare with me" on any other profile with league games. Per-game split bars (amber = ahead, fewer turnovers wins TO) for Season N / N-1 / Career, regular season (the same numbers the site's take uses); When you've met (playoffs too, filtered to the range). "Get the take" fetches the site's `/api/compare` only on a tap. Tapping the other player opens the picker: search, Faced most, Your team.

@@ -235,11 +235,30 @@ export function appGamePage(g) {
     <div class="sx__body">${g.meta ? `<p class="gx__meta">${esc(g.meta)}</p>` : ''}
       ${g.teams.length === 2 ? lineScore(g.teams[0], g.teams[1], g.full.quarters) : ''}
       ${g.mine ? `<div class="gx__mine"><span>Your line</span><b class="num">${esc(g.mine)}</b></div>` : ''}
-      ${g.shareHref ? `<a class="btn gx__share" href="${esc(g.shareHref)}">${icons.share}<span>Share my stats</span></a>` : ''}</div>
+      ${g.shareHref && !g.feats?.night ? `<a class="btn gx__share" href="${esc(g.shareHref)}">${icons.share}<span>Share my stats</span></a>` : ''}</div>
   </section>
+  ${nightCards(g)}
   ${gameRecapSections(g, { potgHtml: potg, commentsHtml: comments, commentCount: g.thread?.count || 0,
     emptyRecap: '<div class="empty gr-empty" id="gr-recap">The recap isn\'t written yet. It shows up here once it is.</div>' })}
   <div style="height:12px"></div>`;
+}
+
+// Career feats on a finished game (mockup 2b; server.js appGameFeats): your night when it made
+// your Career highlights (with Share, moved here from the hero, and My highlights), then
+// everyone's big nights in this game.
+function nightCards(g) {
+  const f = g.feats;
+  if (!f || (!f.night && !f.big.length)) return '';
+  const n = f.night;
+  const mine = n ? `<section class="fc yn" id="your-night"><div class="kick">Your night</div>
+    <div class="yn__tiles">${n.tiles.map(t => `<span><b class="num${t.hi ? ' is-hi' : ''}">${t.v}</b> <small>${esc(t.label)}</small></span>`).join('')}</div>
+    ${n.rows.map(r => `<div class="yn__row"><span class="yn__ico">${icons.trophy}</span><span class="cell__t">${esc(r.t)}<small>${esc(r.s)}</small></span></div>`).join('')}
+    <div class="yn__b">${g.shareHref ? `<a class="btn" href="${esc(g.shareHref)}">${icons.share}<span>Share my night</span></a>` : ''}${g.meHighlights ? `<a class="btn btn--ghost" href="${esc(g.meHighlights)}">My highlights</a>` : ''}</div>
+  </section>` : '';
+  const big = f.big.length ? `<section class="fc yn-big"><div class="kick">Big nights in this game</div>
+    ${f.big.map(p => `<div class="yn-big__r">${appAvatar({ playerId: p.playerId, initials: p.initials, ring: p.ring, photoUrl: p.photoUrl })}<span class="cell__t">${p.me ? 'You' : esc(p.name)}<small>${esc(p.sub)}</small></span><b class="num">${p.v}<small>PTS</small></b></div>`).join('')}
+  </section>` : '';
+  return mine + big;
 }
 
 // A finished game's Review card (server.js appReviewCard, games admins only).

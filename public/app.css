@@ -3631,3 +3631,119 @@ html:has(.sp-take) body { overflow: hidden; }
 .pl-bar__me { display: inline-flex; color: var(--amber-text); }
 .pl-bar__me svg { width: 14px; height: 14px; }
 .pl-bar b { position: relative; flex: none; font-size: 15px; }
+
+/* Your intro (views/app/intro.js, 2026-12-15): the box, a counter in its corner, starter chips */
+.it { padding: 4px 0 20px; }
+.it__hint { margin: 10px 16px 12px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.it__box { position: relative; display: block; margin: 0 16px; }
+.it__box textarea { display: block; width: 100%; min-height: 170px; padding: 12px 14px 30px; border-radius: var(--r-in); border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 16px/1.45 var(--font-ui); resize: none; -webkit-appearance: none; appearance: none; }
+.it__box textarea:focus { outline: none; border-color: rgba(245,147,50,.5); }
+.it__box textarea::placeholder { color: var(--muted); }
+.it__count { position: absolute; right: 12px; bottom: 9px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.it__count.is-full { color: var(--amber-text); }
+.it__sec { padding: 18px 31px 8px; font: 600 11px/1 var(--font-num); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.it__chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px; }
+.it__chip { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--field-border); background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 600; line-height: 1; }
+.it__msg { margin-top: 14px; }
+.it__actions { padding: 18px 16px 0; }
+.it__fine { margin: 10px 16px 0; font-size: 12px; color: var(--muted); text-align: center; }
+/* The profile's About: an Edit pill for the owner, and a dashed nudge while there's no intro */
+.sec .pp-edit { float: right; margin-top: -4px; text-transform: none; letter-spacing: 0; font-family: var(--font-ui); }
+.pp-about--empty { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: transparent; border: 1.5px dashed var(--field-border); box-shadow: none; }
+.pp-about--empty b { font-size: 15px; font-weight: 600; }
+.pp-about--empty span { font-size: 14px; color: var(--muted); }
+.pp-about--empty .btn { width: auto; height: 40px; margin-top: 10px; padding: 0 18px; font-size: 14px; }
+
+/* Career feats (lib/feats.js, 2026-12-15; mockup claude.ai/artifact/B1DA87kbwrubqHZifnUiZH 2a–2c).
+   Profile: Career highlights. Counts three to a row, nights as cells with chips, highs in one row. */
+.ch-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 16px; }
+.ch-count { padding: 12px 10px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-hi); }
+.ch-count b { display: block; font-size: 30px; font-weight: 700; line-height: 1; }
+.ch-count:first-child b { color: var(--amber-text); }
+.ch-count small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.ch-night { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.ch-date { flex: none; width: 40px; text-align: center; font-size: 12px; font-weight: 600; line-height: 1.1; color: var(--muted); }
+.ch-date b { display: block; font-size: 20px; font-weight: 700; color: var(--text); }
+.ch-line { display: block; font-size: 17px; font-weight: 600; line-height: 1.2; }
+.ch-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ch-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600; line-height: 1; background: var(--surface-2); color: var(--muted); }
+.ch-chip.is-hi { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber-text); }
+.ch-more summary { justify-content: center; min-height: 44px; color: var(--amber-text); font-weight: 600; list-style: none; cursor: pointer; }
+.ch-more summary::-webkit-details-marker { display: none; }
+.ch-more[open] summary { display: none; }
+.ch-more > summary::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; height: 1px; background: var(--hair); }
+.ch-highs { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin: 0 16px; }
+.ch-high { padding: 10px 0; text-align: center; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-hi); color: var(--text); }
+.ch-high b { display: block; font-size: 24px; font-weight: 700; line-height: 1; }
+.ch-high small { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+/* Game screen: Your night (amber edge: it's yours) and Big nights in this game */
+.yn { border-color: color-mix(in srgb, var(--amber) 35%, transparent); }
+.yn__tiles { display: flex; gap: 18px; align-items: baseline; padding: 10px 0 12px; }
+.yn__tiles b { font-size: 34px; font-weight: 700; line-height: 1; }
+.yn__tiles b.is-hi { color: var(--amber-text); }
+.yn__tiles small { font-size: 12px; color: var(--muted); }
+.yn__row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.yn__row .cell__t { font-weight: 600; }
+.yn__ico { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-in); background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber-text); }
+.yn__ico svg { width: 18px; height: 18px; }
+.yn__b { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.yn__b .btn { flex: 1; height: 40px; font-size: 14px; }
+.yn__b .btn svg { width: 16px; height: 16px; }
+.yn-big__r { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 14px; }
+.yn-big__r + .yn-big__r { border-top: 1px solid var(--border); }
+.yn-big__r > b { flex: none; font-size: 20px; font-weight: 700; line-height: 1; }
+.yn-big__r > b small { margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
+/* Leaders: Feats this season */
+.lf-td { display: block; margin-bottom: 8px; color: var(--text); border-color: color-mix(in srgb, var(--amber) 35%, transparent); }
+.lf-td + .sec { padding-top: 12px; }
+.lf-td__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lf-td__who { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; }
+.lf-td__who .avatar { width: 44px; height: 44px; font-size: 15px; }
+.lf-td__who b { font-weight: 600; }
+.lf-td__stats { display: flex; gap: 16px; margin-top: 10px; }
+.lf-td__stats b { font-size: 26px; font-weight: 700; line-height: 1; }
+.lf-td__stats small { font-size: 12px; color: var(--muted); }
+.lf-row.is-me { background: color-mix(in srgb, var(--amber) 6%, transparent); }
+.lf-counts { margin-top: 10px; }
+.lf-counts .ch-count { padding: 9px 10px; }
+.lf-counts .ch-count b { font-size: 20px; }
+.lf-counts .ch-count:first-child b { color: inherit; }
+.lf-counts .ch-count small { font-size: 11px; margin-top: 2px; }
+
+/* Compare (views/app/compare.js, 2026-12-15; mockup 3a–3b): split bars, amber = who's ahead */
+.cp-who { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 14px 16px 12px; }
+.cp-p { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; text-align: center; color: var(--text); }
+.cp-p .avatar { width: 56px; height: 56px; font-size: 20px; }
+.cp-p b { max-width: 100%; font-size: 15px; font-weight: 600; line-height: 1.2; }
+.cp-p small { max-width: 100%; font-size: 12px; color: var(--muted); }
+.cp-caret { color: var(--amber-text); }
+.cp-vs { font-size: 14px; font-weight: 700; color: var(--muted); }
+.cp-seg { margin: 0 16px; }
+.cp-card { padding: 6px 0; }
+.cp-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; }
+.cp-row > b { font-size: 18px; font-weight: 600; line-height: 1; }
+.cp-row > b.is-dim { color: var(--muted); }
+.cp-row > .cp-r { text-align: right; }
+.cp-lab { text-align: center; font: 600 11px/1 var(--font-num); letter-spacing: .06em; color: var(--muted); }
+.cp-bar { display: flex; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.cp-bar--l { justify-content: flex-end; }
+.cp-bar i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.cp-bar i.is-on { background: var(--amber); }
+.cp-empty { margin-top: 0; }
+.cp-met { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; }
+.cp-met b { display: block; font-size: 26px; font-weight: 700; line-height: 1; }
+.cp-met small { display: block; margin-top: 3px; font: 600 11px/1 var(--font-num); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cp-met__r { text-align: right; }
+.cp-met__last { text-align: center; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.cp-met__last span { display: block; color: var(--text); font-weight: 600; }
+.cp-take { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin-top: 12px; padding: 12px 14px; text-align: left; color: var(--text); font: inherit; font-size: 14px; }
+.cp-take.is-busy { opacity: .6; }
+.cp-take__ico { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-in); background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber-text); }
+.cp-take__ico svg { width: 18px; height: 18px; }
+.cp-take__out { margin-top: 12px; font-size: 15px; line-height: 1.5; }
+.cp-take__out.is-loading { color: var(--muted); }
+.cp-find { padding: 12px 16px 0; }
+.cp-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: var(--r-in); border: 1px solid var(--field-border); background: var(--field); color: var(--muted); }
+.cp-search svg { flex: none; width: 18px; height: 18px; }
+.cp-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 16px var(--font-ui); outline: none; -webkit-appearance: none; appearance: none; }
+.pp-compare { width: auto; height: 40px; margin-top: 12px; padding: 0 18px; font-size: 14px; }
