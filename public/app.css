@@ -966,6 +966,27 @@ a.sx:active { transform: scale(.99); }
 .pw-cal b { display: block; font: 700 18px/1 var(--font-num); }
 .pw-cal span { display: block; margin-top: 2px; font: 600 11px/1 var(--font-num); letter-spacing: .12em; text-transform: uppercase; color: var(--amber-text); }
 .pw-later { min-height: 56px; }
+/* The tab as a list (2026-12-15): your next run as a card, the rest as rows with a chip
+   for where you stand; each run opens its own screen. */
+.pw-next { margin-bottom: 0; }
+.pw-next__link { display: block; color: inherit; }
+.pw-next .pw-hero { aspect-ratio: 16 / 7; }
+.pw-next .pw-hero__body { padding-bottom: 12px; }
+.pw-next__st { min-height: 56px; }
+.pw-next__act { padding: 0 16px 14px; }
+.pw-next__act .btn + .pwr__note { margin-top: 8px; text-align: center; }
+.pw-next__act .msg { margin: 10px 0 0; }
+.pw-row { min-height: 60px; }
+.pw-chip { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.pw-chip--ok { background: color-mix(in srgb, var(--win) 14%, transparent); color: var(--win); }
+.pw-chip--due { background: color-mix(in srgb, var(--loss) 14%, transparent); color: var(--loss); }
+.pw-chip--amber { background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber-text); }
+.pw-tally-row .cell__t b { font: 700 16px/1 var(--font-num); }
+/* A run's own screen: the action in a bar at the bottom, above the tab bar. */
+.pw-act--top { margin-top: 0; margin-bottom: 4px; }
+.pw-bar { position: sticky; bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 5; margin-top: 12px; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--hair); }
+.pw-bar .btn + .pwr__note { margin-top: 6px; text-align: center; }
+.has-pwbar .app-toast, .has-pwbar .update-bar { bottom: calc(var(--tabbar-h) + var(--safe-b) + 96px); }
 .pw-tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; padding: 12px 14px; }
 .pw-tally > div + div { padding-left: 12px; border-left: 1px solid var(--hair); }
 .pw-tally a { display: block; color: inherit; }
@@ -977,8 +998,8 @@ a.sx:active { transform: scale(.99); }
 .pw-v--due { color: var(--loss); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
   .pw-seat.is-you .pw-seat__av { animation: pw-you 1.8s ease-in-out infinite; }
-  .pw-run.is-joined .pw-seat.is-me .avatar { animation: pw-seat-in .5s cubic-bezier(.34,1.56,.64,1) both; }
-  .pw-run.is-joined .pw-status { animation: pw-fade .35s ease both; }
+  .pw-run.is-joined .pw-seat.is-me .avatar, .pw-page.is-joined .pw-seat.is-me .avatar { animation: pw-seat-in .5s cubic-bezier(.34,1.56,.64,1) both; }
+  .pw-run.is-joined .pw-status, .pw-page.is-joined .pw-status { animation: pw-fade .35s ease both; }
 }
 @keyframes pw-you { 0%, 100% { box-shadow: 0 0 0 0 rgba(245,147,50,.35); } 50% { box-shadow: 0 0 0 6px rgba(245,147,50,0); } }
 @keyframes pw-seat-in { from { transform: scale(.4); opacity: 0; } }

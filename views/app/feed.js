@@ -117,14 +117,14 @@ function postCard(p) {
   </a><div class="sx__act"><a class="btn btn--ghost" href="${esc(p.href)}">Read</a></div></article>`;
 }
 
-// A Papawis run with its action right on the card (the Papawis tab's button, same rules;
-// public/app.js initPapawis). The rest of the card opens the Papawis tab.
+// A Papawis run with its action right on the card (the run screen's button, same rules;
+// public/app.js initPapawis). The rest of the card opens the run's own screen.
 // it.run: server.js appPapawisRuns (faces, state, photo: papawisCoverUrl).
 function papawisCard(it) {
   const r = it.run;
   const pct = r.max ? Math.min(100, Math.round((r.filled / r.max) * 100)) : 0;
   const faces = r.faces.slice(0, 8); // overlapping, as on the Papawis tab
-  return `<article class="sx px${it.social ? ' has-cx' : ''}" data-pw-card="${esc(r.id)}"><a class="gx__link" href="/app/papawis">
+  return `<article class="sx px${it.social ? ' has-cx' : ''}" data-pw-card="${esc(r.id)}"><a class="gx__link" href="/app/papawis/${esc(encodeURIComponent(r.id))}?from=home">
     ${r.photo ? `<div class="px__pic"><img src="${esc(r.photo)}" alt="" decoding="async"></div>` : ''}
     <div class="sx__body">
       <div class="px__top"><span class="sx__chip sx__chip--amber">Papawis</span><span class="px__when">${esc([r.today ? 'Today' : r.day, r.time].filter(Boolean).join(' · '))}</span></div>

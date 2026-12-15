@@ -1299,6 +1299,8 @@
   var pwGbOpened = {};
   function initPapawis() {
     clearInterval(pwTimer);
+    // A run screen's bottom bar (views/app/papawis.js .pw-bar): toasts and the update bar sit above it.
+    document.documentElement.classList.toggle('has-pwbar', !!$('main.app .pw-bar'));
     var cds = $$('[data-countdown-to]'), caps = $$('[data-pw-cd]');
     if (cds.length || caps.length) {
       var tick = function () {
@@ -1318,10 +1320,14 @@
       pwSeen[id] = true;
       fetch('/papawis/' + encodeURIComponent(id) + '/viewed', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(function () {});
     });
-    // From the red bar: ?giveback=<run> opens the give-back sheet once.
+    // From the red bar: ?giveback=<run> opens the give-back sheet once, on the run's screen.
+    // The address loses it, so a refresh or a back doesn't open it again.
     var gbq = (location.search.match(/[?&]giveback=([^&#]+)/) || [])[1];
     if (gbq && !pwGbOpened[gbq]) {
       pwGbOpened[gbq] = true;
+      var gbClean = location.pathname + location.search.replace(/([?&])giveback=[^&]+&?/, '$1').replace(/[?&]$/, '');
+      try { history.replaceState(history.state, '', gbClean); } catch (e) {}
+      if (typeof currentUrl !== 'undefined') currentUrl = gbClean;
       setTimeout(function () { var gb = $('[data-pw-act="give-back"][data-pw-run="' + decodeURIComponent(gbq) + '"]'); if (gb) gb.click(); }, 0);
     }
     $$('[data-pw-card]').forEach(function (card) {
@@ -1360,6 +1366,9 @@
               : act === 'cancel' ? 'You\'re off the list'
               : st === 'waitlist' ? (res.j.held ? 'You\'re on the waitlist · an admin moves you in' : 'You\'re on the waitlist') : st === 'pending' ? 'You\'re listed · send your deposit to confirm' : 'You\'re in!');
             if (act === 'join') pwJustJoined = run;
+            // The tab and Home show where you stand on every run: drop their copies so going
+            // back never shows the old count (Fable audit, 2026-12-15).
+            ['/app/papawis', '/app', '/app/papawis/runs'].forEach(function (u) { delete pages[u]; delete kept[u]; });
             refreshScreen();
           }, function () {
             card.removeAttribute('data-saving'); b.classList.remove('is-busy');
@@ -3237,7 +3246,8 @@
         if (!keepBar) { added.style.viewTransitionName = 'none'; setTimeout(function () { added.style.viewTransitionName = ''; }, 400); }
       }
       $$('.update-bar').forEach(function (b) { b.remove(); });
-      if (page.el) window.scrollTo(0, page.y || 0);
+      if (keepScroll) window.scrollTo(0, y);
+      else if (page.el) window.scrollTo(0, page.y || 0);
       else if (!keepScroll) window.scrollTo(0, push ? 0 : ((history.state && history.state.y) || 0));
       else window.scrollTo(0, y);
       loadedAt = Date.now();
@@ -3262,14 +3272,16 @@
     }
   }
 
-  function go(url, push, still) {
+  // keep: stay where the player is scrolled (a chip that swaps one board on the same screen,
+  // data-keep-scroll: Leaders' points / rebounds / assists jumped back to the top, Paolo 2026-12-15).
+  function go(url, push, still, keep) {
     closeSheet(true);
     var id = ++navId;
     var dir = still ? undefined : direction(currentUrl, url);
     var k = takeKept(url);
     if (k) {
       var html = pages[url] ? pages[url].html : '';
-      render({ el: k.el, y: k.y, title: k.title, url: url, html: html }, push, false, dir);
+      render({ el: k.el, y: k.y, title: k.title, url: url, html: html }, push, !!keep, dir);
       // The tab bar's badges and the header's bell can have changed meanwhile: take them from a
       // fresh copy, leave the screen as it was. (The bell kept its old count: read your
       // notifications, go back to Home, and the count came back. Paolo, 2026-11-01.)
@@ -3285,7 +3297,7 @@
     }
     var cached = pages[url];
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) {
-      render(cached, push, false, dir);
+      render(cached, push, !!keep, dir);
       // Refresh in the background; swap again only if it changed and nothing's being typed.
       if (navigator.onLine) fetchPage(url).then(function (fresh) {
         if (id === navId && !dirty()) swapIfChanged(fresh);
@@ -3301,10 +3313,10 @@
     phoneCopy(url).then(function (page) {
       if (!page || settled || id !== navId) return;
       settled = true; progress(false);
-      render(page, push, false, dir);
+      render(page, push, !!keep, dir);
       net.then(function (fresh) { if (id === navId && !dirty()) swapIfChanged(fresh); }, function () {});
     });
-    net.then(function (page) { if (settled) return; settled = true; if (id === navId) { progress(false); render(page, push, false, dir); } })
+    net.then(function (page) { if (settled) return; settled = true; if (id === navId) { progress(false); render(page, push, !!keep, dir); } })
       .catch(function (e) { if (settled) return; settled = true; progress(false); if (id === navId) location.href = (e && e.reload) || url; });
   }
   // A screen's copy in the service worker's store (public/app-sw.js PAGES), if it was built in
@@ -3335,6 +3347,7 @@
       if (a.hasAttribute('data-hist-back') && history.state && history.state.app) { history.back(); return; }
       var url = urlOf(a.href);
       if (url === urlOf(location.href) && !a.hash) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (a.hasAttribute('data-keep-scroll')) { go(url, true, true, true); return; }
       go(url, true);
     });
     // A face or name (data-pid, views/app/layout.js appAvatar) opens that player's profile,

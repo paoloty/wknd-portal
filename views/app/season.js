@@ -178,7 +178,7 @@ function leadersTab({ races, ranks, boards, board, rows, mine, minGp, anyGames, 
     : '<div class="empty">Not in a top 10 yet. The boards move after every game.</div>'}
   ${seasonFeatsBlock(feats)}
   <div class="sec">Leaderboards${minGp > 1 ? `<span class="sec__r">Min. ${minGp} games</span>` : ''}</div>
-  <nav class="ss-chips lb-chips" aria-label="Leaderboards">${boards.map(b => `<a class="ss-chip${b.k === board ? ' is-on' : ''}" href="/app/season/leaders?board=${esc(b.k)}"${b.k === board ? ' aria-current="page"' : ''}>${esc(b.label)}</a>`).join('')}</nav>
+  <nav class="ss-chips lb-chips" aria-label="Leaderboards">${boards.map(b => `<a class="ss-chip${b.k === board ? ' is-on' : ''}" href="/app/season/leaders?board=${esc(b.k)}" data-keep-scroll${b.k === board ? ' aria-current="page"' : ''}>${esc(b.label)}</a>`).join('')}</nav>
   ${rows.length ? `<div class="group lb-board">${rows.map(lbRow).join('')}${mine ? `<div class="cell board__gap">···</div>${lbRow(mine)}` : ''}</div>` : '<div class="empty">Nobody on this board yet.</div>'}
   <p class="foot-note">Regular season. Per game, except threes (made). Updates when a game’s stats are published.</p>`;
 }

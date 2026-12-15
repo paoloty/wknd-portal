@@ -1,8 +1,10 @@
-// The Papawis tab (/app/papawis): each upcoming run as one card (cover, live countdown, a
-// seat per slot, the facts, one action), the "Papawis this week" write-up, later runs whose
-// sign-ups aren't open yet, then every past run (a lazy list) under the player's totals.
-// A past run opens its own screen (/app/papawis/:id): who played, the teams, the price and
-// the player's own result. Data and rules: server.js appPapawisRuns / appPapawisPast
+// The Papawis tab (/app/papawis): a short list you tap into (Paolo, 2026-12-15: getting to a
+// run was confusing). Your next run as a card (Claim on it when you're not in), the other
+// coming runs as rows with where you stand, "Papawis this week", your totals and the latest
+// past runs; See all opens every past run (/app/papawis/runs).
+// Every run has its own screen at /app/papawis/:id, and every link to a run opens it: an
+// upcoming one (cover, countdown, a seat per slot, the facts, the one action in the bottom
+// bar), a past one (who played, the teams, the price and the player's own result). Data and rules: server.js appPapawisRuns / appPapawisPast
 // (mirror views/papawis.js). The buttons post to the site's own /papawis/:id/join | cancel |
 // voucher (public/app.js initPapawis).
 import { esc, appAvatar, backChev, chev, icons, lazyList } from './layout.js';
@@ -94,29 +96,65 @@ function hero(r, { chip = '', cd = true } = {}) {
     </div>`;
 }
 
-function runCard(r) {
+// Where the player stands on a run, one line (the tab's next-run card, the run screen's
+// status when there's no status block) and its chip on the tab's rows.
+// tone: '' (muted) | ok | due | amber
+function runStanding(r) {
+  const s = r.state;
+  switch (s.kind) {
+    case 'in': return s.cancellable
+      ? { t: r.myTeam ? `You're on ${r.myTeam === 'light' ? 'Light' : 'Dark'} · slot ${s.slot}` : `You're in · slot ${s.slot}`, sub: r.cancelBy ? `Free to cancel until ${r.cancelBy}` : 'Free to cancel', chip: "You're in", tone: 'ok' }
+      : { t: `${r.myTeam ? `On ${r.myTeam === 'light' ? 'Light' : 'Dark'} · ` : ''}Locked in · slot ${s.slot}`, sub: s.started ? 'The run has started' : `${r.owe} is yours to pay unless someone takes your slot`, chip: 'Locked in', tone: 'due' };
+    case 'pending': return { t: "You're listed", sub: 'Send your deposit to confirm', chip: 'Deposit due', tone: 'amber' };
+    case 'waitlist': return { t: `You're #${s.pos} on the waitlist`, sub: 'You move up if someone drops', chip: `Waitlist #${s.pos}`, tone: '' };
+    case 'scheduled': return { t: `Sign-ups open ${r.opensLabel}`, sub: 'First come, first served', chip: `Opens ${r.opensShort}`, tone: '' };
+    case 'join': return { t: `${s.open} slot${s.open === 1 ? '' : 's'} open`, sub: `${r.filled} of ${r.max} in`, chip: `${s.open} open`, tone: 'amber' };
+    case 'join-waitlist': return { t: 'Full', sub: s.waiting ? `${s.waiting} on the waitlist` : 'Be first on the waitlist', chip: 'Full', tone: '' };
+    case 'banned': return { t: 'Your account is banned', sub: 'Settle your balance and message us', chip: "Can't join", tone: '' };
+    case 'suspended': return { t: "You're suspended", sub: 'No Papawis runs until it’s served', chip: "Can't join", tone: '' };
+    case 'unpaid': return { t: 'Settle your balance to join', sub: 'You have an unpaid Papawis game', chip: 'Settle first', tone: '' };
+    default: return { t: '', sub: '', chip: '', tone: '' };
+  }
+}
+const chip = x => (x.chip ? `<span class="pw-chip${x.tone ? ` pw-chip--${x.tone}` : ''}">${esc(x.chip)}</span>` : '');
+// The states with a status block and their own buttons (cancel, leave, I can't make it) stay
+// in the card; every other state's one action sits in the bar at the bottom (Fable audit,
+// 2026-12-15: the main button by the thumb, never a cancel).
+const IN_CARD = new Set(['in', 'pending', 'waitlist']);
+const runHref = (r, from = '') => `/app/papawis/${encodeURIComponent(r.id)}${from ? `?from=${from}` : ''}`;
+
+// One upcoming run's screen (/app/papawis/:id): the cover with the countdown, where the player
+// stands, the facts, who's in, the scorer bar on the day, the admin strip, comments, and the
+// one action in the bar at the bottom. r: server.js appPapawisRuns row (+ social, score, admin).
+export function appPapawisUpcomingPage({ r, back = { href: '/app/papawis', label: 'Papawis' } }) {
+  const nav = `<div class="navbar"><a class="navbar__back" href="${esc(back.href)}">${backChev}${esc(back.label)}</a><span class="navbar__title">${esc(r.today ? 'Today' : r.day)}</span><span></span></div>`;
   const canClaim = r.state.kind === 'join';
+  const inCard = IN_CARD.has(r.state.kind);
   const fact = (k, v, num = false) => `<div class="pw-fact"><span>${k}</span><b${num ? ' class="num"' : ''}>${v}</b></div>`;
-  return `<section class="sx pw-run" id="run-${esc(r.id)}" data-pw-card="${esc(r.id)}"${r.scheduled ? '' : ' data-pw-roster'}>
+  return `${nav}
+  <div class="pw-page" data-pw-card="${esc(r.id)}"${r.scheduled ? '' : ' data-pw-roster'}>
+  <section class="sx pw-run">
     ${hero(r)}
     <div class="sx__body">
-      <div class="pw-who"><span class="pw-who__t">${r.teamsOut ? 'Teams' : 'Who\'s in'}</span><span class="pw-who__n"><b>${r.filled}</b> of ${r.max}</span></div>
-      ${seats(r, { you: canClaim })}
-      ${r.scheduled ? '<p class="pwr__note">The list opens with sign-ups. First come, first served.</p>' : waitRow(r)}
-      ${r.late?.length ? `<p class="pw-late"><b>Gave their slot back late:</b> ${r.late.map(d => `${esc(d.name)} <span>${esc(d.label)}</span>`).join(', ')}</p>` : ''}
-      <div class="pw-facts">
+      ${inCard ? `<div class="pw-act pw-act--top">${papawisAction(r)}</div>` : ''}
+      <div class="pw-facts${inCard ? '' : ' pw-facts--top'}">
         ${fact('Per head', r.price ? esc(r.price) : 'TBA', !!r.price)}
         ${r.scheduled ? fact('Sign-ups open', esc(r.opensLabel)) : fact(r.cancelBy ? 'Free cancel until' : 'Cancel', r.cancelBy ? esc(r.cancelBy) : 'Locked')}
         ${fact('Waitlist', r.scheduled ? '—' : r.waiting ? `${r.waiting} waiting` : 'Empty')}
       </div>
       ${r.price ? `<p class="pwr__fine">${esc(r.priceNote)}</p>` : ''}
-      <div class="pw-act">${papawisAction(r)}</div>
       <p class="msg msg--err" data-pw-msg role="alert" hidden></p>
+      <div class="pw-who pw-who--gap"><span class="pw-who__t">${r.teamsOut ? 'Teams' : 'Who\'s in'}</span><span class="pw-who__n"><b>${r.filled}</b> of ${r.max}</span></div>
+      ${seats(r, { you: canClaim })}
+      ${r.scheduled ? '<p class="pwr__note">The list opens with sign-ups. First come, first served.</p>' : waitRow(r)}
+      ${r.late?.length ? `<p class="pw-late"><b>Gave their slot back late:</b> ${r.late.map(d => `${esc(d.name)} <span>${esc(d.label)}</span>`).join(', ')}</p>` : ''}
       ${scoreBar(r.score)}
     </div>
     ${r.admin ? papawisAdminStrip(r.admin) : ''}
     ${appSocialBar(r.social)}
-  </section>`;
+  </section>
+  ${inCard ? '' : `<div class="pw-bar">${papawisAction(r)}</div>`}
+  </div>`;
 }
 
 // On the run's day (server.js pwScoreLink): score its games with the league scorer, or, once
@@ -131,50 +169,69 @@ function scoreBar(s) {
   return `<div class="pw-scorebar"><span><b>${s.busy ? `${esc(s.busy)} is scoring` : s.live ? 'Scoring now' : 'Score today\'s games'}</b><small>${s.busy ? 'Open it to take over between games, or ask them to hand it over.' : 'Same scorer as league games. Set the minutes and check who\'s here before each game.'}</small></span><a class="btn${s.busy ? ' btn--ghost' : ''}" href="${esc(s.href)}">${s.live || s.busy ? 'Open the scorer' : 'Start scoring'}</a></div>`;
 }
 
-// A later run whose sign-ups aren't open yet: one line, nothing to do until they open.
-// Admins (r.admin) get the row as a link to the run's Manage screen.
-const laterRow = r => {
-  const inner = `<span class="pw-cal"><b>${esc(r.dayNum)}</b><span>${esc(r.mon)}</span></span>
-    <span class="cell__t">${esc(r.title)}<small>${esc([r.time, r.place].filter(Boolean).join(' · '))}</small></span>`;
-  return r.admin
-    ? `<a class="cell pw-later" href="/app/admin/papawis/${esc(r.id)}">${inner}<span class="cell__v pw-v--manage">Manage</span>${chev}</a>`
-    : `<div class="cell pw-later">${inner}<span class="cell__v">Opens ${esc(r.opensShort)}</span></div>`;
-};
+// The tab's next-run card: the cover strip, where the player stands, and Claim right on it
+// when they're not in yet. Taps on the top part open the run's screen.
+function nextCard(r) {
+  const st = runStanding(r);
+  const act = r.state.kind === 'join' || r.state.kind === 'join-waitlist';
+  return `<section class="group pw-next" data-pw-card="${esc(r.id)}">
+    <a class="pw-next__link" href="${runHref(r)}">
+      ${hero(r)}
+      <span class="cell pw-next__st"><span class="cell__t">${esc(st.t)}<small>${esc(st.sub)}</small></span>${chev}</span>
+    </a>
+    ${act ? `<div class="pw-next__act">${papawisAction(r)}<p class="msg msg--err" data-pw-msg role="alert" hidden></p></div>` : ''}
+  </section>`;
+}
+// A row's court: its name without the town ("Reyes Gym Basketball Court, Mandaluyong" wrapped every row).
+const court = p => String(p || '').split(',')[0].trim();
+const runRow = r => `<a class="cell pw-row" href="${runHref(r)}">
+    <span class="pw-cal"><b>${esc(r.dayNum)}</b><span>${esc(r.mon)}</span></span>
+    <span class="cell__t">${esc(r.title)}<small>${esc([r.startClock || r.time, court(r.place), r.scheduled ? '' : `${r.filled} of ${r.max}`].filter(Boolean).join(' · '))}</small></span>
+    ${chip(runStanding(r))}${chev}
+  </a>`;
+const tallyRow = t => (t && (t.played || t.paid || t.owing)
+  ? `<a class="cell pw-tally-row" href="${t.owing ? '/app/settle?from=papawis' : '/app/papawis/runs'}"><span class="cell__t">Played <b class="num">${t.played}</b> · paid <b class="num">${peso(t.paid)}</b></span>${t.owing ? `<span class="cell__v pw-v--due">Owing ${peso(t.owing)} · settle</span>` : ''}${chev}</a>` : '');
 
 // runs: server.js appPapawisRuns · totals: getPapawisTotalsForPlayer · summary: the stored
-// "Papawis this week" write-up ({ kicker, headline, body }) or null
+// "Papawis this week" write-up ({ kicker, headline, body }) or null · past: the latest past
+// runs (appPapawisPast rows) · pastCount: how many in all
 // canCreate: an admin with the Papawis section: New run in the title row
-export function appPapawisPage({ off = false, runs = [], totals = null, summary = null, cutoffDays = 3, canCreate = false }) {
+export function appPapawisPage({ off = false, runs = [], totals = null, summary = null, cutoffDays = 3, canCreate = false, past = [], pastCount = 0 }) {
   if (off) return `${lt('Papawis')}<div class="empty">Papawis is off right now.</div>`;
   const title = canCreate ? `<header class="lt"><h1>Papawis</h1><a class="lt__icon" href="/app/admin/papawis/new" aria-label="New run">${icons.plus}</a></header>` : lt('Papawis');
-  const cards = runs.filter((r, i) => i === 0 || !r.scheduled), later = runs.filter((r, i) => i > 0 && r.scheduled);
-  const tally = totals && (totals.played || totals.paid || totals.owing)
-    ? `<div class="group pw-tally">
-        <div><b class="num">${totals.played}</b><span>Played</span></div>
-        <div><b class="num">${peso(totals.paid)}</b><span>Paid</span></div>
-        <div>${totals.owing ? `<a href="/app/settle?from=papawis"><b class="num pw-owing">${peso(totals.owing)}</b><span>Owing · settle</span></a>` : `<b class="num pw-clear">₱0</b><span>Owing</span>`}</div>
-      </div>` : '';
+  // Your next run: the first one you're on (in, listed or waiting), else the first open one.
+  const next = runs.find(r => IN_CARD.has(r.state.kind)) || runs.find(r => !r.scheduled) || runs[0];
+  const rest = runs.filter(r => r !== next);
   return `${title}
-  ${cards.length ? cards.map(runCard).join('') : '<div class="empty pw-gap">No runs on the schedule. New ones show up here (and on Home) as soon as they\'re posted.</div>'}
+  ${next ? `<div class="sec">${IN_CARD.has(next.state.kind) ? 'Your next run' : 'Next run'}</div>${nextCard(next)}` : '<div class="empty pw-gap">No runs on the schedule. New ones show up here (and on Home) as soon as they\'re posted.</div>'}
+  ${rest.length ? `<div class="sec">Coming up</div><div class="group">${rest.map(runRow).join('')}</div>` : ''}
   ${summary ? `<div class="sec">This week</div><div class="card pw-week"><span class="kick">${esc(summary.kicker || 'Papawis this week')}</span>${summary.headline ? `<p class="pw-week__h">${marked(summary.headline)}</p>` : ''}${summary.body ? `<p>${marked(summary.body)}</p>` : ''}</div>` : ''}
-  ${later.length ? `<div class="sec">Also coming up</div><div class="group">${later.map(laterRow).join('')}</div>` : ''}
-  <div class="sec">Past runs</div>
-  ${tally}
-  ${lazyList({ src: '/app/papawis/past', empty: 'No past runs yet. They show up here once a run is played.' })}
+  ${past.length || tallyRow(totals) ? `<div class="sec">Past runs</div><div class="group">${tallyRow(totals)}${appPapawisPastRows(past)}${pastCount > past.length ? `<a class="cell" href="/app/papawis/runs"><span class="cell__t">See all ${pastCount} past runs</span>${chev}</a>` : ''}</div>` : ''}
   <p class="foot-note">First come, first served. Cancel free until ${cutoffDays} days before a run; after that, message an admin so your slot goes to the next in line.</p>`;
+}
+
+// Every past run (/app/papawis/runs): the player's totals, then the lazy list.
+export function appPapawisRunsPage({ totals = null }) {
+  return `<div class="navbar"><a class="navbar__back" href="/app/papawis">${backChev}Papawis</a><span class="navbar__title">Past runs</span><span></span></div>
+  ${totals && (totals.played || totals.paid || totals.owing) ? `<div class="group pw-tally">
+      <div><b class="num">${totals.played}</b><span>Played</span></div>
+      <div><b class="num">${peso(totals.paid)}</b><span>Paid</span></div>
+      <div>${totals.owing ? `<a href="/app/settle?from=papawis"><b class="num pw-owing">${peso(totals.owing)}</b><span>Owing · settle</span></a>` : `<b class="num pw-clear">₱0</b><span>Owing</span>`}</div>
+    </div>` : ''}
+  ${lazyList({ src: '/app/papawis/past', empty: 'No past runs yet. They show up here once a run is played.' })}`;
 }
 
 // Past runs, one page of rows for the lazy list. items: [{ id, title, place, dayNum, mon,
 // kind: 'played'|'cancelled'|'pending', count, max, price, mine: null | 'paid'|'unpaid'|'played'|'listed' }]
 export function appPapawisPastRows(items) {
-  const tag = x => x.mine === 'unpaid' ? '<span class="cell__v pw-v--due">Unpaid</span>'
-    : x.mine === 'paid' ? '<span class="cell__v pw-v--ok">Paid</span>'
-    : x.mine === 'played' ? '<span class="cell__v pw-v--ok">You played</span>'
-    : x.mine === 'listed' ? '<span class="cell__v">Listed</span>'
+  const tag = x => x.mine === 'unpaid' ? '<span class="pw-chip pw-chip--due">Unpaid</span>'
+    : x.mine === 'paid' ? '<span class="pw-chip pw-chip--ok">Paid</span>'
+    : x.mine === 'played' ? '<span class="pw-chip pw-chip--ok">You played</span>'
+    : x.mine === 'listed' ? '<span class="pw-chip">Listed</span>'
     : `<span class="cell__v">${x.kind === 'cancelled' ? 'Cancelled' : x.kind === 'pending' ? 'Price pending' : 'Played'}</span>`;
   return items.map(x => `<a class="cell" href="/app/papawis/${encodeURIComponent(x.id)}?from=papawis">
       <span class="pw-cal"><b>${esc(x.dayNum)}</b><span>${esc(x.mon)}</span></span>
-      <span class="cell__t">${esc(x.title)}<small>${esc([x.place, x.kind === 'cancelled' ? 'Called off' : `${x.count} of ${x.max} played`, x.kind === 'played' && x.price ? `${peso(x.price)} a head` : ''].filter(Boolean).join(' · '))}</small></span>
+      <span class="cell__t">${esc(x.title)}<small>${esc([court(x.place), x.kind === 'cancelled' ? 'Called off' : `${x.count} of ${x.max} played`, x.kind === 'played' && x.price ? `${peso(x.price)} a head` : ''].filter(Boolean).join(' · '))}</small></span>
       ${tag(x)}
     </a>`).join('');
 }
@@ -247,5 +304,5 @@ export function appLockedBar(x) {
   if (!x) return '';
   const when = x.clock ? ` at ${x.clock}` : '';
   const sub = x.waiting ? `${x.waiting} player${x.waiting === 1 ? '' : 's'} waiting for your slot. Can’t make it? Give it back now.` : 'Can’t make it? Give it back now so someone can claim it.';
-  return `<a class="pw-lockbar" href="/app/papawis?giveback=${encodeURIComponent(x.id)}#run-${esc(x.id)}" role="status"><span class="pw-lockbar__ic" aria-hidden="true">!</span><span class="pw-lockbar__t"><b>Locked in for ${esc(x.title)}${esc(when)}</b><small>${esc(sub)}</small></span>${chev}</a>`;
+  return `<a class="pw-lockbar" href="/app/papawis/${encodeURIComponent(x.id)}?giveback=${encodeURIComponent(x.id)}" role="status"><span class="pw-lockbar__ic" aria-hidden="true">!</span><span class="pw-lockbar__t"><b>Locked in for ${esc(x.title)}${esc(when)}</b><small>${esc(sub)}</small></span>${chev}</a>`;
 }

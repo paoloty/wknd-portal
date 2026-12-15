@@ -6324,7 +6324,7 @@ import { appPicksPage, pickWhoHtml } from './views/app/picks.js';
 import { appTeamPage, appMePage, appScoringPage, appFeedAdminPage, appSettingsPage, appNotificationsPage, appNotificationRows } from './views/app/tabs.js';
 import { appPlayerPage, appPlayerMissing, appSeasonPage } from './views/app/season.js';
 import { appRacePage } from './views/app/race.js';
-import { appPapawisPage, appLockedBar, appPapawisRunPage, appPapawisPastRows } from './views/app/papawis.js';
+import { appPapawisPage, appLockedBar, appPapawisRunPage, appPapawisPastRows, appPapawisUpcomingPage, appPapawisRunsPage } from './views/app/papawis.js';
 import { appPapawisFinishPage } from './views/app/papawis-score.js';
 import { papawisResultsPage, papawisResultsBody } from './views/papawis-results.js';
 import { appAdminPapawisPage, appAdminPapawisNewPage, papawisMessengerText } from './views/app/admin-papawis.js';
@@ -8123,13 +8123,13 @@ function bkPwCard(id, runs) {
   if (r) {
     const time = r.startClock || r.time;
     return { kind: 'pw', id: r.id, day: [r.today ? 'Today' : r.day, time].filter(Boolean).join(' · '), title: r.place,
-      when: [r.today ? 'today' : r.day, time].filter(Boolean).join(' · '), filled: r.filled, max: r.max, open: r.open, state: r.state, myTeam: r.myTeam, href: `/app/papawis#run-${encodeURIComponent(r.id)}` };
+      when: [r.today ? 'today' : r.day, time].filter(Boolean).join(' · '), filled: r.filled, max: r.max, open: r.open, state: r.state, myTeam: r.myTeam, href: `/app/papawis/${encodeURIComponent(r.id)}` };
   }
   const g = getPapawisGame(id);
   if (!g) return { gone: true };
   const done = g.status === 'completed', off = g.status === 'cancelled';
   return { kind: 'pw', id, day: [pwDay(g.date), g.start_time ? formatTimeRange(g.start_time, null) : ''].filter(Boolean).join(' · '), title: g.location || 'Papawis run',
-    closed: off ? 'Called off' : done ? `Played · ${getPapawisConfirmedCount(g.id)} players` : 'Sign-ups closed', href: done || off ? `/app/papawis/${encodeURIComponent(id)}` : '/app/papawis' };
+    closed: off ? 'Called off' : done ? `Played · ${getPapawisConfirmedCount(g.id)} players` : 'Sign-ups closed', href: `/app/papawis/${encodeURIComponent(id)}` };
 }
 function bkPickCard(id, me, ctx) {
   if (!picksEnabled()) return { gone: true, goneText: 'Who wins? is off right now' };
@@ -10708,9 +10708,9 @@ app.get('/app/me', requireApp, (req, res) => {
   const lk = pwOn ? pwLockedSlotFor(me.playerId) : null;
   if (lk) now = { kick: 'Right now · locked in', title: `${lk.title.charAt(0).toUpperCase() + lk.title.slice(1)}${lk.clock ? ` at ${lk.clock}` : ''}${lk.waiting ? `: ${lk.waiting} waiting for your slot` : ''}.`,
     sub: lk.price ? `${lk.price} is yours to pay unless someone takes it.` : '', red: true,
-    actions: [{ label: 'See the run', href: `/app/papawis#run-${encodeURIComponent(lk.id)}` }, { label: 'Can’t make it', href: `/app/papawis?giveback=${encodeURIComponent(lk.id)}#run-${encodeURIComponent(lk.id)}`, ghost: true }] };
+    actions: [{ label: 'See the run', href: `/app/papawis/${encodeURIComponent(lk.id)}?from=home` }, { label: 'Can’t make it', href: `/app/papawis/${encodeURIComponent(lk.id)}?from=home&giveback=${encodeURIComponent(lk.id)}`, ghost: true }] };
   else if (todos.length) { const t = todos.shift(); now = { kick: 'Right now', title: t.amount ? `${t.amount} due` : t.title, sub: t.sub || '', actions: [{ label: t.pill || 'Open', href: t.href }] }; }
-  else if (myRuns[0]) { const r = myRuns[0]; now = { kick: 'Coming up', title: `${r.title} · ${r.today ? 'today' : r.day}${r.startClock ? ` at ${r.startClock}` : ''}`, sub: r.state.kind === 'in' ? `You’re in · ${r.place}` : `On the waitlist · ${r.place}`, actions: [{ label: 'See the run', href: `/app/papawis#run-${encodeURIComponent(r.id)}` }] }; }
+  else if (myRuns[0]) { const r = myRuns[0]; now = { kick: 'Coming up', title: `${r.title} · ${r.today ? 'today' : r.day}${r.startClock ? ` at ${r.startClock}` : ''}`, sub: r.state.kind === 'in' ? `You’re in · ${r.place}` : `On the waitlist · ${r.place}`, actions: [{ label: 'See the run', href: `/app/papawis/${encodeURIComponent(r.id)}?from=home` }] }; }
   else if (upcoming[0]) { const g = upcoming[0]; now = { kick: 'Coming up', title: `${titleCase(g.team_a_name)} vs ${titleCase(g.team_b_name)}`, sub: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), actions: [{ label: 'See the game', href: `/app/games/${encodeURIComponent(g.id)}?from=me` }] }; }
   // How you're doing: this season (regular season, as before) and Papawis, each with a line of
   // points game by game (oldest first).
@@ -11229,21 +11229,36 @@ app.get('/app/papawis/past', requireAppData, (req, res) => {
   res.json({ html: appPapawisPastRows(all.slice(from, from + APP_PAGE_SIZE)), next });
 });
 
-// The roster now sits on the run's card; old links land on the run.
+// Every past run, behind the tab's See all. Declared before /:id so "runs" isn't a run id.
+app.get('/app/papawis/runs', requireApp, (req, res) => {
+  const me = appMe(req);
+  if (getSetting('papawis_enabled', '0') !== '1') return res.redirect('/app/papawis');
+  sendTab(res, me, { title: 'Past runs · WKND', tab: 'papawis', body: appPapawisRunsPage({ totals: getPapawisTotalsForPlayer(me.playerId) }) });
+});
+
+// The roster now sits on the run's screen; old links land on the run.
 app.get('/app/papawis/:id/players', requireApp, (req, res) => res.redirect(`/app/papawis/${encodeURIComponent(req.params.id)}`));
 
-// One run: a past one gets its own screen (who played, the teams, the price, the player's
-// result); an upcoming one is its card on the tab.
+// One run, its own screen (every link to a run opens it, Paolo 2026-12-15): an upcoming one
+// (views/app/papawis.js appPapawisUpcomingPage: the tab's old card, with the action in a bar
+// at the bottom), a past or scored one (who played, the teams, the price, the player's result).
 app.get('/app/papawis/:id', requireApp, (req, res) => {
   const me = appMe(req);
   const g = getSetting('papawis_enabled', '0') === '1' ? getPapawisGame(req.params.id) : null;
   // A scored run shows its results here, even on the day (Papawis scoring, 2026-10-30).
   const results = g ? pwResultsFor(g) : null;
-  if (g && !results && g.status === 'open' && pwDaysUntil(g.date) >= 0) return res.redirect(`/app/papawis#run-${encodeURIComponent(g.id)}`);
   const back = req.query.from === 'notifications' ? { href: '/app/notifications', label: 'Notifications' } : req.query.from === 'home' ? { href: '/app', label: 'Home' }
     : req.query.from === 'me' ? { href: '/app/me', label: 'Me' }
     : req.query.from === 'player' && getPlayerById(String(req.query.pid || '')) ? { href: `/app/players/${encodeURIComponent(req.query.pid)}`, label: 'Player' } : { href: '/app/papawis', label: 'Papawis' };
   if (!g) return sendTab(res, me, { title: 'Papawis · WKND', tab: 'papawis', body: appPapawisRunPage({ missing: true, back }) });
+  if (!results && g.status === 'open' && pwDaysUntil(g.date) >= 0) {
+    const r = appPapawisRuns(me).find(x => x.id === g.id);
+    if (r) {
+      const social = appSocialFor([`pw:${r.id}`], me.playerId);
+      return sendTab(res, me, { title: `${r.title} · WKND`, tab: 'papawis', body: appPapawisUpcomingPage({ back, r: { ...r, social: social?.[`pw:${r.id}`] || null,
+        score: pwScoreLink(req, g), admin: appPapawisAdmin(req) ? appPapawisAdminHint(g) : null } }) });
+    }
+  }
   const teams = getAllTeams();
   const confirmed = getPapawisSignups(g.id).filter(s => s.status === 'confirmed');
   const kind = pwKind(g), price = Number(g.price_per_player) || 0;
@@ -11277,6 +11292,7 @@ app.get('/app/papawis', requireApp, (req, res) => {
     off: !on, runs: runs.map(r => ({ ...r, social: social?.[`pw:${r.id}`] || null, score: pwScoreLink(req, getPapawisGame(r.id)), ...(appPapawisAdmin(req) ? { admin: appPapawisAdminHint(getPapawisGame(r.id)) } : {}) })),
     totals: on ? getPapawisTotalsForPlayer(me.playerId) : null,
     summary: on ? storedTeamsSummary('papawis_summary', papawisSummaryFacts(getPapawisGames())) : null,
+    ...(on ? (() => { const all = appPapawisPast(me); return { past: all.slice(0, 3), pastCount: all.length }; })() : {}),
     cutoffDays: PAPAWIS_CUTOFF_DAYS, canCreate: on && appPapawisAdmin(req),
   }) });
 });
@@ -11392,7 +11408,7 @@ app.get('/app/admin/papawis/:id', requireApp, (req, res) => {
   if (!appPapawisAdmin(req)) return res.redirect('/app/papawis');
   const g = getPapawisGame(req.params.id);
   const tab = ['roster', 'teams', 'money', 'messages', 'activity'].includes(req.query.tab) ? req.query.tab : 'roster';
-  const back = { href: g && !(g.status === 'open' && pwDaysUntil(g.date) >= 0) ? `/app/papawis/${encodeURIComponent(g.id)}` : '/app/papawis', label: 'Papawis' };
+  const back = { href: g ? `/app/papawis/${encodeURIComponent(g.id)}` : '/app/papawis', label: g ? 'Run' : 'Papawis' };
   if (!g) return sendTab(res, me, { title: 'Papawis · WKND', tab: 'papawis', body: appAdminPapawisPage({ missing: true, back }) });
   const teams = getAllTeams();
   const signups = getPapawisSignups(g.id);
@@ -15622,7 +15638,7 @@ function extractMentionedPlayerIds(body, players) {
 // target: appThreadTarget() / { kind: 'game', key, game }. parentId: the comment being replied
 // to; a reply to a reply goes under the same top-level comment (one level of replies).
 // Returns { id } or { error, status }. Banned players can't comment.
-const commentLinkOf = t => (t.kind === 'ann' ? `/app?thread=${encodeURIComponent(t.key)}` : t.kind === 'pw' ? `/app/papawis?thread=${encodeURIComponent(t.key)}` : `/games/${gameSlug(t.game)}#talk`);
+const commentLinkOf = t => (t.kind === 'ann' ? `/app?thread=${encodeURIComponent(t.key)}` : t.kind === 'pw' ? `/app/papawis/${encodeURIComponent(String(t.key).replace(/^pw:/, ''))}?thread=${encodeURIComponent(t.key)}` : `/games/${gameSlug(t.game)}#talk`);
 // Admins with the Papawis section: a question on a run reaches them.
 function papawisAdminPlayerIds() {
   return getAllRegistrations().filter(r => r.is_admin && r.status === 'approved' && r.player_id)
