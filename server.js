@@ -6899,8 +6899,10 @@ const closeLabel = ms => manilaFormat(ms, { weekday: 'short', hour: 'numeric', m
 
 // ── New faces: Home's stories bar (mockup claude.ai/artifact/FTHLgWh45251xVPWDLNWhM, A) ──
 // First-season players: active, on a team, with a photo, and no games in an earlier season
-// (the /players Rookie rule). On from the moment teams are set (Start Season) until
-// NEW_FACES_DAYS after the season's first game; new_faces_enabled switches it off. Faces only
+// (the /players Rookie rule). On from team reveal until NEW_FACES_DAYS after the season's first
+// game; new_faces_enabled switches it off. Team reveal: once the next season's roster is
+// published (season_roster_published = signup_target_season, before Start Season) the bar shows
+// that roster's first-timers on their new teams; after Start Season, the live teams. Faces only
 // from players' own photos, never sign-up game faces (those stay private). Memoised a minute.
 const NEW_FACES_DAYS = 21;
 const newFacesOn = () => getSetting('new_faces_enabled', '1') !== '0';
@@ -6908,27 +6910,39 @@ let newFacesMemo = { at: 0, val: null };
 function newFacesData() {
   if (!newFacesOn()) return null;
   if (Date.now() - newFacesMemo.at < 60e3) return newFacesMemo.val;
-  const season = Number(getPortalCurrentSeason()) || 0;
-  let val = null;
-  if (season) {
+  const current = Number(getPortalCurrentSeason()) || 0;
+  const target = getSetting('signup_target_season', '');
+  const preview = Number(target) > current && getSetting('season_roster_published', '') === target;
+  const season = preview ? Number(target) : current;
+  // [{ p: player row, t: { name, color, sort_order } }] on this season's teams.
+  let members = [];
+  if (preview) {
+    const teams = new Map(getSeasonTeams(target).map(t => [t.id, t]));
+    members = getSeasonRoster(target).filter(r => r.status === 'confirmed' && r.player_id && teams.has(r.team_id))
+      .map(r => ({ p: getPlayerById(r.player_id), t: teams.get(r.team_id) })).filter(m => m.p && m.p.status !== 'inactive');
+  } else if (season) {
     const firstDay = getAllGames().filter(g => Number(g.season) === season && g.game_type !== 'playoff' && isPlayedGame(g))
       .map(g => gameYmd(g.date)).filter(Boolean).sort()[0];
     if (!firstDay || manilaTodayStr() <= addDaysYmd(firstDay, NEW_FACES_DAYS)) {
-      const before = new Set(getPlayerSeasonTotalsLite().filter(r => Number(r.season) < season).map(r => r.player_id));
-      const teams = getAllTeams(), teamOf = new Map(teams.map(t => [t.id, t]));
-      const posOf = p => { try { return JSON.parse(p.positions || '[]'); } catch { return []; } };
-      const all = getAllPlayers().filter(p => p.status !== 'inactive' && teamOf.has(p.team_id) && !before.has(p.id));
-      const faces = all.filter(p => p.picture_url).map(p => {
-        const t = teamOf.get(p.team_id), full = displayPlayerName(p.name || '');
-        const first = p.first_name || full.split(' ')[0] || '', last = String(p.last_name || full.split(' ').slice(1).join(' ')).toUpperCase();
-        return { pid: p.id, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
-          positions: posOf(p).slice(0, 3).join(' · '), intro: String(p.writeup || '').trim(),
-          thumb: playerPhotoUrl(p.id, 192), photo: playerPhotoUrl(p.id) };
-      }).sort((a, b) => a.teamOrder - b.teamOrder || a.first.localeCompare(b.first));
-      // Who's new but has no photo yet: they see an "Add photo" bubble instead of their own face.
-      const noPhoto = new Set(all.filter(p => !p.picture_url).map(p => p.id));
-      if (faces.length || noPhoto.size) val = { season: String(season), faces, noPhoto };
+      const teams = new Map(getAllTeams().map(t => [t.id, t]));
+      members = getAllPlayers().filter(p => p.status !== 'inactive' && teams.has(p.team_id)).map(p => ({ p, t: teams.get(p.team_id) }));
     }
+  }
+  let val = null;
+  if (members.length) {
+    const before = new Set(getPlayerSeasonTotalsLite().filter(r => Number(r.season) < season).map(r => r.player_id));
+    const posOf = p => { try { return JSON.parse(p.positions || '[]'); } catch { return []; } };
+    const fresh = members.filter(m => !before.has(m.p.id));
+    const faces = fresh.filter(m => m.p.picture_url).map(({ p, t }) => {
+      const full = displayPlayerName(p.name || '');
+      const first = p.first_name || full.split(' ')[0] || '', last = String(p.last_name || full.split(' ').slice(1).join(' ')).toUpperCase();
+      return { pid: p.id, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
+        positions: posOf(p).slice(0, 3).join(' · '), intro: String(p.writeup || '').trim(),
+        thumb: playerPhotoUrl(p.id, 192), photo: playerPhotoUrl(p.id) };
+    }).sort((a, b) => a.teamOrder - b.teamOrder || a.first.localeCompare(b.first));
+    // Who's new but has no photo yet: they see an "Add photo" bubble instead of their own face.
+    const noPhoto = new Set(fresh.filter(m => !m.p.picture_url).map(m => m.p.id));
+    if (faces.length || noPhoto.size) val = { season: String(season), faces, noPhoto };
   }
   newFacesMemo = { at: Date.now(), val };
   return val;
@@ -14487,7 +14501,7 @@ app.get('/admin/site', requireAuth, (req, res) => {
     { type: 'toggle', key: 'game_ratings_enabled', value: flag('game_ratings_enabled'), label: 'Rate your game', sub: `After each Papawis run and league game, players rate the court and the players they played with: "Would you play with them again?" plus tags. Bell for everyone who played. See Ratings in this menu.` },
     { type: 'toggle', key: 'game_rate_email_enabled', value: flag('game_rate_email_enabled', '1'), label: 'Rate your game email', sub: 'One email per game with one-tap links (inside the Papawis tab email for players who owe). Players can unsubscribe from just this email.' },
     { type: 'text', key: 'game_rate_court_reask_days', value: getSetting('game_rate_court_reask_days', '30'), placeholder: '30', label: 'Ask about a court again after (days)', sub: 'A player who rated a court is not asked about it again until this many days later.' },
-    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players with a photo, from Start Season until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
+    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players with a photo, from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
     { type: 'toggle', key: 'reg_open', value: flag('reg_open'), label: 'Join banner', sub: 'The "Join the community" registration band for logged-out visitors: on the homepage and as a small banner on other pages.' },
   ], { title: 'Site-wide' }) + settingsPanel([
     { type: 'toggle', key: 'mega_menu_enabled', value: flag('mega_menu_enabled'), label: 'Mega menu', sub: 'Desktop header: Stats and Awards open as full-width panels instead of small dropdowns. Phones always use the side drawer.' },
