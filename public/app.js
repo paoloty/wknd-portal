@@ -1767,6 +1767,17 @@
         }, function (err) { admBusy = false; b.disabled = false; b.classList.remove('is-busy'); toast(err.message, 'err'); });
         return;
       }
+      // Payments → To confirm → Receipt: the screenshot the player sent, in a sheet (an admin-only
+      // site route; the app has no browser back, so it never opens as a page of its own).
+      if ((b = t.closest('[data-adm-receipt]'))) {
+        admSheet(b.getAttribute('data-adm-title') || 'Receipt', '<div class="adm-receipt"><img alt="Payment receipt"></div>');
+        var img = sheet && $('.adm-receipt img', sheet);
+        if (img) {
+          img.onerror = function () { img.parentNode.innerHTML = '<p>Couldn\'t load the receipt.</p>'; };
+          img.src = b.getAttribute('data-adm-receipt');
+        }
+        return;
+      }
       if ((b = t.closest('[data-adm-acts]'))) {
         var acts = []; try { acts = JSON.parse(b.getAttribute('data-adm-acts')); } catch (x) {}
         admSheet(b.getAttribute('data-adm-title') || 'Player', '<div class="group adm-acts">' + acts.map(function (a) {

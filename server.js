@@ -219,7 +219,7 @@ import { adminFinanceDashBody } from './views/admin/finance-dash.js';
 import { adminFinanceGcashBody } from './views/admin/finance-gcash.js';
 import { adminHomeBody } from './views/admin/home.js';
 import { sendBroadcast, startCampaign, finishCampaign, unsubscribeHeaders, leagueUnsubscribeUrl, verifyLeagueUnsubscribe, underEmailCaps } from './lib/broadcast.js';
-import { sendBalanceReminder, balanceStanding, runBanSweep, inQuietHours, OVERDUE_DAYS } from './lib/balance-reminders.js';
+import { sendBalanceReminder, canEmailBalanceReminder, balanceStanding, runBanSweep, inQuietHours, OVERDUE_DAYS } from './lib/balance-reminders.js';
 import {
   fileCase, openCase, decideCase, voidCase, changeCaseCategory, appealCase, decideAppeal, appealVotes, appealReady, eligibleAppealHeads,
   respondToCase, headVoteBlock, adminActBlock, appealHeadBlock, canDecideNow, decideOpensAt, suspensionStanding, syncSuspensions,
@@ -10803,13 +10803,62 @@ app.get('/app/admin/payments', requireApp, (req, res) => {
   const toConfirm = getPendingTransactions().filter(t => t.type === 'payment').reverse().map(t => ({
     id: t.id, name: displayPlayerName(t.player_name || ''), face: faceFor(t.player_id), amount: Number(t.amount) || 0,
     when: pwDay(t.date), method: t.payment_method || '', what: t.category === 'Papawis Deposit' ? 'deposit' : '',
+    receipt: String(t.screenshot_url || '').trim() ? `/admin/ledger/transaction/${encodeURIComponent(t.id)}/screenshot` : '',
   }));
-  const owe = getAllBalances().filter(r => r.balance > 0.005 && players[r.player_id]).sort((a, b) => b.balance - a.balance).map(r => ({
-    playerId: r.player_id, name: displayPlayerName(players[r.player_id].name), face: faceFor(r.player_id), balance: r.balance,
-    banned: banned.has(r.player_id), lastPaidWhen: r.last_payment_date ? pwDay(r.last_payment_date) : '',
-    remindedWhen: reminders[r.player_id]?.at ? manilaFormat(reminders[r.player_id].at, { month: 'short', day: 'numeric' }) : '',
+  const owing = appOwing(players, reminders);
+  const kinds = PAY_KINDS.map(([key, label]) => ({ key, label, n: key === 'all' ? owing.length : owing.filter(r => r.kinds.has(key)).length })).filter(k => k.key === 'all' || k.n);
+  const kind = kinds.some(k => k.key === req.query.kind) ? req.query.kind : 'all';
+  const shown = owing.filter(r => kind === 'all' || r.kinds.has(kind));
+  const owe = shown.map(r => ({
+    playerId: r.playerId, name: displayPlayerName(players[r.playerId].name), face: faceFor(r.playerId), balance: r.balance,
+    banned: banned.has(r.playerId), warnedUntil: !banned.has(r.playerId) && r.warnDeadline ? pwDay(r.warnDeadline) : '',
+    lastPaidWhen: r.lastPaid ? pwDay(r.lastPaid) : '',
+    remindedWhen: r.remindedAt ? manilaFormat(r.remindedAt, { month: 'short', day: 'numeric' }) : '',
   }));
-  sendTab(res, me, { title: 'Payments · WKND', tab: 'me', body: appAdminPaymentsPage({ tab, toConfirm, owe }) });
+  const plan = remindAllPlan(shown);
+  const names = rows => rows.map(r => displayPlayerName(players[r.playerId].name));
+  const bulk = { n: plan.send.length, warned: plan.warned, recent: names(plan.recent), noEmail: names(plan.noEmail) };
+  const totals = { n: owing.length, owed: owing.reduce((t, r) => t + r.balance, 0) };
+  sendTab(res, me, { title: 'Payments · WKND', tab: 'me', body: appAdminPaymentsPage({ tab, toConfirm, owe, kinds, kind, bulk, totals }) });
+});
+
+// The Owe tab's filters: who has an open charge of that kind (lib/money-view.js openCharges).
+const PAY_KINDS = [['all', 'All'], ['run', 'Papawis runs'], ['fee', 'Season fee'], ['fine', 'Fines'], ['other', 'Other']];
+const REMIND_COOLDOWN_MS = 3 * 86400000;
+// Everyone who owes, biggest first, with what Payments needs about them.
+function appOwing(players = Object.fromEntries(getAllPlayers().map(p => [p.id, p])), reminders = getLastBalanceReminders()) {
+  return getAllBalances().filter(r => r.balance > 0.005 && players[r.player_id]).sort((a, b) => b.balance - a.balance).map(r => {
+    const rem = reminders[r.player_id] || null;
+    const st = balanceStanding(r, rem);
+    // Warned and still waiting: a warning with no payment dated on or after its day.
+    const warnDay = st.warnedAt ? new Date(st.warnedAt + 8 * 3600e3).toISOString().slice(0, 10) : '';
+    const live = warnDay && !(String(st.lastPaid || '') >= warnDay);
+    return { playerId: r.player_id, balance: r.balance, lastPaid: r.last_payment_date || '', remindedAt: rem?.at || 0, overdue: st.overdue,
+      warnDeadline: live ? st.deadline : '', kinds: new Set(openCharges(r.player_id).map(c => c.kind)) };
+  });
+}
+// Remind all: who gets one, and who's skipped (reminded in the last 3 days, or no usable email).
+function remindAllPlan(rows, now = Date.now()) {
+  const send = [], recent = [], noEmail = [];
+  for (const r of rows) {
+    if (r.remindedAt > now - REMIND_COOLDOWN_MS) recent.push(r);
+    else if (!canEmailBalanceReminder(r.playerId)) noEmail.push(r);
+    else send.push(r);
+  }
+  return { send, recent, noEmail, warned: send.filter(r => r.overdue).length };
+}
+// Remind all from the app's Owe tab (the filter it shows is sent as kind). One at a time, the
+// same email + bell as the single Remind; the 3-day skip is only for this bulk send.
+app.post('/admin/ledger/remind-all', requireAuth, express.json(), async (req, res) => {
+  const kind = PAY_KINDS.some(([k]) => k === req.body?.kind) ? req.body.kind : 'all';
+  const plan = remindAllPlan(appOwing().filter(r => kind === 'all' || r.kinds.has(kind)));
+  let sent = 0, failed = 0;
+  for (const r of plan.send) {
+    try { const out = await sendBalanceReminder(r.playerId); if (out.ok) sent++; else failed++; }
+    catch (e) { failed++; console.error('[ledger] remind-all failed for', r.playerId, e.message); }
+  }
+  const skipped = plan.recent.length + plan.noEmail.length;
+  res.json({ ok: true, message: `${plural(sent, 'reminder')} sent. ${skipped ? `${skipped} skipped.` : ''}${failed ? ` ${failed} failed.` : ''}`.trim() });
 });
 
 // One openPicks() entry shaped for the app's pick cards (views/app/picks.js card, and the
@@ -26044,7 +26093,7 @@ import { appAdminPaymentsPage } from './views/app/admin-payments.js';
 import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
 import { sendMoneyDigest } from './lib/money-digest.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
-import { playerMoneyView, suggestPaymentCategory, cleanTarget } from './lib/money-view.js';
+import { playerMoneyView, suggestPaymentCategory, cleanTarget, openCharges } from './lib/money-view.js';
 
 app.get('/settle-balance', (req, res) => {
   if (!req.session?.playerRegId || !req.session?.playerPlayerId) return res.redirect(loginUrl(req));
