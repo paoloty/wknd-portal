@@ -108,6 +108,7 @@ const NAV_GROUPS = [
       { href: '/admin/season/assessment-reviews', label: 'Assessment reviews', icon: 'coach' },
       { href: '/admin/season/teams',    label: 'Team builder',       icon: 'teams', exact: true },
       { href: '/admin/season/teams/sandbox', label: 'Sandbox',       icon: 'compare' },
+      { href: '/admin/season/jerseys',  label: 'Jerseys',            icon: 'teams' },
       { href: '/admin/season-signups', hidden: true },
     ],
   },
@@ -213,7 +214,7 @@ const MENU = [
     { id: 'posts', label: 'News posts', icon: 'pen', tabs: [{ href: '/admin/posts', label: 'Posts' }] },
   ] },
   { head: 'Season', items: [
-    { id: 'season', label: 'Season', icon: 'season', also: ['/admin/season-signups'], tabs: [{ href: '/admin/season', label: 'Set up', step: 'setup' }, { href: '/admin/seasons', label: 'All seasons', step: 'setup' }, { href: '/admin/season/waitlist', label: 'Sign-ups', step: 'signups' }, { href: '/admin/season/returning', label: 'Returning', step: 'signups' }, { href: '/admin/season/candidates', label: 'Candidates', step: 'signups' }, { href: '/admin/season/comments', label: 'Comments', step: 'signups' }, { href: '/admin/season/assessment-reviews', label: 'Assessment reviews', step: 'signups' }, { href: '/admin/season/teams', label: 'Team builder', step: 'teams' }, { href: '/admin/season/teams/sandbox', label: 'Sandbox', step: 'teams' }, { href: '/admin/season/teams/review', label: 'Review and start', step: 'start' }] },
+    { id: 'season', label: 'Season', icon: 'season', also: ['/admin/season-signups'], tabs: [{ href: '/admin/season', label: 'Set up', step: 'setup' }, { href: '/admin/seasons', label: 'All seasons', step: 'setup' }, { href: '/admin/season/waitlist', label: 'Sign-ups', step: 'signups' }, { href: '/admin/season/returning', label: 'Returning', step: 'signups' }, { href: '/admin/season/candidates', label: 'Candidates', step: 'signups' }, { href: '/admin/season/comments', label: 'Comments', step: 'signups' }, { href: '/admin/season/assessment-reviews', label: 'Assessment reviews', step: 'signups' }, { href: '/admin/season/teams', label: 'Team builder', step: 'teams' }, { href: '/admin/season/teams/sandbox', label: 'Sandbox', step: 'teams' }, { href: '/admin/season/jerseys', label: 'Jerseys', step: 'teams' }, { href: '/admin/season/teams/review', label: 'Review and start', step: 'start' }] },
     { id: 'awards', label: 'Awards', icon: 'trophy', also: ['/admin/mvp', '/admin/dpoy', '/admin/mvp-podium', '/admin/award-photo'], tabs: [{ href: '/admin/awards', label: 'Overview' }, { href: '/admin/awards/season', label: 'Season awards' }, { href: '/admin/awards/races', label: 'MVP & Best Defender' }, { href: '/admin/awards/podium', label: 'Podium ballot' }] },
   ] },
   { head: 'Setup', items: [

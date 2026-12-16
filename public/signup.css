@@ -475,3 +475,31 @@ textarea.sgn-input { resize: vertical; min-height: 88px; line-height: 1.4; }
 .sgn-loadbar { position: fixed; z-index: 400; left: 0; top: env(safe-area-inset-top, 0px); height: 3px; width: 0; background: var(--amber, #f59332); box-shadow: 0 0 8px rgba(245,147,50,.6); border-radius: 0 2px 2px 0; transition: width 2.4s cubic-bezier(.1,.7,.3,1), opacity .25s; }
 .sgn-loadbar.is-on { width: 82%; }
 .sgn-loadbar.is-done { width: 100%; opacity: 0; transition: width .15s, opacity .25s .1s; }
+
+/* ── Jersey form (views/jersey-form.js): the app's /app/jersey and the site's /jersey-request ── */
+.jb { display: block; width: 100%; height: auto; }
+.jb--crop { aspect-ratio: 184 / 140; }
+.jf-pic { border-radius: var(--sgn-r); overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
+.jf-keep { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--sgn-ri); border: 1px solid var(--border); background: var(--surface); color: var(--sgn-amber-text); font: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; align-self: flex-start; }
+.jf-keep small { font-size: 12px; font-weight: 400; color: var(--sgn-muted); }
+.jf-taken { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 12px; color: var(--sgn-muted); }
+.jf-taken > span:first-child { margin-right: 2px; }
+.jf-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--sgn-muted); font-family: var(--sgn-num); font-size: 13px; font-weight: 700; line-height: 1; text-decoration: line-through; }
+.jf-cost { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.jf-cost__row, .jf-sum__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.jf-cost__row b { font-size: 18px; }
+.jf-cost__note { margin: 0; font-size: 12px; color: var(--sgn-muted); line-height: 1.4; }
+.jf-sum { padding: 6px 16px 12px; }
+.jf-sum__row { min-height: 40px; border-bottom: 1px solid var(--border); }
+.jf-sum__row:last-of-type { border-bottom: 0; }
+.jf-sum__row span { color: var(--sgn-muted); }
+.jf-sum__row b { font-weight: 600; }
+.jf-sum .jf-cost__note { padding-top: 4px; }
+.jf-pay { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; color: var(--text); text-decoration: none; }
+.jf-pay b { display: block; font-size: 15px; font-weight: 600; }
+.jf-pay small { display: block; margin-top: 3px; font-size: 12px; color: var(--sgn-muted); }
+.jf-pay__go { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 999px; background: var(--amber); color: #111; font-size: 14px; font-weight: 600; line-height: 1; flex: none; }
+.sgn-check[aria-invalid="true"] .sgn-cb { border-color: var(--sgn-danger); }
+.jf-open { display: flex; justify-content: center; gap: 18px; padding: 4px 16px 20px; font-size: 14px; }
+.jf-open a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sgn-muted); text-decoration: none; }
+.sgn--site .jf-pic { max-width: 420px; margin: 0 auto; width: 100%; }

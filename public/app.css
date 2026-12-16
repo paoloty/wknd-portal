@@ -3839,3 +3839,23 @@ html:has(.sp-take) body { overflow: hidden; }
 .av-out__lab { display: block; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 .av-out .chips + .av-out__lab { margin-top: 14px; }
 .av-out .adm-input { margin-bottom: 16px; }
+
+/* ── Jersey reconfirm (views/app/jersey.js) ── */
+/* Amber bar on every screen while the jersey is due: needs attention, dark text on amber. */
+.jf-bar { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 19; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin: 6px 16px 4px; padding: 0 14px; border-radius: 14px; background: var(--amber); color: #111; font-size: 14px; font-weight: 600; line-height: 1.2; text-decoration: none; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+.jf-bar b { flex: none; font-weight: 600; }
+/* Home: the card while it's due, the slim row once confirmed. */
+.jf-card { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; margin: 12px 16px; padding: 14px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--amber); }
+.jf-card__pic { display: block; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.jf-card__t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.jf-card__t b { font-size: 15px; font-weight: 600; }
+.jf-card__t small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.jf-card__go { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: var(--r-in); background: var(--amber); color: #111; font-size: 15px; font-weight: 600; line-height: 1; text-decoration: none; }
+.jf-row { display: flex; align-items: center; gap: 12px; margin: 12px 16px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; }
+.jf-row .jf-card__pic { flex: none; }
+.jf-row__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jf-row__t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jf-row__t small { font-size: 12px; color: var(--muted); }
+.jf-row__go { flex: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--amber-text); font-size: 14px; font-weight: 600; line-height: 1; }
+/* The jersey form's button stays above the tab bar. */
+.app .jf .sgn-actions, .app .jf-done + .sgn-actions { bottom: calc(var(--tabbar-h) + var(--safe-b)); }

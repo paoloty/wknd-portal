@@ -1,0 +1,43 @@
+# Jersey reconfirm (built 2026-12-17)
+
+Mockups: claude.ai/artifact/KVxfWmFGmGHSABhvasVtfk (approved after a Fable audit).
+
+## What players do
+Once an admin asks (admin Season → Jerseys: one player, or everyone not in), each player on a
+team confirms the jersey: number, back name (up to 12 capitals, Ñ . ' - allowed) and top size
+and cut, ticking that the size is theirs. One form for the app (`/app/jersey`) and the site
+(`/jersey-request/mine` signed in, `/jersey-request?token=…` from the email, no sign-in):
+`views/jersey-form.js`, live picture `views/jersey-back.js` + `public/jersey-form.js`.
+
+- App: amber bar on every screen and a Home card with their team's back while it's due; a Me
+  to-do (badge). In the last 2 days before the deadline (`JERSEY_GATE_DAYS`) the app opens on
+  the jersey first; pay, scoring, notifications, sign-up and admin screens stay open.
+- Site: the "Confirm your jersey" banner.
+- After confirming: "Jersey confirmed" with Change until the deadline / lock; Home shows a slim row.
+
+## Rules (lib/jersey.js, server.js saveJerseyRequest)
+- Numbers are unique per team. "07" is 7; "00" is its own number.
+- Returning players hold last season's number (or one a team head set) and keep it with one tap.
+  When two share a number, a player who stayed on the team keeps it, then whoever confirmed
+  first (`jerseyNumberPlan`); the rest must change. The admin page names them.
+- Shorts are off (`jersey_shorts_on`) until Talpulano sends a design: not asked for, not
+  charged (confirmation charges, Start Season review); sign-up sizes stay on file.
+- After confirmation, a size or cut change voids the jersey charge and posts one at the new
+  price, and moves the first payment by the difference, both ways (Paolo, 2026-12-17).
+- Lock (`jersey_locked_season`): refused while there are clashes; then nothing changes.
+  Admin can unlock.
+- Deadline: `jersey_deadline` (YYYY-MM-DD), set on the Jerseys page.
+
+## Admin
+`/admin/season/jerseys` (`views/admin/season-jerseys.js`): counts, clash banner, numbers by
+team, the player grid (first asked + reminders, last change and who, status, jersey price and
+paid / due), Ask / Ask again, Edit drawer (same rules, no tick, recorded as the admin's
+change), deadline, Shorts switch, CSV (`/admin/season/teams/export-jerseys`), Lock.
+
+## Also fixed with it
+Season payments: money applied to the jersey's Equipment charge counts toward the first
+payment (`paidTowardSeasonSince` takes the sign-up's charge ids).
+
+## Not built
+Team head number entry in the app (site /my-team has it). Shorts flow when they turn back on
+uses the old columns but has no UI in the new form.

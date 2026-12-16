@@ -2057,29 +2057,10 @@
     });
   }
 
-  // ════ Jersey details (views/app/jersey.js) ════
-  // The live price for the sizes picked (same sums as lib/season-pricing.js computeJerseyTotal:
-  // sizes past XL add a step each, pockets only with shorts), and the shorts-only bits follow
-  // the shorts. The form itself is a plain post to /app/jersey (data-busy).
-  function initJersey() {
-    var form = $('form[data-jr]');
-    if (!form || form._bound) return;
-    form._bound = true;
-    var k = $('[data-jr-price]', form), out = $('[data-jr-total]', form), pockets = $('[data-jr-pockets]', form), notes = $('[data-jr-notes]', form);
-    var num = function (a) { return Number(k.getAttribute(a)) || 0; };
-    var BIG = ['2XL', '3XL', '4XL', '5XL'];
-    var extra = function (s) { var i = BIG.indexOf(s); return i < 0 ? 0 : (i + 1) * num('data-step'); };
-    var val = function (name) { var i = $('input[name="' + name + '"]:checked', form); return i ? i.value : ''; };
-    function update() {
-      var top = val('jersey_top'), shorts = val('jersey_shorts'), pk = $('input[name="pockets"]', form).checked;
-      if (pockets) pockets.classList.toggle('is-off', !shorts);
-      if (notes) notes.hidden = !shorts;
-      var t = top ? num('data-top') + extra(top) : 0;
-      var sh = shorts ? num('data-short') + extra(shorts) + (pk ? num('data-pockets') : 0) : 0;
-      if (out) out.textContent = '₱' + Math.round(t + sh).toLocaleString('en-US');
-    }
-    form.addEventListener('change', function (e) { if (/^(jersey_|pockets)/.test(e.target.name || '')) update(); });
-  }
+  // ════ Jersey (views/app/jersey.js) ════
+  // The form (views/jersey-form.js) is a plain post to /app/jersey (data-busy); its live parts are
+  // public/jersey-form.js, shared with the site.
+  function initJersey() { if (window.wkndJerseyInit) window.wkndJerseyInit(); }
 
   // ════ MVP podium ballot (views/app/race.js) ════
   // Tap a name to fill the next empty spot (tap it again, or its spot, to take it off); Save

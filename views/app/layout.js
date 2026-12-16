@@ -268,6 +268,7 @@ export function appPage({ title = 'WKND', tab = '', body = '', bare = false, ver
   <script src="/table-scroll.js?v=${esc(ver)}" defer></script>
   <script src="/player-cards.js?v=${esc(ver)}" defer></script>
   <script src="/signup.js?v=${esc(ver)}" defer></script>
+  <script src="/jersey-form.js?v=${esc(ver)}" defer></script>
   <script src="/app.js?v=${esc(ver)}" defer></script>
 </body>
 </html>`;
