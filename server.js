@@ -25688,7 +25688,9 @@ function seasonPaymentsFor(signup) {
   try { sched = JSON.parse(signup.pay_dates || '[]'); } catch {}
   const playerId = signup.player_id || getRegistration(signup.reg_id)?.player_id;
   if (!sched.length || !playerId || !signup.confirmed_at) return null;
-  return paymentStatus(sched, paidTowardSeasonSince(playerId, confirmDayOf(signup)), manilaTodayStr());
+  let chargeIds = [];
+  try { chargeIds = JSON.parse(signup.charge_tx_ids || '[]'); } catch {}
+  return paymentStatus(sched, paidTowardSeasonSince(playerId, confirmDayOf(signup), chargeIds), manilaTodayStr());
 }
 
 // One confirmation: dates locked, charges posted, the player told. → true if it went out.
