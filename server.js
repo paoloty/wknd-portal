@@ -6902,7 +6902,8 @@ app.get('/app', requireApp, (req, res) => {
   sendTab(res, me, { title: 'WKND', tab: 'home', body: (promo?.popup ? appSignupPopup({ ...promo, ...signupPromoDetail(req, promo) }) : '') + (poll ? appPollTakeover({ poll, total: getLeaguePollVotes(poll.id).length, asked: pollPick.asked }) : '') + appHomeFeedPage({
     header: homeHeader({ phase: appPhase(), unread: me.unread, bk }) + barkadahanCard(bk),
     setupHtml: setupCard(setup), installHtml: installCard, promoHtml: promo ? appSignupCard({ ...promo, resume: signupResume(req, promo.season) }) : '',
-    todos, pinned: pin ? { ...appAnnItem(pin, true), social: appSocialFor([`ann:${pin.id}`], me.playerId)?.[`ann:${pin.id}`] || null } : null, rail,
+    todos, pinned: !pin ? null : /^gf:/.test(pin.ref || '') ? { ...gameFaceFeedItem(pin.ref.slice(3), me, true), social: appSocialFor([pin.ref], me.playerId)?.[pin.ref] || null }
+      : { ...appAnnItem(pin, true), social: appSocialFor([`ann:${pin.id}`], me.playerId)?.[`ann:${pin.id}`] || null }, rail,
     live: appLiveNowHtml(req, me),
     feed: appFeedPage(me),
   }) });
@@ -6918,7 +6919,18 @@ const gameAtMs = g => { const y = gameYmd(g.date); const t = /^\d{2}:\d{2}$/.tes
 function appFeedIndex() {
   const now = Date.now();
   const items = [];
-  for (const a of getAppAnnouncements()) if (!(a.pinned_until > now) && !a.hidden_at) items.push({ kind: 'ann', id: a.id, at: a.shown_at || a.created_at, src: a });
+  // The Game Face contest's posts (each entry, voting open, the winners) fold into one card a
+  // season, placed at its newest post so a new face brings it back up (Paolo, 2026-12-16: one
+  // post per entry was all over the feed). While its voting post is pinned, the card is the
+  // pin (Home), so it's not in the feed too.
+  const anns = getAppAnnouncements(), gf = new Map();
+  for (const a of anns) {
+    if (a.hidden_at) continue;
+    if (/^gf:/.test(a.ref || '')) { if (!(a.pinned_until > now)) gf.set(a.ref.slice(3), Math.max(gf.get(a.ref.slice(3)) || 0, a.shown_at || a.created_at)); continue; }
+    if (!(a.pinned_until > now)) items.push({ kind: 'ann', id: a.id, at: a.shown_at || a.created_at, src: a });
+  }
+  const gfPinned = new Set(anns.filter(a => !a.hidden_at && a.pinned_until > now && /^gf:/.test(a.ref || '')).map(a => a.ref.slice(3)));
+  for (const [season, at] of gf) if (!gfPinned.has(season)) items.push({ kind: 'gf', id: season, at });
   for (const g of getAllGames()) if (isPlayedGame(g)) items.push({ kind: 'game', id: g.id, at: gameAtMs(g), src: g });
   // Posts and Papawis follow the same switches as the site's homepage and /papawis.
   if (getSetting('posts_enabled', '0') === '1') for (const p of getPublicPosts()) items.push({ kind: 'post', id: p.id, at: p.publish_at || p.created_at, src: p });
@@ -7066,6 +7078,7 @@ const gameKicker = g => (g.stats_pending ? 'Final · Unofficial stats' : g.stats
 function appFeedItem(it, me, extra) {
   const day = feedDay(it.at);
   if (it.kind === 'ann') return { ...appAnnItem(it.src), social: extra.social?.[`ann:${it.id}`] || null };
+  if (it.kind === 'gf') return { ...gameFaceFeedItem(it.id, me), day, social: extra.social?.[`gf:${it.id}`] || null };
   if (it.kind === 'post') {
     const p = it.src;
     const text = String(p.body_html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -7117,7 +7130,7 @@ function appFeedPage(me, before, prevDay) {
   const from = m ? all.findIndex(it => it.at < Number(m[1]) || (it.at === Number(m[1]) && String(it.id).localeCompare(m[2]) < 0)) : 0;
   const page = from < 0 ? [] : all.slice(from, from + APP_FEED_PAGE);
   const gameIds = page.filter(it => it.kind === 'game').map(it => it.id);
-  const extra = { social: appSocialFor(page.filter(it => ['game', 'ann', 'papawis', 'pwres'].includes(it.kind)).map(it => (it.kind === 'ann' ? `ann:${it.id}` : it.kind === 'papawis' || it.kind === 'pwres' ? `pw:${it.id}` : it.id)), me.playerId) };
+  const extra = { social: appSocialFor(page.filter(it => ['game', 'ann', 'gf', 'papawis', 'pwres'].includes(it.kind)).map(it => (it.kind === 'ann' ? `ann:${it.id}` : it.kind === 'gf' ? `gf:${it.id}` : it.kind === 'papawis' || it.kind === 'pwres' ? `pw:${it.id}` : it.id)), me.playerId) };
   // The page's Papawis runs as the Papawis tab shapes them (who's in, the player's own state
   // and the one action), so the card can join right there.
   if (page.some(it => it.kind === 'papawis')) extra.runs = appPapawisRuns(me);
@@ -7151,6 +7164,8 @@ const appCommentsOn = () => getSetting('comments_enabled', '0') === '1';
 function appThreadTarget(key) {
   const k = String(key || '');
   if (k.startsWith('ann:')) { const ann = getAppAnnouncement(k.slice(4)); return ann ? { kind: 'ann', key: k, ann } : null; }
+  // A Game Face contest's card (gf:<season>): one thread for the whole contest, told about as an announcement is.
+  if (k.startsWith('gf:')) return getAppAnnouncements().some(a => a.ref === k) ? { kind: 'ann', key: k, ann: { title: `Game Face contest · Season ${k.slice(3)}` } } : null;
   // A Papawis run (2026-10-29: players ask about a run right on it).
   if (k.startsWith('pw:')) { const run = getSetting('papawis_enabled', '0') === '1' ? getPapawisGame(k.slice(3)) : null; return run ? { kind: 'pw', key: k, run } : null; }
   const game = getGameById(k);
@@ -11679,11 +11694,11 @@ app.post('/app/push/test', requireAppData, async (req, res) => {
 // Announcements land in the bell of every player with the app (and so reach their phones
 // through the push hook above, under Announcements). Tapping one opens Home with the
 // announcement's comments. Called from the admin's POST /admin/app/announcements.
-function notifyAnnouncement({ id, title, body }) {
+function notifyAnnouncement({ id, title, body, link = '' }) {
   const list = appBetaList();
   const players = new Set(getAllRegistrations().filter(r => r.status === 'approved' && r.player_id && appAllowedReg(r, list)).map(r => r.player_id));
   for (const pid of players) {
-    createNotification({ playerId: pid, type: 'app_announcement', title: title || 'WKND League', body: String(body || '').slice(0, 160), link: `/app?thread=${encodeURIComponent(`ann:${id}`)}` });
+    createNotification({ playerId: pid, type: 'app_announcement', title: title || 'WKND League', body: String(body || '').slice(0, 160), link: link || `/app?thread=${encodeURIComponent(`ann:${id}`)}` });
   }
   return players.size;
 }
@@ -25596,6 +25611,42 @@ function gameFaceData(season) {
   return { season, times, phase, entries, live, winners };
 }
 
+// The contest's one feed card (views/app/feed.js gfCard; option A of Paolo's 2026-12-16 mockup):
+// a row a category with its newest faces, a count and who just joined; while voting (Home's
+// pin), your vote or a Vote button for each; once it's over, the winners. The entry posts stay
+// as they were (they carry the photos and the admin's approve/hide), the feed just folds them.
+const GF_NEW_MS = 24 * 3600e3;
+const gfIni = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+function gameFaceFeedItem(season, me, pinned = false) {
+  const g = gameFaceData(season);
+  const now = Date.now(), regId = me.reg?.id || '';
+  const posted = new Map(getAppAnnouncements().filter(a => a.ref === `gf:${season}` && !a.hidden_at).map(a => [a.id, a.shown_at || a.created_at]));
+  const postedAt = e => posted.get(e.post_id) || 0;
+  // The contest photo while it's this season's contest (its route serves only that one), else the profile photo.
+  const current = season === gfSeason();
+  const face = e => ({ ini: gfIni(e.name), photo: current ? gfPhoto(e, 160) : e.player_id ? playerPhotoUrl(e.player_id, 96) : '',
+    isNew: g.phase === 'entries' && now - postedAt(e) < GF_NEW_MS, mine: !!regId && e.reg_id === regId });
+  const my = g.phase === 'voting' && regId ? getMyGameFaceVotes(season, regId) : {};
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const cats = CONTEST_POSES.map(p => {
+    const list = g.live.filter(e => e.pose === p.key).sort((x, y) => postedAt(y) - postedAt(x));
+    const fresh = list.filter(e => g.phase === 'entries' && now - postedAt(e) < GF_NEW_MS);
+    const votedFor = my[p.key] ? list.find(e => e.id === my[p.key]) : null;
+    const w = g.winners[p.key], won = w && list.find(e => e.id === w.id);
+    const sub = g.phase === 'voting' ? (votedFor ? `You picked ${votedFor.name}` : plural(list.length, 'face'))
+      : !list.length ? 'No faces yet'
+      : fresh.length ? `${fresh[0].name}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''} just joined` : `${list.length} in`;
+    return { key: p.key, label: p.label, n: list.length, faces: list.slice(0, 4).map(face), more: Math.max(0, list.length - 4), sub,
+      voted: !!votedFor, href: `${GF_BASE.app}#gf-${p.key}`, winner: won ? { ...face(won), name: won.name, votes: w.votes, cat: p.label } : null };
+  });
+  const at = Math.max(0, ...posted.values());
+  const shown = g.phase === 'entries' ? cats : cats.filter(c => c.n);
+  return { kind: 'gf', id: season, season, phase: g.phase, pinned, href: GF_BASE.app,
+    when: pinned ? '' : feedWhen(at), closes: g.times.closeAt ? gfWhen(g.times.closeAt) : '',
+    total: g.live.length, fresh: g.phase === 'entries' ? g.live.filter(e => now - postedAt(e) < GF_NEW_MS).length : 0,
+    cats: shown, voted: shown.filter(c => c.voted).length, winners: cats.map(c => c.winner).filter(Boolean) };
+}
+
 // An entry's feed post follows the entry: shown while it's approved and entered (and after the
 // contest only for a winner), hidden otherwise. Called after anything that changes either.
 function syncGameFacePost(regId, season) {
@@ -25710,7 +25761,8 @@ app.post('/admin/season/game-face/open', requireAuth, express.json(), (req, res)
   const id = crypto.randomUUID();
   const f = { type: 'announcement', title: 'Vote for the best game face', body: `${g.live.length} ${g.live.length === 1 ? 'entry' : 'entries'}, 4 categories, a free Papawis run for each winner. Voting closes ${gfWhen(closeAt)}.` };
   addAppAnnouncement({ id, ...f, ref: `gf:${season}`, pinnedUntil: closeAt, createdBy: 'WKND' });
-  notifyFeedPost(id, f);
+  // Its post is folded into the contest's card, so the bell opens the contest itself.
+  notifyAnnouncement({ id, title: f.title, body: f.body, link: GF_BASE.app });
   logSystem('game_face_voting_open', { season, entries: g.live.length });
   res.json({ ok: true, message: `Voting is open until ${gfWhen(closeAt)}.` });
 });

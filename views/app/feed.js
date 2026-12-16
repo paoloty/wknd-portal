@@ -109,6 +109,34 @@ function annCard(a) {
   </div>${appSocialBar(a.social)}</article>`;
 }
 
+// The Game Face contest's one card (server.js gameFaceFeedItem): all its posts folded in, so
+// twenty entries aren't twenty cards (Paolo, 2026-12-16, mockup option A). While entries come
+// in: a row a category, its newest faces (amber dot: approved in the last day) and a count.
+// While voting (pinned on Home): your pick or a Vote button for each. Then the winners.
+const gfFace = (f, cls = '') => `<span class="gfx__face${f.isNew ? ' is-new' : ''}${cls}"><span class="avatar">${esc(f.ini)}${f.photo ? `<img src="${esc(f.photo)}" alt="" onerror="this.remove()">` : ''}</span></span>`;
+function gfCard(c) {
+  const voting = c.phase === 'voting', over = c.phase === 'over';
+  const chip = c.pinned ? `<span class="sx__chip sx__chip--amber">${icons.pinned}Pinned</span>`
+    : c.fresh ? `<span class="sx__chip sx__chip--amber">${c.fresh} new</span>` : '';
+  const sub = voting ? (c.closes ? `Closes ${c.closes}` : 'Voting is open') : `Season ${c.season}${c.when ? ` · ${over ? '' : 'updated '}${c.when}` : ''}`;
+  const title = voting ? 'Vote for the best game face' : over ? `Season ${c.season}’s best game faces` : `${c.total} game face${c.total === 1 ? '' : 's'} so far`;
+  const lede = voting ? `You’ve voted in <b>${c.voted} of ${c.cats.length}</b>. A free Papawis run for each winner.`
+    : over ? (c.winners.length ? `From ${c.total} entries. Each winner gets a free Papawis run.` : 'No votes came in, so there are no winners this time.')
+    : 'Four categories. Voting opens when sign-ups close.';
+  const rows = over
+    ? `<div class="gfx__wins">${c.winners.map(w => `<a class="gfx__win" href="${esc(c.href)}">${gfFace(w, ' is-win')}<span class="gfx__t"><b>${esc(w.name)}</b><small>${esc(w.cat)} · ${w.votes} vote${w.votes === 1 ? '' : 's'}</small></span></a>`).join('')}</div>`
+    : `<div class="gfx__rows">${c.cats.map(k => {
+      const faces = `<span class="gfx__faces">${k.faces.map(f => gfFace(f)).join('')}${k.more ? `<span class="gfx__more">+${k.more}</span>` : ''}</span>`;
+      const end = voting ? (k.voted ? `<span class="gfx__voted">${icons.check}Voted</span>` : '<span class="gfx__vote">Vote</span>') : `<b class="gfx__n num">${k.n}</b>`;
+      return `<a class="gfx__row" href="${esc(k.href)}"><span class="gfx__t"><b>${esc(k.label)}</b><small>${esc(k.sub)}</small></span>${voting ? '' : faces}${end}</a>`;
+    }).join('')}</div>`;
+  return `<article class="sx ax gfx${c.pinned ? ' is-pinned' : ''}"><div class="sx__body">
+    <div class="ax__head"><img class="ax__ico ax__ico--page" src="/fb-page-avatar.jpg" alt="" width="34" height="34"><div><b>Game Face contest</b><small>${esc(sub)}</small></div>${chip}</div>
+    <h3>${esc(title)}</h3><p class="gfx__lede">${lede}</p>
+    ${rows}
+  </div><div class="sx__act"><a class="btn" href="${esc(c.href)}">${voting ? 'Vote now' : over ? 'See the winners' : 'See every face'}</a></div>${appSocialBar(c.social)}</article>`;
+}
+
 function postCard(p) {
   return `<article class="sx nx"><a class="gx__link" href="${esc(p.href)}">
     ${p.img ? `<div class="nx__pic"><img src="${esc(p.img)}" alt="" decoding="async"></div>` : ''}
@@ -157,7 +185,7 @@ function papawisResultCard(r) {
   </a><div class="sx__act">${r.shareHref ? `<a class="btn" href="${esc(r.shareHref)}">${icons.share}<span>Share my stats</span></a>` : `<a class="btn btn--ghost" href="${esc(r.href)}">Full results</a>`}</div>${appSocialBar(r.social)}</article>`;
 }
 
-const CARD = { game: gameCard, ann: annCard, post: postCard, papawis: papawisCard, pwres: papawisResultCard };
+const CARD = { game: gameCard, ann: annCard, gf: gfCard, post: postCard, papawis: papawisCard, pwres: papawisResultCard };
 
 // A card's pictures wait as data-src until the card nears the screen (public/app.js wakeImgs):
 // Home used to pull all 20 covers, ~1.7 MB, for the one and a half cards in view (Fable speed
@@ -204,7 +232,7 @@ export function appHomeFeedPage({ header, setupHtml = '', installHtml = '', prom
     <div class="push-ask__btns"><button type="button" class="btn" data-push-ask-on>Turn on notifications</button><button type="button" class="btn btn--plain" data-push-ask-off>Not now</button></div>
   </div><script>(function(){try{if('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&Notification.permission==='default'&&Date.now()>Number(localStorage.getItem('wknd-push-ask')||0))document.currentScript.previousElementSibling.hidden=false;}catch(e){}})();</script>
   ${strip}
-  ${pinned ? `<div class="feed feed--pinned">${annCard(pinned)}</div>` : ''}
+  ${pinned ? `<div class="feed feed--pinned">${pinned.kind === 'gf' ? gfCard(pinned) : annCard(pinned)}</div>` : ''}
   <div class="live-now" data-block-src="/app/live-now" data-block-every="15000" data-block-idle="60000" data-block-have${live ? '' : ' hidden'}>${live}</div>
   ${rail ? `<div class="rail-block" data-block-src="/app/rail" data-block-have>${rail}</div>` : ''}
   ${lazyList({ src: '/app/feed/items', cards: true, first: feed, empty: 'Nothing here yet. Results, news and announcements show up here.' })}`;

@@ -831,6 +831,30 @@ a.sx:active { transform: scale(.99); }
 .ax__media .media { margin: 0; width: 100%; }
 .ax__body p { margin: 0; font-size: 14px; line-height: 1.45; }
 .ax__body p + p { margin-top: 10px; }
+/* The Game Face contest's one card (views/app/feed.js gfCard, 2026-12-16): a row a category
+   with its newest faces, the Vote/Voted state while voting, the winners once it's over. */
+.gfx__lede { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.gfx__lede b { color: var(--text); font-weight: 600; }
+.gfx__row, .gfx__win { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; color: inherit; text-decoration: none; }
+.gfx__row { border-top: 1px solid var(--hair); }
+.gfx__t { flex: 1; min-width: 0; }
+.gfx__t b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.gfx__t small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.gfx__faces { flex: none; display: flex; align-items: center; }
+.gfx__face { position: relative; flex: none; margin-left: -10px; }
+.gfx__face:first-child { margin-left: 0; }
+.gfx__face .avatar { width: 34px; height: 34px; font-size: 12px; box-shadow: 0 0 0 2.5px var(--surface); }
+.gfx__face.is-new::after { content: ''; position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--surface); }
+.gfx__face.is-win .avatar { width: 44px; height: 44px; font-size: 14px; box-shadow: inset 0 0 0 2.5px var(--gold), 0 0 0 2.5px var(--surface); }
+.gfx__more { margin-left: -6px; height: 34px; padding: 0 9px; border-radius: 17px; background: var(--surface-2); box-shadow: 0 0 0 2.5px var(--surface); display: flex; align-items: center; font-size: 12px; font-weight: 600; line-height: 1; color: var(--muted); }
+.gfx__n { flex: none; min-width: 22px; text-align: right; font: 700 18px/1 var(--font-num); }
+.gfx__vote, .gfx__voted { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1; }
+.gfx__vote { background: var(--amber); color: #111; }
+.gfx__voted { background: color-mix(in srgb, var(--win) 14%, transparent); color: var(--win); padding: 0 12px; }
+.gfx__voted svg { width: 14px; height: 14px; }
+.gfx__wins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding-top: 4px; }
+.gfx__wins .gfx__t b, .gfx__wins .gfx__t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 340px) { .gfx__wins { grid-template-columns: minmax(0, 1fr); } }
 
 /* Papawis */
 .px__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
