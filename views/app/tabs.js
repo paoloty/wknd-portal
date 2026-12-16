@@ -3,6 +3,7 @@
 // site" in Settings (layout.js isAppHref): site-only things show as information.
 import { esc, appAvatar, chev, icons, backChev, isAppHref, soonTag, lazyList, ballSvg } from './layout.js';
 import { upNextCard, todoCard } from './home.js';
+import { availAsk, availChip } from './availability.js';
 
 // Large title; right: optional HTML on the right (Me's gear).
 const lt = (title, right = '') => `<header class="lt"><h1>${esc(title)}</h1>${right}</header>`;
@@ -15,14 +16,15 @@ const resCell = g => `<span class="res ${g.won ? 'res--w' : 'res--l'}">${g.won ?
 // other: { back: { href, label } } for another team's page (/app/teams/:id): a back bar over the
 // same layout, its name in place of "My Team" (missing: that team isn't there any more).
 // from: the APP_BACK key profiles opened from the roster go back to.
-export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null, other = null, missing = false, from = 'team' }) {
+// play: Can you play? for the next game (server.js availabilityFor), own team only, or null.
+export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null, other = null, missing = false, from = 'team', play = null }) {
   if (other && (missing || !team)) return `<div class="navbar"><a class="navbar__back" href="${esc(other.back.href)}" data-hist-back>${backChev}${esc(other.back.label)}</a><span class="navbar__title">Team</span><span></span></div><div class="empty">That team isn't here any more.</div>`;
   if (!team) {
     return `${lt('My Team')}<div class="empty">You're not on a team yet. Teams show up here once rosters are out.</div>`;
   }
   // Upcoming games soonest first, then results newest first.
   const rows = list => list.map(g => {
-    const inner = `<span class="date">${esc(g.date)}</span><span class="dot" style="--c:${esc(g.oppColor)}"></span><span class="cell__t">vs ${esc(g.opp)}${g.played ? '' : `<small>${esc(g.when)}</small>`}</span>${g.played ? resCell(g) : ''}`;
+    const inner = `<span class="date">${esc(g.date)}</span><span class="dot" style="--c:${esc(g.oppColor)}"></span><span class="cell__t">vs ${esc(g.opp)}${g.played ? '' : `<small>${esc(g.when)}</small>`}</span>${g.played ? resCell(g) : g.asks ? availChip(g.answer) : ''}`;
     return g.href ? `<a class="cell" href="${esc(g.href)}">${inner}${chev}</a>` : `<div class="cell">${inner}</div>`;
   }).join('');
   const upcoming = schedule.filter(g => !g.played), results = schedule.filter(g => g.played).reverse();
@@ -36,6 +38,7 @@ export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [
     <a class="ss-link" href="/app/season/games"><span class="ico">${icons.ball}</span><b>Games</b><small>${esc(links.games)}</small></a>
   </div>` : ''}
   ${other && !upNext ? '' : upNextCard(upNext)}
+  ${other ? '' : availAsk(play)}
   ${upcoming.length ? `<div class="sec">Coming up</div><div class="group">${rows(upcoming)}</div>` : ''}
   ${results.length ? `<div class="sec">Season ${esc(season)} results</div><div class="group">${rows(results)}</div>` : ''}
   <div class="sec">Roster · ${roster.length}</div>

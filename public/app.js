@@ -1702,6 +1702,20 @@
     initAdminCalc();
     if (admBound) return;
     admBound = true;
+    // Can you play? → Out sheet: save the answer with its reason and note.
+    document.addEventListener('submit', function (e) {
+      var f = e.target.closest && e.target.closest('[data-av-form]');
+      if (!f) return;
+      e.preventDefault();
+      if (admBusy) return;
+      if (!navigator.onLine) { toast('You\'re offline. Nothing was sent.', 'err'); return; }
+      var picked = f.querySelector('input[name="reason"]:checked');
+      var btn = f.querySelector('button[type="submit"]');
+      admBusy = true; if (btn) btn.disabled = true;
+      admSend(f.getAttribute('data-av-form'), { answer: 'out', reason: picked ? picked.value : '', note: (f.querySelector('input[name="note"]') || {}).value || '' }).then(function (j) {
+        admBusy = false; closeSheet(); toast(j.message || 'Saved'); refreshScreen(true);
+      }, function (err) { admBusy = false; if (btn) btn.disabled = false; toast(err.message, 'err'); });
+    });
     document.addEventListener('input', function (e) {
       var box = e.target.closest && e.target.closest('[data-adm-calc]');
       if (box) { calcShow(box, true); return; }
@@ -1765,6 +1779,13 @@
           if (then) { setTimeout(function () { location.replace(then); }, 900); return; }
           refreshScreen(true);
         }, function (err) { admBusy = false; b.disabled = false; b.classList.remove('is-busy'); toast(err.message, 'err'); });
+        return;
+      }
+      // Can you play? → Out: the reason and note in a sheet (views/app/availability.js), saved by
+      // the data-av-form submit below.
+      if ((b = t.closest('[data-av-out]'))) {
+        var tpl = document.getElementById(b.getAttribute('data-av-out'));
+        if (tpl) admSheet('Can’t play', tpl.innerHTML);
         return;
       }
       // Payments → To confirm → Receipt: the screenshot the player sent, in a sheet (an admin-only

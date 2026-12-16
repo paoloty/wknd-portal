@@ -219,6 +219,7 @@ import { adminFinanceDashBody } from './views/admin/finance-dash.js';
 import { adminFinanceGcashBody } from './views/admin/finance-gcash.js';
 import { adminHomeBody } from './views/admin/home.js';
 import { sendBroadcast, startCampaign, finishCampaign, unsubscribeHeaders, leagueUnsubscribeUrl, verifyLeagueUnsubscribe, underEmailCaps } from './lib/broadcast.js';
+import { setAvailability, getTeamAvailability, getMyAvailability, availabilitySent, markAvailabilitySent, lastNudgeAt, recordNudge, AVAILABILITY_ANSWERS, NUDGE_EVERY_MS } from './lib/availability.js';
 import { sendBalanceReminder, canEmailBalanceReminder, balanceStanding, runBanSweep, inQuietHours, OVERDUE_DAYS } from './lib/balance-reminders.js';
 import {
   fileCase, openCase, decideCase, voidCase, changeCaseCategory, appealCase, decideAppeal, appealVotes, appealReady, eligibleAppealHeads,
@@ -10085,7 +10086,7 @@ function appTeamView(me, team, mine) {
     .sort((x, y) => gameYmd(x.date).localeCompare(gameYmd(y.date)) || String(x.tip_time).localeCompare(String(y.tip_time)))
     .map(g => {
       const r = teamResult(g, team.id), done = isPlayedGame(g);
-      return { date: shortDate(g.date), opp: r.oppName, oppColor: teamColorById(teams, r.oppId), played: done, won: r.won, my: r.my, oppScore: r.opp,
+      return { gameId: g.id, date: shortDate(g.date), opp: r.oppName, oppColor: teamColorById(teams, r.oppId), played: done, won: r.won, my: r.my, oppScore: r.opp,
         when: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), // Not played yet: the opponent's page (yours: My Team).
         href: done ? `/app/games/${encodeURIComponent(g.id)}?from=${from}` : r.oppId === me.team?.id ? '/app/team' : r.oppId ? `/app/teams/${encodeURIComponent(r.oppId)}` : '' };
     });
@@ -10108,8 +10109,20 @@ function appTeamView(me, team, mine) {
       games: nextDay ? `Next ${nextDay.date.replace(/^\w+, /, '')}` : `${d.days.length} game days`,
     };
   } catch (e) { console.error('[app team season links]', e.message); }
+  // Can you play? (your own team only): the question for the next game that takes answers,
+  // and on Coming up each game's answer, the row opening that game's Who's playing.
+  let play = null;
+  if (mine) {
+    const open = availabilityGames(team.id);
+    if (open.length) {
+      play = availabilityFor(open[0], team, me.playerId);
+      const answers = getMyAvailability(me.playerId, open.map(g => g.id));
+      const openIds = new Set(open.map(g => g.id));
+      for (const row of schedule) if (!row.played && openIds.has(row.gameId)) { row.answer = answers[row.gameId] || ''; row.asks = true; row.href = `/app/team/play/${encodeURIComponent(row.gameId)}`; }
+    }
+  }
   return {
-    me, season, upNext, schedule, roster, links, from,
+    me, season, upNext, schedule, roster, links, from, play,
     // Regular-season record, as the site's standings and team page show it.
     team: { name: team.name, color, record: regularGames.length ? `${recordIn(regularGames, team.id)} in Season ${season}` : '', standing },
   };
@@ -10129,6 +10142,140 @@ app.get('/app/teams/:id', requireApp, (req, res) => {
   sendTab(res, me, { title: `${titleCase(team.name)} · WKND`, tab: 'team', body: appTeamPage({ ...appTeamView(me, team, false), other: { back } }) });
 });
 const ordinal = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
+
+// ── Can you play? (lib/availability.js; mockup claude.ai/artifact/4ajEfhoExv193kg7AJQZJb) ──
+// In / Maybe / Out per league game, for the player's own team. One set of helpers for the app
+// (My Team, /app/team/play/:id) and the site (/my-team), so the two never disagree.
+// A game takes answers until tip-off (its tip time, else the picks cut-off on game day).
+const availTipAt = g => { const t = /^\d{2}:\d{2}$/.test(String(g.tip_time || '')) ? g.tip_time : picksCloseTime(); return Date.parse(`${gameYmd(g.date)}T${t}:00+08:00`); };
+// A team's games still to come that take answers, soonest first.
+function availabilityGames(teamId, now = Date.now()) {
+  if (!teamId) return [];
+  const today = manilaTodayStr();
+  return getAllGames()
+    .filter(g => (g.status === 'scheduled' || g.scheduled) && !g.under_review && teamSide(g, teamId) && gameYmd(g.date) >= today && availTipAt(g) > now)
+    .sort((x, y) => gameYmd(x.date).localeCompare(gameYmd(y.date)) || String(x.tip_time).localeCompare(String(y.tip_time)));
+}
+// The active roster of a team, as My Team lists it.
+const availRoster = teamId => getAllPlayers().filter(p => p.team_id === teamId && p.status === 'active');
+const availWhen = g => [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · ');
+// Everything both screens show for one game and one team, from the viewer's side.
+// → { gameId, when, opp, oppColor, mine (answer | ''), myReason, myNote, counts, summary,
+//     groups: { in, maybe, out, none: [{ id, name, initials, photoUrl, isMe, note }] },
+//     isHead, nudge: { can, n, nextAt } }
+function availabilityFor(g, team, viewerId) {
+  const teams = getAllTeams();
+  const answers = getTeamAvailability(g.id, team.id);
+  const r = teamResult(g, team.id);
+  const groups = { in: [], maybe: [], out: [], none: [] };
+  for (const p of availRoster(team.id)) {
+    const a = answers[p.id];
+    const name = displayPlayerName(p.name || '') || `${p.first_name || ''} ${p.last_name || ''}`.trim();
+    const note = a?.answer === 'out' ? [a.reason, a.note ? `“${a.note}”` : ''].filter(Boolean).join(' · ') : '';
+    groups[a?.answer || 'none'].push({ id: p.id, name, initials: initials(name), photoUrl: playerPhotoUrl(p.id, 96), isMe: p.id === viewerId, note });
+  }
+  for (const k of Object.keys(groups)) groups[k].sort((a, b) => (b.isMe - a.isMe) || a.name.localeCompare(b.name));
+  const counts = { in: groups.in.length, maybe: groups.maybe.length, out: groups.out.length, none: groups.none.length };
+  const mine = answers[viewerId] || null;
+  const isHead = !!viewerId && getHeadTeamIds(viewerId).includes(team.id);
+  const last = lastNudgeAt(g.id, team.id);
+  return {
+    gameId: g.id, when: availWhen(g), opp: r.oppName, oppColor: teamColorById(teams, r.oppId), team: team.name, teamColor: team.color || teamColor(team.name),
+    mine: mine?.answer || '', myReason: mine?.reason || '', myNote: mine?.note || '',
+    counts, summary: `${counts.in} in · ${counts.maybe} maybe · ${counts.out} out · ${counts.none} no answer`, groups, isHead,
+    nudge: { can: isHead && counts.none > 0 && Date.now() - last >= NUDGE_EVERY_MS, n: counts.none, nextAt: last ? last + NUDGE_EVERY_MS : 0 },
+  };
+}
+// The viewer's team and one of its open games, or an error for the routes.
+function availabilityTarget(playerId, gameId) {
+  const p = getPlayerById(playerId);
+  if (!p?.team_id || p.status !== 'active') return { error: 'You’re not on a team right now.' };
+  const team = getAllTeams().find(t => t.id === p.team_id);
+  const g = team && availabilityGames(team.id).find(x => x.id === String(gameId));
+  if (!g) return { error: 'That game isn’t taking answers any more.' };
+  return { team, g };
+}
+// Save an answer (POST body { answer, reason, note }). Shared by the app and the site.
+function saveAvailability(req, res, playerId) {
+  if (req.session?.impersonating) return res.status(403).json({ error: 'Viewing as a player is read-only.' });
+  const t = availabilityTarget(playerId, req.params.gameId);
+  if (t.error) return res.status(400).json({ error: t.error });
+  const answer = String(req.body?.answer || '');
+  if (!AVAILABILITY_ANSWERS.includes(answer)) return res.status(400).json({ error: 'Pick In, Maybe or Out.' });
+  setAvailability({ gameId: t.g.id, playerId, teamId: t.team.id, answer, reason: req.body?.reason, note: req.body?.note });
+  res.json({ ok: true, message: answer === 'in' ? 'You’re in' : answer === 'maybe' ? 'Saved as Maybe' : 'Saved. Your team knows you’re out' });
+}
+// A head's Nudge: a bell (and push) to everyone on the team who hasn't answered. Once a day.
+function nudgeAvailability(req, res, playerId) {
+  if (req.session?.impersonating) return res.status(403).json({ error: 'Viewing as a player is read-only.' });
+  const t = availabilityTarget(playerId, req.params.gameId);
+  if (t.error) return res.status(400).json({ error: t.error });
+  const v = availabilityFor(t.g, t.team, playerId);
+  if (!v.isHead) return res.status(403).json({ error: 'Only team heads can nudge.' });
+  if (!v.counts.none) return res.status(400).json({ error: 'Everyone has answered.' });
+  if (!v.nudge.can) return res.status(400).json({ error: 'You already nudged today. Try again tomorrow.' });
+  recordNudge(t.g.id, t.team.id, playerId);
+  const head = getPlayerById(playerId);
+  const headName = displayPlayerName(head?.name || '') || 'Your team head';
+  for (const p of v.groups.none) {
+    createNotification({ playerId: p.id, type: 'availability_nudge', actorId: playerId,
+      title: `${headName} is asking: can you play ${manilaDayLabel(gameYmd(t.g.date))}?`,
+      body: `${titleCase(t.team.name)} vs ${titleCase(v.opp)}${gameTipLabel(t.g) ? `, ${gameTipLabel(t.g)}` : ''}. Tap In, Maybe or Out.`,
+      link: `/my-team#play-${t.g.id}` });
+    markAvailabilitySent(t.g.id, p.id, 'nudge');
+  }
+  res.json({ ok: true, message: `Nudged ${v.counts.none}` });
+}
+app.post('/app/availability/:gameId', requireAppData, express.json(), (req, res) => saveAvailability(req, res, req.session.playerPlayerId));
+app.post('/app/availability/:gameId/nudge', requireAppData, express.json(), (req, res) => nudgeAvailability(req, res, req.session.playerPlayerId));
+app.post('/my-team/availability/:gameId', express.json(), (req, res) => {
+  if (!req.session?.playerPlayerId) return res.status(401).json({ error: 'Log in again.' });
+  saveAvailability(req, res, req.session.playerPlayerId);
+});
+app.post('/my-team/availability/:gameId/nudge', express.json(), (req, res) => {
+  if (!req.session?.playerPlayerId) return res.status(401).json({ error: 'Log in again.' });
+  nudgeAvailability(req, res, req.session.playerPlayerId);
+});
+// Who's playing: one game, the viewer's team (views/app/availability.js).
+app.get('/app/team/play/:gameId', requireApp, (req, res) => {
+  const me = appMe(req);
+  const t = availabilityTarget(me.playerId, req.params.gameId);
+  if (t.error) return sendTab(res, me, { title: 'Who’s playing · WKND', tab: 'team', body: appWhosPlayingPage({ missing: t.error }) });
+  sendTab(res, me, { title: 'Who’s playing · WKND', tab: 'team', body: appWhosPlayingPage({ v: availabilityFor(t.g, t.team, me.playerId) }) });
+});
+
+// Reminders, from the server's 10-minute tick, 8 AM to 9 PM Manila only:
+//   ask    from 6 PM three days before game day, to anyone on the team with no answer yet
+//   maybe  from 6 PM the day before, to anyone still on Maybe
+// Each goes once per player and game (game_availability_sent). Bell + push (createNotification).
+function runAvailabilityReminders(now = Date.now()) {
+  if (inQuietHours(now)) return;
+  const at = (ymd, back) => Date.parse(`${ymd}T18:00:00+08:00`) - back * 86400000;
+  let sent = 0;
+  for (const team of getAllTeams()) {
+    for (const g of availabilityGames(team.id, now)) {
+      const ymd = gameYmd(g.date);
+      const askOn = now >= at(ymd, 3), maybeOn = now >= at(ymd, 1);
+      if (!askOn) continue;
+      const answers = getTeamAvailability(g.id, team.id);
+      const r = teamResult(g, team.id);
+      const match = `${titleCase(team.name)} vs ${titleCase(r.oppName)}${gameTipLabel(g) ? `, ${gameTipLabel(g)}` : ''}`;
+      for (const p of availRoster(team.id)) {
+        const a = answers[p.id]?.answer || '';
+        if (!a && !availabilitySent(g.id, p.id, 'ask')) {
+          createNotification({ playerId: p.id, type: 'availability_ask', title: `Can you play ${manilaDayLabel(ymd)}?`, body: `${match}. Tap In, Maybe or Out so your team can plan.`, link: `/my-team#play-${g.id}` });
+          markAvailabilitySent(g.id, p.id, 'ask'); sent++;
+        } else if (a === 'maybe' && maybeOn && !availabilitySent(g.id, p.id, 'maybe')) {
+          createNotification({ playerId: p.id, type: 'availability_maybe', title: 'Still a maybe for tomorrow?', body: `${match}. Let your team know if you’re in.`, link: `/my-team#play-${g.id}` });
+          markAvailabilitySent(g.id, p.id, 'maybe'); sent++;
+        }
+      }
+    }
+  }
+  if (sent) console.log(`[availability] ${sent} reminder(s) sent`);
+}
+// Production only: a copy of the database elsewhere would bell (and push to) real players.
+setInterval(() => { if (process.env.NODE_ENV !== 'production') return; try { runAvailabilityReminders(); } catch (e) { console.error('[availability] reminders failed:', e.message); } }, 10 * 60 * 1000).unref();
 
 // ── Profiles and the Season screen (views/app/season.js, 2026-10-29) ──
 // A player's profile: what the site's public /players/:id shows (no money, nothing private).
@@ -11689,6 +11836,8 @@ function appLinkFor(link = '') {
   const pm = /^\/posts\/([^/?#]+)/.exec(path);
   if (pm) return `/app/posts/${pm[1]}`;
   if (path === '/' || path === '') return '/app';
+  // Can you play? (#play-<gameId>): that game's Who's playing, where the answer sits on top.
+  if (/^\/my-team\/?$/.test(path)) { const pg = /#play-([A-Za-z0-9_-]+)$/.exec(link); return pg ? `/app/team/play/${pg[1]}` : '/app/team'; }
   if (/^\/me\/conduct\b/.test(path)) return '/app/conduct';
   if (/^\/me\b/.test(path)) return '/app/me';
   if (/^\/settle-balance/.test(path)) return '/app/settle';
@@ -26090,6 +26239,7 @@ app.post('/activate/liveness-token', express.json(), async (req, res) => {
 // ── Settle Balance (member-facing) ─────────────────────────────────────────────
 import { settleBalancePage } from './views/settle-balance.js';
 import { appAdminPaymentsPage } from './views/app/admin-payments.js';
+import { appWhosPlayingPage } from './views/app/availability.js';
 import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
 import { sendMoneyDigest } from './lib/money-digest.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
@@ -28920,12 +29070,18 @@ function buildTeamRosterView(team, rosterRows, liveTeams, allHeads) {
 app.get('/my-team', (req, res) => {
   if (!req.session?.playerRegId) return res.redirect('/login?next=' + encodeURIComponent('/my-team'));
 
+  // Can you play? for the viewer's current team (the app's My Team has the same), next 3 games.
+  const play = (() => {
+    const pid = req.session.playerPlayerId, p = pid ? getPlayerById(pid) : null;
+    const team = p?.status === 'active' && p.team_id ? getAllTeams().find(t => t.id === p.team_id) : null;
+    return team ? availabilityGames(team.id).slice(0, 3).map(g => availabilityFor(g, team, pid)) : [];
+  })();
   const season    = getSetting('signup_target_season', '');
   const published = season && getSetting('season_roster_published', '') === season;
   if (!published) {
     return res.send(renderPage(req, {
       title: 'My Team — WKND Basketball', currentPath: '/my-team',
-      body: myTeamPage({ notPublished: true }),
+      body: myTeamPage({ notPublished: true, play }),
     }));
   }
 
@@ -28936,7 +29092,7 @@ app.get('/my-team', (req, res) => {
   if (!signup || !myRow) {
     return res.send(renderPage(req, {
       title: 'My Team — WKND Basketball', currentPath: '/my-team',
-      body: myTeamPage({ notAssigned: true, season }),
+      body: myTeamPage({ notAssigned: true, season, play }),
     }));
   }
 
@@ -28947,7 +29103,7 @@ app.get('/my-team', (req, res) => {
 
   res.send(renderPage(req, {
     title: 'My Team — WKND Basketball', currentPath: '/my-team',
-    body: myTeamPage({ team, roster, season, viewerIsHead }),
+    body: myTeamPage({ team, roster, season, viewerIsHead, play }),
   }));
 });
 
