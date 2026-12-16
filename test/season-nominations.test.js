@@ -96,3 +96,14 @@ test('the standard sticky on the Sent screen posts Got it on its own', () => {
   assert.ok(html.includes('action="/app/signup/standard"'));
   assert.ok(!signupSentScreen('app', { base: '/app/signup', season: '5', signup: { status: 'waitlisted' }, open: true, standard: { show: false } }).includes('data-sgn-std'));
 });
+
+// The standard bell goes to everyone signed up and opens the Sent screen, so everyone else sees
+// the same words there as a plain line (not for a turned-down or withdrawn sign-up).
+test('the Sent screen shows everyone else the standard as a plain line', () => {
+  const sent = status => signupSentScreen('app', { base: '/app/signup', season: '5', signup: { status }, open: true, standard: { show: false } });
+  assert.ok(sent('waitlisted').includes('sgn-std-line'));
+  assert.ok(sent('confirmed').includes('The Season 5 standard'));
+  assert.ok(!sent('rejected').includes('sgn-std-line'));
+  const pinned = signupSentScreen('app', { base: '/app/signup', season: '5', signup: { status: 'waitlisted' }, open: true, standard: { show: true, read: 0 } });
+  assert.ok(!pinned.includes('sgn-std-line'));
+});

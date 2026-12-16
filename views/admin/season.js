@@ -135,7 +135,7 @@ function ratherNotBlock(r, two = false) {
     <div class="aset-next__go"><span class="aset-seg"><a href="/admin/season#season-rathernot"${two ? '' : ' class="is-on"'}>All named</a><a href="/admin/season?rn=2#season-rathernot"${two ? ' class="is-on"' : ''}>${r.flagAt}+ only</a></span></div></div>`;
   return section({
     id: 'season-rathernot', title: 'Rather not play with', note: `· ${r.total} player${r.total === 1 ? '' : 's'} named · admins only`,
-    bodyHtml: `<div class="aui-panel">${summary}${rows}<p class="aui-cell__sub aset-rn__note">Red from ${r.flagAt} names. ↔ means they named each other: shown, not counted.</p>${standardForm(r.stdAt)}</div>`,
+    bodyHtml: `<div class="aui-panel">${summary}${rows}<p class="aui-cell__sub aset-rn__note">Red from ${r.flagAt} names. ↔ means they named each other: shown, not counted.</p>${standardForm(r.stdAt)}${r.stdAt ? standardSendForm(r) : ''}</div>`,
   });
 }
 
@@ -145,6 +145,16 @@ function standardForm(at) {
   return `<form class="aset-next" data-json-action="/admin/season/settings" data-done="Saved.">
     <div class="aset-next__text"><div class="aui-cell__title">Season standard reminder</div><div class="aui-cell__sub">Players named by this many people (not counting ↔) see a conduct reminder pinned on the app sign-up and must tick “Got it” to move on. It never mentions names or votes. 0 turns it off.</div></div>
     <div class="aset-next__go">${field({ label: 'From', name: 'season_standard_at', type: 'number', value: String(at ?? 3), attrs: 'min="0" max="20"' })}${button('Save', { kind: 'secondary', type: 'submit' })}</div>
+  </form>`;
+}
+
+// Sends the standard as a bell + push to every sign-up that still stands, the same words for all,
+// so nobody can tell who was named. Those it's pinned for also get a To do in the app until Got it.
+function standardSendForm(r) {
+  const title = r.stdSent ? 'Send it again?' : `Send the Season ${r.season} standard?`;
+  return `<form class="aset-next" data-json-action="/admin/season/standard-send" data-confirm data-confirm-title="${attr(title)}" data-confirm-body="Everyone signed up gets the same bell and push." data-confirm-send="Send">
+    <div class="aset-next__text"><div class="aui-cell__title">Remind everyone</div><div class="aui-cell__sub">Same bell and push to every player signed up, so nobody is singled out. Those it’s pinned for also get a To do in the app until they tap Got it.${r.stdSent ? ` Last sent ${shortWhen(r.stdSent)}.` : ''}</div></div>
+    <div class="aset-next__go">${button(r.stdSent ? 'Send again' : 'Send', { kind: 'secondary', type: 'submit' })}</div>
   </form>`;
 }
 

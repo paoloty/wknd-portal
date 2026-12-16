@@ -6480,6 +6480,12 @@ function appSeasonState(me) {
       const by = getSetting('season_signup_deadline', '');
       rows.push({ icon: 'camera', title: 'Add your game face', sub: `Season ${season} sign-up${by ? ` · before ${by}` : ''}`, pill: 'Add', href: '/app/signup/photo', done: false });
     }
+    // The Season N standard (signupStandard): on Home's To do until they tap Got it on the sign-up
+    // screen, so it reaches players named after they'd sent theirs. Never says why (Paolo, 2026-12-17).
+    if (signup && !['rejected', 'withdrawn'].includes(signup.status)) {
+      const std = signupStandard({ season, playerId: me.playerId, regId: me.reg.id });
+      if (std.show && !std.read) rows.push({ icon: 'scale', title: `Read the Season ${season} standard`, sub: 'Tap Got it once you have', pill: 'Read', href: '/app/signup', done: false });
+    }
   }
   // On a payment plan (Season 5 on): the next payment, opening the sign-up screen, where the
   // full payments card is always fresh from the server. It stands in for the plain balance row.
@@ -6901,7 +6907,7 @@ app.get('/app', requireApp, (req, res) => {
   // the full-screen popup now and then. A poll's popup sits on top of it; voting or putting the
   // poll off uncovers it, so only one shows at a time.
   const promo = signupPromo(req);
-  const todos = appAccountTodos(me).filter(t => t.icon === 'wallet' || t.icon === 'form' || t.icon === 'camera' || t.review)
+  const todos = appAccountTodos(me).filter(t => t.icon === 'wallet' || t.icon === 'form' || t.icon === 'camera' || t.icon === 'scale' || t.review)
     .filter(t => !(promo && t.href === '/app/signup' && t.pill === 'Sign up'))
     .map(t => t.icon === 'wallet' ? { ...t, href: `${t.href}?from=home` } : t);
   const pin = getAppAnnouncements().find(a => a.pinned_until > Date.now() && !a.hidden_at);
@@ -26113,7 +26119,7 @@ function seasonRatherNotAdmin(season, req, { minCount = 0 } = {}) {
     return { ...e, name: displayPlayerName(p.name || '') || 'A player', team: t?.name || '', color: t ? (t.color || teamColor(t.name)) : '', signedUp: signedUp.has(e.playerId), standard };
   });
   const namedSomeone = new Set(noms.map(n => n.nominator_reg_id)).size;
-  return { rows, answered: live.length, namedSomeone, names: noms.length, flagAt: NOMINATION_FLAG_AT, total: tally.length, stdAt };
+  return { rows, answered: live.length, namedSomeone, names: noms.length, flagAt: NOMINATION_FLAG_AT, total: tally.length, stdAt, stdSent: Number(getSetting(`season_standard_sent_${season}`, "0")) || 0, season };
 }
 function seasonNominationsFor(season, req) {
   return summarizeNominations(getSeasonNominations(season).map(n => ({ nominee_player_id: n.nominee_player_id, nominator_name: displayPlayerName(n.nominator_full_name) || 'A member' })), { viewerPlayerId: req.session?.isElevatedPlayer ? req.session.playerPlayerId : '' });
@@ -26493,6 +26499,24 @@ app.post('/admin/season/game-face-ask', requireAuth, express.json(), (req, res) 
   }
   if (!n) return res.status(400).json({ error: 'Nobody to ask.' });
   res.json({ ok: true, message: n === 1 ? 'Asked.' : 'Asked ' + n + ' players.' });
+});
+
+// "The Season N standard" to everyone whose sign-up still stands: the same bell + push for all, so
+// nobody can tell who was named (Paolo, 2026-12-17). Those the sticky is on for (signupStandard)
+// still tap Got it on the sign-up screen; everyone else sees it there as a plain line.
+app.post('/admin/season/standard-send', requireAuth, express.json(), (req, res) => {
+  const season = getSetting('signup_target_season', '');
+  if (!season) return res.status(400).json({ error: 'No sign-up season set.' });
+  const sent = new Set();
+  for (const x of getSeasonSignups(season).filter(s => s.status === 'waitlisted' || s.status === 'confirmed')) {
+    const pid = getRegistration(x.reg_id)?.player_id;
+    if (!pid || sent.has(pid)) continue;
+    createNotification({ playerId: pid, type: 'season_standard', title: `The Season ${season} standard`, body: 'Respect refs, teammates and opponents. Play hard, keep it clean. Show up on time, balance settled. Admins weigh conduct when picking the 48.', link: '/app/signup' });
+    sent.add(pid);
+  }
+  if (!sent.size) return res.status(400).json({ error: 'Nobody has signed up yet.' });
+  setSetting(`season_standard_sent_${season}`, String(Date.now()));
+  res.json({ ok: true, message: `Sent to ${sent.size} players.` });
 });
 
 app.get('/admin/season', requireAuth, (req, res) => {

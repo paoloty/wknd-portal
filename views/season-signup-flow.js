@@ -479,7 +479,7 @@ export function signupSentScreen(kind, x) {
       <span class="sgn-done__ic sgn-done__ic--${st.tone}">${st.tone === 'ok' ? ic.check : ic.info}</span>
       <h1>${esc(st.title)}</h1><p class="sgn-sub">${esc(st.sub)}</p>
     </div>
-    ${standardBlock(x, { sent: true })}
+    ${standardBlock(x, { sent: true })}${['rejected', 'withdrawn'].includes(x.signup?.status) ? '' : standardLine(x)}
     ${x.owing >= 100 && waiting ? `<div class="sgn-owe" role="alert">
       <div class="sgn-lbl">Unpaid balance</div>
       <div class="sgn-owe__amt"><span class="sgn-num">${peso(x.owing)}</span><span>from before</span></div>
