@@ -74,7 +74,7 @@ import {
   getReactedMarketplaceCommentIdsForPlayer, getMarketplaceCommentCounts,
   toggleMarketplaceListingReaction, getMarketplaceListingReactionState, getMarketplaceListingReactionCounts,
   getSeasonBalances, getSeasonSummary, getAllBalances, getPlayerBalanceRow, getLastBalanceReminders, getLastBalanceReminderFor, getBannedPlayerIds, setPlayerBanned, getAllSummary, getLedgerSeasons, getLastTransactionDates,
-  getConfirmedSeasonPlayerIds,
+  getConfirmedSeasonPlayerIds, setSignupRole, getSeasonReservePlayerIds, setSignupPayDates,
   getSeasonQuota, setSeasonQuota, getSeasonFeePaid, getSeasonFeePaidByPlayer, voidTransaction,
   getPendingTransactions, getCategoryTotals, getTeamTotals, getRecentTransactions,
   getAllTeams, getAllPlayers, getAllGames, getGameCover, getCommunityStats, getRecentlyApprovedMembers,
@@ -10050,15 +10050,16 @@ function appTeamView(me, team, mine) {
   const season = String(getPortalCurrentSeason());
   const seasonGames = played.filter(g => String(g.season) === season);
   const regularGames = seasonGames.filter(g => g.game_type !== 'playoff');
+  const reserves = liveReserveIds();
   const roster = getAllPlayers()
     .filter(p => p.team_id === team.id && p.status === 'active') // as the site's team page
     .map(p => ({
       id: p.id, name: displayPlayerName(p.name || '') || `${p.first_name} ${p.last_name}`.trim(), number: String(p.number ?? ''),
       positions: parsePositions(p.positions).join(' · '), photoUrl: playerPhotoUrl(p.id, 96),
       initials: `${(p.first_name || '').charAt(0)}${(p.last_name || '').charAt(0)}`.toUpperCase(),
-      isMe: p.id === me.playerId, isHead: getHeadTeamIds(p.id).includes(team.id),
+      isMe: p.id === me.playerId, isHead: getHeadTeamIds(p.id).includes(team.id), isReserve: reserves.has(p.id),
     }))
-    .sort((a, b) => (b.isHead - a.isHead) || a.name.localeCompare(b.name));
+    .sort((a, b) => (a.isReserve - b.isReserve) || (b.isHead - a.isHead) || a.name.localeCompare(b.name));
   let upNext = null;
   if (next) {
     const r = teamResult(next, team.id);
@@ -10168,11 +10169,13 @@ function availabilityFor(g, team, viewerId) {
   const answers = getTeamAvailability(g.id, team.id);
   const r = teamResult(g, team.id);
   const groups = { in: [], maybe: [], out: [], none: [] };
+  const reserves = liveReserveIds();
   for (const p of availRoster(team.id)) {
     const a = answers[p.id];
     const name = displayPlayerName(p.name || '') || `${p.first_name || ''} ${p.last_name || ''}`.trim();
-    const note = a?.answer === 'out' ? [a.reason, a.note ? `“${a.note}”` : ''].filter(Boolean).join(' · ') : '';
-    groups[a?.answer || 'none'].push({ id: p.id, name, initials: initials(name), photoUrl: playerPhotoUrl(p.id, 96), isMe: p.id === viewerId, note });
+    const isReserve = reserves.has(p.id);
+    const note = [isReserve ? 'Reserve' : '', ...(a?.answer === 'out' ? [a.reason, a.note ? `“${a.note}”` : ''] : [])].filter(Boolean).join(' · ');
+    groups[a?.answer || 'none'].push({ id: p.id, name, initials: initials(name), photoUrl: playerPhotoUrl(p.id, 96), isMe: p.id === viewerId, note, isReserve });
   }
   for (const k of Object.keys(groups)) groups[k].sort((a, b) => (b.isMe - a.isMe) || a.name.localeCompare(b.name));
   const counts = { in: groups.in.length, maybe: groups.maybe.length, out: groups.out.length, none: groups.none.length };
@@ -14527,7 +14530,7 @@ app.get('/admin/ledger', requireAuth, (req, res) => {
     body: adminLedgerBody({
       players, allPlayers, balMap, lastActivityMap: getLastTransactionDates(), seasons, season, quota, feePaidByPlayer,
       standingById: Object.fromEntries(Object.values(balMap).map(b => [b.player_id, balanceStanding(b, reminders[b.player_id])])), remindedById: reminders, overdueDays: OVERDUE_DAYS,
-      bannedIds: getBannedPlayerIds(),
+      bannedIds: getBannedPlayerIds(), reserveIds: season ? getSeasonReservePlayerIds(season) : new Set(),
       pending: [...pendingNewest].reverse(), latestRefByPlayer, collected, colorById: adminTeamColorByPlayer(), query: req.query, open,
     }),
   }));
@@ -14697,7 +14700,9 @@ app.get('/admin/finance', requireAuth, (req, res) => {
   // The quota-progress *target* (quota × count) is different: it's asking "how much should
   // we collect this season," which only makes sense per team roster slot, so it counts only
   // confirmed players who've actually been assigned a team — not the full confirmed list above.
-  const quotaPlayerCount = season ? players.filter(p => p.team_id).length : 0;
+  // Team reserves are on a team but pay per game, not the fee: left out of the target.
+  const seasonReserves = season ? getSeasonReservePlayerIds(season) : new Set();
+  const quotaPlayerCount = season ? players.filter(p => p.team_id && !seasonReserves.has(p.id)).length : 0;
   // And the quota-progress numerator has to match that same "season fee" framing — Papawis,
   // Marketplace, etc. are real money in but aren't the season fee, so counting them here would
   // show progress toward the target from payments that have nothing to do with it.
@@ -23557,7 +23562,9 @@ function buildTeamsIndex(season) {
   const champions = teamsChampions(teams);
   const reigning = champions.find(c => Number(c.season) <= Number(season)) || null;
   const upcoming = isCurrent ? getUpcomingGames(allGames) : [];
-  const active = getPlayersWithRatings('').filter(p => p.status === 'active');
+  // Team reserves are listed on a team but aren't counted in its size.
+  const reservesNow = liveReserveIds();
+  const active = getPlayersWithRatings('').filter(p => p.status === 'active' && !reservesNow.has(p.id));
   const dayLabel = ymd => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   const rows = order.map((row, i) => {
@@ -23807,6 +23814,7 @@ function buildTeamPage(team, viewerId) {
   const parsePos = raw => { try { return JSON.parse(raw || '[]'); } catch { return []; } };
   const pct = (m, x) => { const att = (m || 0) + (x || 0); return att > 0 ? (m / att) * 100 : null; };
   const teamUpper = String(team.name).toUpperCase();
+  const reserveIds = isCurrent ? liveReserveIds() : new Set();
   const roster = getPlayersWithRatings('')
     .filter(p => p.status === 'active' && String(p.team_name || '').toUpperCase() === teamUpper)
     .map(p => {
@@ -23819,18 +23827,19 @@ function buildTeamPage(team, viewerId) {
       } : null;
       const prevTeam = prevTeamOf[p.id];
       const isNew = prevSeason && prevTeam && String(prevTeam).toUpperCase() !== teamUpper;
-      const tag = headIds.has(p.id) ? 'Team head' : isNew ? `New · from ${prevTeam}` : awardTag(p.id);
+      const tag = reserveIds.has(p.id) ? 'Team reserve' : headIds.has(p.id) ? 'Team head' : isNew ? `New · from ${prevTeam}` : awardTag(p.id);
       const rings = ringSeasons[p.id] || [];
       return {
         id: p.id, name: displayPlayerName(p.name), num: p.number != null && p.number !== '' ? String(p.number) : '',
         pos: parsePos(p.positions).slice(0, 3).join(' · '), gp, v, tag, isNew: !!isNew,
-        ring: rings.length ? `Season ${rings.join(', ')} champion` : '',
+        ring: rings.length ? `Season ${rings.join(', ')} champion` : '', reserve: reserveIds.has(p.id),
       };
     })
-    .sort((a, b) => (b.v?.pts ?? -1) - (a.v?.pts ?? -1) || a.name.localeCompare(b.name));
+    .sort((a, b) => (a.reserve - b.reserve) || (b.v?.pts ?? -1) - (a.v?.pts ?? -1) || a.name.localeCompare(b.name));
   const back = lastChamp && lastChamp.teamId === team.id ? roster.filter(p => lastChamp.championIds.includes(p.id)).length : 0;
   const newCount = roster.filter(p => p.isNew).length;
-  const rosterSub = [`${roster.length} player${roster.length === 1 ? '' : 's'}`, back ? `${back} back from the title team` : '', newCount ? `${newCount} new` : ''].filter(Boolean).join(' · ');
+  const memberCount = roster.filter(p => !p.reserve).length, reserveCount = roster.length - memberCount;
+  const rosterSub = [`${memberCount} player${memberCount === 1 ? '' : 's'}${reserveCount ? ` + ${reserveCount} reserve` : ''}`, back ? `${back} back from the title team` : '', newCount ? `${newCount} new` : ''].filter(Boolean).join(' · ');
 
   // Schedule & results: the /games result cards for this season's games.
   const games = seasonTeamGames.filter(g => g.status === 'final' || g.status === 'complete');
@@ -25646,7 +25655,22 @@ app.post('/app/signup/click', requireApp, express.urlencoded({ extended: false }
 // (3 days before, on the day, 3 and 7 days late), flags a missed first payment for an admin
 // (the spot goes to the next player with one tap) and anything 14 days late. Paid = paid
 // toward the season since confirmation reaches what's due, within ₱100.
-import { planSchedule, paymentStatus, reminderDue, PLAN_LABEL, peso as signupPeso } from './lib/season-signup.js';
+import { planSchedule, firstPayday, paymentStatus, reminderDue, PLAN_LABEL, peso as signupPeso } from './lib/season-signup.js';
+
+// Team reserves (docs/agents/features/team-reserve-spec.md). A reserve is a confirmed sign-up
+// with role 'reserve': on a team, but no season fee, not one of the 48, and plays only when a
+// member is out. Per-game charges and call-ups come later; this is the price they're told.
+const reserveGameFee = () => Math.max(0, Math.round(Number(getSetting('reserve_game_fee', '536')) || 0));
+const isReserveSignup = s => s?.role === 'reserve';
+// A reserve's pay dates: the jersey only, on the first payday.
+const reserveSchedule = (confirmDay, jersey) => (jersey > 0 ? [{ due: firstPayday(confirmDay), amount: jersey, what: 'Jersey' }] : []);
+const reserveTerms = fee => `You play when a teammate is out, and pay ${signupPeso(reserveGameFee())} for each game you play, never more than ${signupPeso(fee)} for the season.`;
+// Players on a team as this season's reserve. The live rosters are the signup season's once
+// it has started, else the portal season's.
+function liveReserveIds() {
+  const season = getSetting('season_draft_status', '') === 'started' ? getSetting('signup_target_season', '') : getPortalCurrentSeason();
+  return season ? getSeasonReservePlayerIds(season) : new Set();
+}
 import { setSignupConfirmation, setSignupChargeIds, addPayReminderKey, setPaymentOverdue, getSignupsOnPlan, paidTowardSeasonSince } from './lib/portal-db.js';
 import { grantVoucher } from './lib/raffle.js';
 
@@ -25674,7 +25698,8 @@ function sendSignupConfirmation(signupId) {
   const jersey = signupJersey(signupKit(s), prices);
   const today = manilaTodayStr();
   const plan = PLAN_KEYS.includes(s.payment_plan) ? s.payment_plan : 'full';
-  const sched = planSchedule(plan, { confirmDay: today, jersey: jersey.total, fee: prices.fee });
+  const reserve = isReserveSignup(s);
+  const sched = reserve ? reserveSchedule(today, jersey.total) : planSchedule(plan, { confirmDay: today, jersey: jersey.total, fee: prices.fee });
   if (!setSignupConfirmation(s.id, { confirmedAt: Date.now(), payDates: sched })) return false;
   const ids = [];
   const charge = (amount, notes, category) => {
@@ -25683,10 +25708,21 @@ function sendSignupConfirmation(signupId) {
     ids.push(id);
   };
   if (jersey.total) charge(jersey.total, `Season ${s.season} jersey (${[jersey.topLabel, jersey.shortsLabel].filter(Boolean).join(' + ')})`, 'Equipment');
-  charge(prices.fee, `Season ${s.season} fee`, 'Season Fee');
+  if (!reserve) charge(prices.fee, `Season ${s.season} fee`, 'Season Fee');
   setSignupChargeIds(s.id, ids);
   setSeasonQuota(String(s.season), prices.fee);
   const lines = sched.map(p => `${payDayLabel(p.due)}: ${signupPeso(p.amount)}, ${p.what.toLowerCase()}`);
+  if (reserve) {
+    createNotification({ playerId: reg.player_id, type: 'signup_confirmed', title: `You’re a team reserve for Season ${s.season}`,
+      body: `${reserveTerms(prices.fee)}${sched[0] ? ` Jersey: ${signupPeso(sched[0].amount)} on ${payDayLabel(sched[0].due)}.` : ''}`, link: '/season-signup' });
+    if (reg.email) sendMail({ to: reg.email, ref: s.id, ...leagueNudgeEmail({
+      name: reg.full_name, subject: `You’re a team reserve for Season ${s.season}`, heading: 'You’re in as a reserve, {name}', label: `Season ${s.season}`,
+      lines: [reserveTerms(prices.fee), 'There’s no season fee.', ...(lines.length ? ['Your jersey:', ...lines] : [])],
+      cta: 'See your payments', url: `${liveUrl()}/season-signup`,
+    }), kind: 'season_confirmed' }).catch(e => console.error('[signup confirm] email failed:', e.message));
+    logSystem('season_confirmed', { signup_id: s.id, player_id: reg.player_id, role: 'reserve' });
+    return true;
+  }
   createNotification({ playerId: reg.player_id, type: 'signup_confirmed', title: `You’re in for Season ${s.season}`,
     body: `First payment: ${signupPeso(sched[0].amount)} on ${payDayLabel(sched[0].due)}. Miss it and your spot goes to the next player.`, link: '/season-signup' });
   if (reg.email) sendMail({ to: reg.email, ref: s.id, ...leagueNudgeEmail({
@@ -26848,6 +26884,45 @@ app.post('/admin/season/signups/:id/reject', requireAuth, express.json(), (req, 
   res.json({ ok: true });
 });
 
+// Member ↔ team reserve. Before the confirmation goes out this only changes what it will
+// charge. After it, the money follows: a new reserve's season fee is voided (the jersey stays),
+// a new member is charged the fee, due on the next first payday. The player gets a bell then.
+app.post('/admin/season/signups/:id/role', requireAuth, express.json(), (req, res) => {
+  const s = getSeasonSignupById(req.params.id);
+  if (!s) return res.status(404).json({ error: 'Not found' });
+  const role = req.body?.role === 'reserve' ? 'reserve' : 'member';
+  const reg = getRegistration(s.reg_id);
+  const name = displayPlayerName(reg?.full_name || '') || 'They';
+  if ((s.role || 'member') === role) return res.json({ ok: true, message: `${name} is already a ${role === 'reserve' ? 'reserve' : 'member'}.` });
+  setSignupRole(s.id, role);
+  if (s.confirmed_at && reg?.player_id) {
+    const by = currentAdminActor(req).name;
+    const fee = signupPrices().fee;
+    let ids = [], sched = [];
+    try { ids = JSON.parse(s.charge_tx_ids || '[]'); } catch {}
+    try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
+    const live = ids.map(id => getTransactionById(id)).filter(t => t && t.status === 'confirmed');
+    if (role === 'reserve') {
+      for (const t of live.filter(t => t.category === 'Season Fee')) voidTransaction(t.id, { reason: 'Made a team reserve: no season fee', by });
+      const jersey = live.filter(t => t.category !== 'Season Fee').reduce((n, t) => n + Number(t.amount || 0), 0);
+      setSignupPayDates(s.id, jersey > 0 ? [{ due: sched[0]?.due || firstPayday(manilaTodayStr()), amount: jersey, what: 'Jersey' }] : []);
+      createNotification({ playerId: reg.player_id, type: 'signup_confirmed', title: `You’re now a team reserve for Season ${s.season}`,
+        body: `Your season fee was taken off. ${reserveTerms(fee)}`, link: '/season-signup' });
+    } else if (!live.some(t => t.category === 'Season Fee')) {
+      const id = randomBytes(6).toString('hex');
+      const today = manilaTodayStr();
+      recordTransaction({ id, player_id: reg.player_id, amount: fee, type: 'charge', payment_method: '', date: today, status: 'confirmed', notes: `Season ${s.season} fee`, reference_no: '', season: String(s.season), category: 'Season Fee' });
+      setSignupChargeIds(s.id, [...ids, id]);
+      const due = firstPayday(today);
+      setSignupPayDates(s.id, [...sched, { due, amount: fee, what: 'Season fee' }]);
+      createNotification({ playerId: reg.player_id, type: 'signup_confirmed', title: `You’re now a member for Season ${s.season}`,
+        body: `The season fee of ${signupPeso(fee)} was added, due ${payDayLabel(due)}.`, link: '/season-signup' });
+    }
+  }
+  logSystem('season_role', { signup_id: s.id, player_id: reg?.player_id || '', role, by: currentAdminActor(req).name });
+  res.json({ ok: true, message: role === 'reserve' ? `${name} is now a team reserve.` : `${name} is now a member.` });
+});
+
 // Admin-only — see withdrawSeasonSignup's comment in lib/portal-db.js for why this isn't
 // self-service and doesn't touch the ledger. Atomically flips to 'withdrawn' and promotes
 // the earliest waitlisted signup for the same season, if one exists.
@@ -26971,8 +27046,11 @@ app.post('/admin/season/teams/save', requireAuth, express.json(), (req, res) => 
   for (const t of Array.isArray(teams) ? teams : []) {
     if (t.id && own.has(t.id) && String(t.name || '').trim()) upsertSeasonTeam(t.id, season, String(t.name).trim(), t.color || '#f59332', t.sort_order ?? 0);
   }
-  // Save roster assignments
-  saveSeasonRoster(season, (Array.isArray(assignments) ? assignments : []).filter(a => a && a.signup_id && own.has(a.team_id)));
+  // Save roster assignments. A team reserve always goes after the members, so it's never in
+  // the starting 5 (sort_order 1–5) however it was dragged.
+  const reserveSignups = String(season) === 'sandbox' ? new Set() : new Set(getSeasonSignups(season).filter(x => x.role === 'reserve').map(x => x.id));
+  const kept = (Array.isArray(assignments) ? assignments : []).filter(a => a && a.signup_id && own.has(a.team_id));
+  saveSeasonRoster(season, [...kept.filter(a => !reserveSignups.has(a.signup_id)), ...kept.filter(a => reserveSignups.has(a.signup_id))]);
   // Only the real season has a draft status; the sandbox must never touch it.
   if (String(season) !== 'sandbox') setSetting('season_draft_status', 'draft');
   res.json({ ok: true });
@@ -27216,19 +27294,21 @@ function buildChargeReviewRows(season) {
     const topAmount    = p.jersey_top_excluded    ? 0 : breakdown.topAmount;
     const shortsAmount = p.jersey_shorts_excluded ? 0 : breakdown.shortsAmount;
     const extraAmount  = Number(p.extra_charge_amount) || 0;
+    const reserve = p.role === 'reserve';
+    const fee = reserve ? 0 : quotaAmount;   // a team reserve pays per game, not the fee
     return {
-      signupId:  p.id,
+      signupId:  p.id, reserve,
       chargedAtConfirm: !!p.confirmed_at,
       name:      displayPlayerName(p.full_name),
       email:     p.email || '',
       playerId:  p.player_id || '',
       teamId:    p.assigned_team_id || '',
       jerseyTop: p.jersey_top || '', jerseyShorts: p.jersey_shorts || '', pockets: !!p.pockets,
-      quotaAmount,
+      quotaAmount: fee,
       topAmount, topExcluded: !!p.jersey_top_excluded, topFull: breakdown.topAmount,
       shortsAmount, shortsExcluded: !!p.jersey_shorts_excluded, shortsFull: breakdown.shortsAmount,
       extraAmount, extraLabel: p.extra_charge_label || '',
-      total: quotaAmount + topAmount + shortsAmount + extraAmount,
+      total: fee + topAmount + shortsAmount + extraAmount,
     };
   });
 
@@ -27363,12 +27443,14 @@ app.post('/admin/season/teams/start', requireAuth, express.json(), async (req, r
       if (row.topAmount)    parts.push('jersey top');
       if (row.shortsAmount) parts.push('shorts');
       if (row.extraAmount)  parts.push(row.extraLabel || (row.extraAmount < 0 ? 'discount' : 'add-on'));
-      const chargeNotes = `Season ${season} fee${parts.length ? ` (${parts.join(' + ')})` : ''}`;
+      const chargeNotes = row.reserve
+        ? `Season ${season} reserve: ${parts.join(' + ') || 'jersey'}`
+        : `Season ${season} fee${parts.length ? ` (${parts.join(' + ')})` : ''}`;
       recordTransaction({
         id: txId, player_id: row.playerId, amount: row.total, type: 'charge',
         payment_method: '', date: today, status: 'confirmed',
         notes: chargeNotes,
-        reference_no: '', season, category: 'Season Fee',
+        reference_no: '', season, category: row.reserve ? 'Equipment' : 'Season Fee',
       });
       notifyLedgerEvent({ playerId: row.playerId, type: 'charge', amount: row.total, notes: chargeNotes });
     }
@@ -27422,6 +27504,7 @@ app.post('/admin/season/teams/start', requireAuth, express.json(), async (req, r
       if (await sendMail({ to: p.email, ref: p.id, broadcastId: campaignId, ...seasonQualifiedEmail({
         name: p.full_name, season, teamName,
         quotaAmount: row?.quotaAmount || 0,
+        reserve: !!row?.reserve, reserveGameFee: reserveGameFee(), reserveCap: signupPrices().fee,
         topAmount: row?.topAmount || 0, jerseyTop: row?.jerseyTop || '',
         shortsAmount: row?.shortsAmount || 0, jerseyShorts: row?.jerseyShorts || '', pockets: !!row?.pockets,
         extraAmount: row?.extraAmount || 0, extraLabel: row?.extraLabel || '',
@@ -27469,6 +27552,7 @@ app.post('/admin/season-signups/:id/resend-season-email', requireAuth, express.j
       await sendMail({ to: reg.email, ref: signup.id, ...seasonQualifiedEmail({
         name: reg.full_name, season, teamName,
         quotaAmount: row?.quotaAmount || 0,
+        reserve: !!row?.reserve, reserveGameFee: reserveGameFee(), reserveCap: signupPrices().fee,
         topAmount: row?.topAmount || 0, jerseyTop: row?.jerseyTop || '',
         shortsAmount: row?.shortsAmount || 0, jerseyShorts: row?.jerseyShorts || '', pockets: !!row?.pockets,
         extraAmount: row?.extraAmount || 0, extraLabel: row?.extraLabel || '',
@@ -29021,6 +29105,7 @@ function buildTeamRosterView(team, rosterRows, liveTeams, allHeads) {
       isNew,
       isTraded,
       isHead:       !isNew && headPlayerIds.has(r.player_id),
+      isReserve:    r.role === 'reserve',
       jerseyTop:    r.jersey_top,
       jerseyShorts: r.jersey_shorts,
       jerseyName:   r.jersey_name,
@@ -29048,6 +29133,7 @@ function buildTeamRosterView(team, rosterRows, liveTeams, allHeads) {
       isNew:        p.isNew,
       isTraded:     p.isTraded,
       isHead:       p.isHead,
+      isReserve:    p.isReserve,
       jerseyTop:    p.jerseyTop,
       jerseyShorts: p.jerseyShorts,
       jerseyName:   p.jerseyName,

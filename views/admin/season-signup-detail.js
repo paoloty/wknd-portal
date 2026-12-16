@@ -8,6 +8,7 @@ import { escHtml } from '../layout.js';
 import { displayPlayerName } from '../utils.js';
 import { emailStatus, fmtAgo } from './email-status.js';
 import { pageHeader, breadcrumb, section, banner, badge, button, formCard, formSection, field } from './ui.js';
+import { roleItem } from './season-waitlist.js';
 
 const STATUS = { waitlisted: ['Waitlisted', 'amber'], confirmed: ['Confirmed', 'green'], rejected: ['Rejected', 'gray'], withdrawn: ['Withdrawn', 'red'] };
 const EMAIL_TONE = { complained: 'red', bounced: 'red', failed: 'red', delayed: 'amber', clicked: 'green', opened: 'green' };
@@ -55,7 +56,7 @@ function decisionBlock(s, f, seasonEmail) {
   return section({
     title: 'Decision',
     bodyHtml: panel(lines([
-      ['Status', badge(...(STATUS[s.status] || [s.status, 'gray']))],
+      ['Status', `${badge(...(STATUS[s.status] || [s.status, 'gray']))}${s.status === 'confirmed' && s.role === 'reserve' ? ` ${badge('Team reserve', 'blue')}` : ''}`],
       f.plan && ['Plan', esc(f.plan)],
       f.gamesMiss && ['Will miss', esc(f.gamesMiss === 'Not sure yet' ? 'Not sure yet' : `${f.gamesMiss} ${f.gamesMiss === '1' ? 'game' : 'games'}`)],
       (f.away.length || f.awayNote) && ['Away', `${esc(f.away.join(', ') || '')}${f.awayNote ? `<span class="asd-sub">${esc(f.awayNote)}</span>` : ''}`],
@@ -95,6 +96,10 @@ export function adminSignupDetailBody({ signup: s, form: f, isSuperAdmin = false
   const lateNote = started ? ' The season has already started: this charges, refunds and emails nobody. Handle those in the Ledger.' : '';
   const actions = [
     s.status !== 'confirmed' ? post('confirm', 'Confirm', { kind: 'primary' }, `data-done="Confirmed."${started ? ` data-confirm data-confirm-title="Confirm ${esc(name)}?" data-confirm-body="${esc(lateNote.trim())}" data-confirm-send="Confirm"` : ''}`) : '',
+    s.status === 'confirmed' ? (() => {
+      const r = roleItem(s, name);
+      return post('role', r.label, {}, `data-body="${esc(JSON.stringify(r.body))}" data-done="${esc(r.done)}" data-confirm data-confirm-title="${esc(r.confirm.title)}" data-confirm-body="${esc(r.confirm.body)}" data-confirm-send="${esc(r.confirm.send)}"`);
+    })() : '',
     s.status === 'confirmed' ? post('withdraw', 'Withdraw', { kind: 'danger' }, `data-done="Withdrawn." data-confirm data-confirm-title="Withdraw ${esc(name)}?" data-confirm-body="${esc(`This frees their spot and promotes the earliest waitlisted sign-up.${lateNote}`)}" data-confirm-send="Withdraw"`) : '',
     s.status !== 'rejected' ? post('reject', 'Reject', {}, `data-done="Rejected."${s.status === 'confirmed' ? ` data-confirm data-confirm-title="Reject ${esc(name)}?" data-confirm-body="${esc(`This takes them off their team.${lateNote}`)}" data-confirm-send="Reject"` : ''}`) : '',
   ].join('');

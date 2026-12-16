@@ -160,7 +160,7 @@ function chargeDrawer({ id, action, seasons, season, players = null, playerId = 
 export function adminLedgerBody({
   players = [], allPlayers = [], balMap = {}, lastActivityMap = {}, seasons = [], season = '', quota = 0,
   feePaidByPlayer = {}, pending = [], latestRefByPlayer = {}, collected = 0, colorById = {}, query = {}, open = null,
-  standingById = {}, remindedById = {}, overdueDays = 90, bannedIds = new Set(),
+  standingById = {}, remindedById = {}, overdueDays = 90, bannedIds = new Set(), reserveIds = new Set(),
 } = {}) {
   const sp = seasonParam(season);
   const rows = players.map(p => {
@@ -170,7 +170,7 @@ export function adminLedgerBody({
       bal: Number(b.balance) || 0, pending: Number(b.pending_count) || 0, ref: latestRefByPlayer[p.id] || '',
       fee: Number(feePaidByPlayer[p.id]) || 0, last: lastActivityMap[p.id] || '',
       quiet: standingById[p.id]?.quietDays || 0, overdue: !!standingById[p.id]?.overdue, reminded: remindedById[p.id]?.at || 0,
-      deadlinePassed: !!standingById[p.id]?.deadlinePassed, banned: bannedIds.has(p.id),
+      deadlinePassed: !!standingById[p.id]?.deadlinePassed, banned: bannedIds.has(p.id), reserve: reserveIds.has(p.id),
     };
   });
 
@@ -193,7 +193,7 @@ export function adminLedgerBody({
     // their reminder carries the suspension warning (lib/balance-reminders.js).
     { key: 'balance', label: 'Balance', num: true, sort: r => r.bal,
       cell: r => `<span class="aui-cell__stack"><span class="${balanceTone(r.bal)}">${escHtml(balanceText(r.bal))}</span>${r.overdue ? `<span class="aui-cell__sub aui-tone--red">No word in ${r.quiet} days</span>` : ''}</span>` },
-    season ? { key: 'fee', label: `Season ${season} fee`, phone: false, sort: r => r.fee, cell: r => feeCell(r.fee, quota) } : null,
+    season ? { key: 'fee', label: `Season ${season} fee`, phone: false, sort: r => r.fee, cell: r => (r.reserve ? '<span class="aui-muted">Reserve · per game</span>' : feeCell(r.fee, quota)) } : null,
     { key: 'pending', label: 'Pending', bare: true, sort: r => r.pending,
       cell: r => (r.pending ? `<span class="aui-cell__stack alg-pend">${badge(`${r.pending} to confirm`, 'amber')}${r.ref ? `<span class="aui-cell__sub">Ref ${escHtml(r.ref)}</span>` : ''}</span>` : '<span class="aui-muted alg-desk">—</span>') },
     { key: 'last', label: 'Last activity', phone: false, sort: r => r.last, cell: r => (r.last ? escHtml(fmtDate(r.last)) : '<span class="aui-muted">—</span>') },

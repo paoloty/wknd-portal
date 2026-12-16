@@ -54,6 +54,8 @@ function normalise(p, teams = []) {
     stayTeam: stayTeamId(p, teams),
     stayName: p.team_pref === 'stick' ? String(p.prev_team_name || '') : '',
     order: Number(p._order) || 0,
+    // A team reserve: listed last on the team, not counted in its size or averages.
+    reserve: p.role === 'reserve' && p.status === 'confirmed',
   };
 }
 
@@ -61,8 +63,8 @@ function normalise(p, teams = []) {
 // the pool and the × in a team.
 function playerItem(p, color, locked) {
   const sub = [p.pos || 'No position', p.sizes].filter(Boolean).join(' · ');
-  return `<li class="atb-p" data-id="${attr(p.id)}" data-name="${attr(p.name.toLowerCase())}" data-display="${attr(p.name)}" data-pos="${attr(p.primary)}" data-ovr="${p.ovr ?? ''}" data-off="${p.off ?? ''}" data-def="${p.def ?? ''}" data-real-team="${attr(p.realTeam)}"${p.stayTeam ? ` data-stay-team="${attr(p.stayTeam)}"` : ''}${p.custom ? ' data-custom' : ''}${locked ? '' : ' draggable="true"'}>
-    <span class="atb-p__main"${locked ? '' : ` role="button" tabindex="0" data-atb-move aria-haspopup="menu" aria-label="Move ${attr(p.name)} to…"`}>${avatar(p.name, color, { size: 32, playerId: p.playerId })}<span class="atb-p__who"><span class="atb-p__name"><span class="atb-p__n">${escHtml(p.name)}</span>${p.isNew ? '<span class="atb-new">NEW</span>' : ''}${p.custom ? '<span class="atb-new atb-added" title="Added by hand on the Sandbox">ADDED</span>' : ''}${p.stayName ? `<span class="atb-new atb-stay" title="Chose to stay with ${attr(p.stayName)}">STAY</span>` : ''}</span><span class="atb-p__sub">${escHtml(sub)}</span></span></span>
+  return `<li class="atb-p" data-id="${attr(p.id)}" data-name="${attr(p.name.toLowerCase())}" data-display="${attr(p.name)}" data-pos="${attr(p.primary)}" data-ovr="${p.ovr ?? ''}" data-off="${p.off ?? ''}" data-def="${p.def ?? ''}" data-real-team="${attr(p.realTeam)}"${p.stayTeam ? ` data-stay-team="${attr(p.stayTeam)}"` : ''}${p.custom ? ' data-custom' : ''}${p.reserve ? ' data-reserve' : ''}${locked ? '' : ' draggable="true"'}>
+    <span class="atb-p__main"${locked ? '' : ` role="button" tabindex="0" data-atb-move aria-haspopup="menu" aria-label="Move ${attr(p.name)} to…"`}>${avatar(p.name, color, { size: 32, playerId: p.playerId })}<span class="atb-p__who"><span class="atb-p__name"><span class="atb-p__n">${escHtml(p.name)}</span>${p.isNew ? '<span class="atb-new">NEW</span>' : ''}${p.custom ? '<span class="atb-new atb-added" title="Added by hand on the Sandbox">ADDED</span>' : ''}${p.stayName ? `<span class="atb-new atb-stay" title="Chose to stay with ${attr(p.stayName)}">STAY</span>` : ''}${p.reserve ? '<span class="atb-new atb-res" title="Team reserve: plays when a member is out, pays per game">RESERVE</span>' : ''}</span><span class="atb-p__sub">${escHtml(sub)}</span></span></span>
     <b class="atb-num atb-p__ovr">${p.ovr ?? '–'}</b><span class="atb-num atb-p__off">${p.off ?? '–'}</span><span class="atb-num atb-p__def">${p.def ?? '–'}</span>
     ${locked ? '' : `<button type="button" class="atb-icon atb-p__move" data-atb-move aria-haspopup="menu" tabindex="-1" aria-hidden="true">Move</button>
     <button type="button" class="atb-icon atb-p__out" data-atb-out aria-label="Send ${attr(p.name)} back to the pool">×</button>`}
@@ -79,15 +81,16 @@ function meters(players) {
 // A team keeps the order it was saved in (drag to reorder; the top 5 are the starting 5).
 // Players with no saved place (older rosters, auto-placed stayers) go after, best OVR first.
 function teamCard(team, players, locked) {
-  const sorted = players.slice().sort((a, b) => (a.order || Infinity) - (b.order || Infinity) || (b.ovr ?? -1) - (a.ovr ?? -1));
+  const sorted = players.slice().sort((a, b) => (a.reserve - b.reserve) || (a.order || Infinity) - (b.order || Infinity) || (b.ovr ?? -1) - (a.ovr ?? -1));
+  const members = players.filter(p => !p.reserve), reserves = players.length - members.length;
   const opts = locked ? '' : `<details class="aui-menu"><summary class="aui-menu__btn" aria-label="${attr(team.name)} options">⋯</summary><div class="aui-menu__list" role="menu">
       <button type="button" role="menuitem" class="aui-menu__item" data-atb-edit>Rename or recolour…</button>
       <div class="aui-menu__sep" role="separator"></div>
       <button type="button" role="menuitem" class="aui-menu__item is-danger" data-atb-remove>Remove team…</button>
     </div></details>`;
   return `<article class="atb-team" data-team-id="${attr(team.id)}" data-color="${attr(team.color)}" data-name="${attr(team.name)}" aria-label="${attr(team.name)}">
-    <div class="atb-team__head">${dot(team.color)}<b class="atb-team__name">${escHtml(team.name)}</b><span class="atb-team__count" data-count>${players.length} ${players.length === 1 ? 'player' : 'players'}</span>${opts}</div>
-    ${meters(players)}
+    <div class="atb-team__head">${dot(team.color)}<b class="atb-team__name">${escHtml(team.name)}</b><span class="atb-team__count" data-count>${members.length} ${members.length === 1 ? 'player' : 'players'}${reserves ? ` + ${reserves} reserve` : ''}</span>${opts}</div>
+    ${meters(members)}
     <ul class="atb-list" data-atb-zone="${attr(team.id)}">${sorted.map(p => playerItem(p, team.color, locked)).join('')}${locked ? '' : '<li class="atb-drop" aria-hidden="true"><span class="atb-drop__drag">Drop players here</span><span class="atb-drop__tap">No players yet. Use Move on a player.</span></li>'}</ul>
   </article>`;
 }

@@ -47,6 +47,7 @@ function rosterRow(p, teamColor, viewerIsHead) {
         ${p.isNew    ? `<span class="mt-badge mt-badge--new">NEW</span>` : ''}
         ${p.isTraded ? `<span class="mt-badge mt-badge--traded">TRADED</span>` : ''}
         ${p.isHead   ? `<span class="mt-badge mt-badge--head">TEAM HEAD</span>` : ''}
+        ${p.isReserve ? `<span class="mt-badge mt-badge--res">RESERVE</span>` : ''}
       </div>
       ${positions.length ? `<div class="mt-row__pos">${positions.map(escHtml).join(' · ')}</div>` : ''}
     </div>
@@ -63,7 +64,7 @@ const AV_REASONS = ['Injured', 'Work', 'Travel', 'Family', 'Other'];
 const AV_LABEL = { in: 'In', maybe: 'Maybe', out: 'Out' };
 const tc = s => escHtml(String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()));
 function availGame(v) {
-  const names = (rows, withNote) => rows.map(p => `<li>${escHtml(p.name)}${p.isMe ? ' (you)' : ''}${withNote && p.note ? ` <span class="av-note">${escHtml(p.note)}</span>` : ''}</li>`).join('');
+  const names = (rows, withNote) => rows.map(p => `<li>${escHtml(p.name)}${p.isMe ? ' (you)' : ''}${p.isReserve && !withNote ? ' (reserve)' : ''}${withNote && p.note ? ` <span class="av-note">${escHtml(p.note)}</span>` : ''}</li>`).join('');
   const grp = (k, label, withNote) => v.groups[k].length ? `<div class="av-grp"><b class="av-grp__h av-grp__h--${k}">${label} · ${v.groups[k].length}</b><ul>${names(v.groups[k], withNote)}</ul></div>` : '';
   const id = escHtml(v.gameId);
   return `<div class="card av-game" id="play-${id}" data-av-game="${id}">
@@ -196,6 +197,7 @@ export function myTeamPage({ notPublished = false, notAssigned = false, team = n
 .mt-badge--new { background: #22c55e18; color: #22c55e; border: 1px solid #22c55e33; }
 .mt-badge--traded { background: #3b82f618; color: #3b82f6; border: 1px solid #3b82f633; }
 .mt-badge--head { background: #f5933218; color: var(--amber); border: 1px solid #f5933233; }
+.mt-badge--res { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
 .mt-chip { font-size: 11px; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 3px 10px; white-space: nowrap; }
 .mt-chip--num { font-family: 'Saira Condensed', sans-serif; font-weight: 700; }
 .mt-chip--muted { color: var(--text-muted); font-weight: 500; }

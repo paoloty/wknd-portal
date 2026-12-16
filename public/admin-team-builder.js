@@ -105,9 +105,12 @@
     if (!root) return;
     var tlist = teams();
     var stats = tlist.map(function (t) {
-      var items = playersIn(t.querySelector('.atb-list'));
+      // Team reserves don't count toward a team's size or averages (they play when someone is out).
+      var all = playersIn(t.querySelector('.atb-list'));
+      var items = all.filter(function (li) { return !li.hasAttribute('data-reserve'); });
+      var res = all.length - items.length;
       var s = { name: t.getAttribute('data-name'), color: t.getAttribute('data-color'), count: items.length, ovr: avgOf(items, 'ovr'), off: avgOf(items, 'off'), def: avgOf(items, 'def'), items: items };
-      var c = t.querySelector('[data-count]'); if (c) c.textContent = items.length + (items.length === 1 ? ' player' : ' players');
+      var c = t.querySelector('[data-count]'); if (c) c.textContent = items.length + (items.length === 1 ? ' player' : ' players') + (res ? ' + ' + res + ' reserve' : '');
       ['ovr', 'off', 'def'].forEach(function (k) {
         var m = t.querySelector('[data-meter="' + k + '"]'); if (!m) return;
         m.querySelector('.atb-meter__fill').style.width = (s[k] || 0) + '%';

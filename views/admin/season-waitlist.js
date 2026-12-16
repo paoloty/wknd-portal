@@ -33,10 +33,26 @@ function rowMenu(s) {
   return [
     { label: 'Open sign-up', href: `/admin/season/signups/${s.id}` },
     s.status !== 'confirmed' ? { label: 'Confirm', post: post('confirm'), done: `Confirmed ${name}.` } : null,
+    // Team reserve: confirmed and on a team, no season fee (docs/agents/features/team-reserve-spec.md).
+    s.status === 'confirmed' ? roleItem(s, name) : null,
     s.status !== 'rejected' ? { label: 'Reject', post: post('reject'), done: `Rejected ${name}.`, ...(s.status === 'confirmed' ? { confirm: { title: `Reject ${name}?`, body: 'They come off any team they’re on.', send: 'Reject' } } : {}) } : null,
     s.status === 'confirmed' ? 'sep' : null,
     s.status === 'confirmed' ? { label: 'Withdraw', danger: true, post: post('withdraw'), done: `Withdrew ${name}.`, confirm: { title: `Withdraw ${name}?`, body: 'This frees their spot, and the earliest waitlisted player moves up. If they’ve already been charged, any refund or credit is yours to handle.', send: 'Withdraw' } } : null,
   ].filter(Boolean);
+}
+
+// Member ↔ team reserve. Once the confirmation has gone out the money moves too, so it asks first.
+export function roleItem(s, name) {
+  const toReserve = s.role !== 'reserve';
+  const sent = !!s.confirmed_at;
+  return {
+    label: toReserve ? 'Make team reserve' : 'Make member',
+    post: `/admin/season/signups/${s.id}/role`, body: { role: toReserve ? 'reserve' : 'member' },
+    done: toReserve ? `${name} is now a team reserve.` : `${name} is now a member.`,
+    confirm: toReserve
+      ? { title: `Make ${name} a team reserve?`, body: sent ? 'Their season fee is taken off (the jersey stays) and they get a bell. They pay per game they play instead.' : 'No season fee: they pay per game they play, and only the jersey when their confirmation goes out. They don’t count toward the 48.', send: 'Make reserve' }
+      : { title: `Make ${name} a member?`, body: sent ? 'The season fee is added to their balance, due on the next first payday, and they get a bell.' : 'They pay the season fee when their confirmation goes out, and count toward the 48.', send: 'Make member' },
+  };
 }
 
 // One poll: a row per answer with its count and share, and the split as a thin bar.
@@ -67,6 +83,9 @@ function prefByTeam(signups) {
 export function adminWaitlistBody({ sigSeason = '', signups = [], confirmedCount = 0, isSuperAdmin = false, query = {} } = {}) {
   const by = { waitlisted: 0, confirmed: 0, rejected: 0, withdrawn: 0 };
   for (const s of signups) by[s.status] = (by[s.status] || 0) + 1;
+  // Reserves are confirmed but not one of the 48: counted on their own.
+  by.reserves = signups.filter(s => s.status === 'confirmed' && s.role === 'reserve').length;
+  by.confirmed -= by.reserves;
   const stick = signups.filter(s => s.team_pref === 'stick').length, shuffle = signups.filter(s => s.team_pref === 'reshuffle').length;
   const yes = signups.filter(s => s.reshuffle_vote === 'yes').length, no = signups.filter(s => s.reshuffle_vote === 'no').length;
   const owing = signups.filter(s => s.has_balance && s.status === 'waitlisted').length;
@@ -79,6 +98,7 @@ export function adminWaitlistBody({ sigSeason = '', signups = [], confirmedCount
       { key: 'all', label: 'All', test: () => true },
       { key: 'waitlisted', label: 'Waitlisted', test: s => s.status === 'waitlisted' },
       { key: 'confirmed', label: 'Confirmed', test: s => s.status === 'confirmed' },
+      ...(by.reserves ? [{ key: 'reserves', label: 'Reserves', test: s => s.status === 'confirmed' && s.role === 'reserve' }] : []),
       { key: 'rejected', label: 'Rejected', test: s => s.status === 'rejected' },
       ...(by.withdrawn ? [{ key: 'withdrawn', label: 'Withdrawn', test: s => s.status === 'withdrawn' }] : []),
     ],
@@ -94,7 +114,7 @@ export function adminWaitlistBody({ sigSeason = '', signups = [], confirmedCount
       { key: 'pref', label: 'Team', sort: s => s.team_pref || '', cell: prefCell },
       { key: 'vote', label: 'Shuffle poll', phone: false, sort: s => s.reshuffle_vote || '', cell: s => (s.reshuffle_vote === 'yes' ? 'Yes' : s.reshuffle_vote === 'no' ? 'No' : '<span class="aui-muted">—</span>') },
       { key: 'balance', label: 'Balance', num: true, sort: s => (s.has_balance ? Number(s.balance_amt) : 0), cell: s => (s.has_balance ? `<span class="aui-tone--amber">Owes ${pesos(s.balance_amt)}</span>` : '<span class="aui-muted">—</span>') },
-      { key: 'status', label: 'Status', bare: true, sort: s => s.status, cell: s => badge(...(STATUS[s.status] || [s.status, 'gray'])) },
+      { key: 'status', label: 'Status', bare: true, sort: s => s.status, cell: s => (s.status === 'confirmed' && s.role === 'reserve' ? badge('Reserve', 'blue') : badge(...(STATUS[s.status] || [s.status, 'gray']))) },
     ],
     rowHref: s => `/admin/season/signups/${s.id}`,
     rowMenu,
@@ -114,7 +134,7 @@ export function adminWaitlistBody({ sigSeason = '', signups = [], confirmedCount
   ].join('');
 
   return `<div class="aui-page">
-    ${pageHeader({ title: `Sign-ups, Season ${sigSeason}`, sub: `${by.confirmed + by.waitlisted} in: ${by.confirmed} confirmed, ${by.waitlisted} waiting.`, actionsHtml: actions })}
+    ${pageHeader({ title: `Sign-ups, Season ${sigSeason}`, sub: `${by.confirmed + by.reserves + by.waitlisted} in: ${by.confirmed} confirmed${by.reserves ? `, ${plural(by.reserves, 'team reserve')}` : ''}, ${by.waitlisted} waiting.`, actionsHtml: actions })}
     ${needsYou(needs)}
     <div class="aui-cols">
       <div class="aui-cols__main">${grid}</div>

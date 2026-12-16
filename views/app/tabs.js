@@ -41,11 +41,11 @@ export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [
   ${other ? '' : availAsk(play)}
   ${upcoming.length ? `<div class="sec">Coming up</div><div class="group">${rows(upcoming)}</div>` : ''}
   ${results.length ? `<div class="sec">Season ${esc(season)} results</div><div class="group">${rows(results)}</div>` : ''}
-  <div class="sec">Roster · ${roster.length}</div>
+  <div class="sec">Roster · ${roster.filter(p => !p.isReserve).length}${roster.some(p => p.isReserve) ? ' + reserve' : ''}</div>
   <div class="group">${roster.map(p => `
     <a class="cell" href="${p.isMe ? '/app/me' : `/app/players/${encodeURIComponent(p.id)}?from=${esc(from)}`}">
       ${appAvatar({ playerId: p.id, initials: p.initials, ring: team.color, photoUrl: p.photoUrl })}
-      <span class="cell__t">${esc(p.name)}${p.isMe ? ' <span class="muted" style="font-weight:400">· You</span>' : ''}<small>${esc([p.positions, p.isHead ? 'Team head' : ''].filter(Boolean).join(' · ') || ' ')}</small></span>
+      <span class="cell__t">${esc(p.name)}${p.isMe ? ' <span class="muted" style="font-weight:400">· You</span>' : ''}<small>${esc([p.isReserve ? 'Reserve' : '', p.positions, p.isHead ? 'Team head' : ''].filter(Boolean).join(' · ') || ' ')}</small></span>
       <span class="num roster__no">${p.number !== '' ? `#${esc(p.number)}` : ''}</span>${chev}
     </a>`).join('')}</div>`;
 }
