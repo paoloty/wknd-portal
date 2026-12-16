@@ -101,7 +101,7 @@ function feeCard(d, { payFirst }) {
     <div class="sgn-fee__row"><span>New jersey top, paid first</span><b class="sgn-num">from ${peso(d.topPrice)}</b></div>
     <div class="sgn-fine">${payFirst
       ? 'Pay in full only this season. Down payment plans open again next season if you pay on time.'
-      : `Shorts ${peso(d.shortPrice)} and pockets ${peso(d.pocketsPrice)} are optional. NBA cut +${peso(d.cutPrice)}, sizes past XL +${peso(d.stepPrice)} per size. You can split the fee; the jersey is paid in your first payment.`}</div>
+      : `Shorts ${peso(d.shortPrice)} and pockets ${peso(d.pocketsPrice)} are optional. ${d.cutChoice === false ? 'Every top is NBA cut. Sizes' : `NBA cut +${peso(d.cutPrice)}, sizes`} past XL +${peso(d.stepPrice)} per size. You can split the fee; the jersey is paid in your first payment.`}</div>
   </div>`;
 }
 
@@ -301,7 +301,7 @@ function kitStep(x) {
     ${sizeGrid('jersey_top', x.sizes, x.sizeChart.top, d.jersey_top)}
     <div class="sgn-axis">Chest / length, inches. ${peso(p.topPrice)}. Sizes past XL: +${peso(p.stepPrice)} per size.</div>
     ${errMsg(x.errors, 'jersey_top')}
-    <div class="sgn-cut">${JERSEY_CUTS.map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked((d.jersey_cut || 'regular') === v)}><span><b>${esc(l)}</b><small>${v === 'nba' ? `+${peso(p.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>
+    ${p.cutChoice === false ? '<input type="hidden" name="jersey_cut" value="nba"><div class="sgn-axis">Every top is NBA cut.</div>' : `<div class="sgn-cut">${JERSEY_CUTS.map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked((d.jersey_cut || 'regular') === v)}><span><b>${esc(l)}</b><small>${v === 'nba' ? `+${peso(p.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>`}
   </section>
   <section class="sgn-q"${invalid(x.errors, 'jersey_shorts')}>
     <p class="sgn-qt">Shorts <small>Optional</small></p>

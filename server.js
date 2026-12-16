@@ -25344,16 +25344,17 @@ function signupPrices() {
   return {
     fee: n('season_quota_amount', 3750), topPrice: n('jersey_top_price', 550), shortPrice: n('jersey_short_price', 550),
     pocketsPrice: n('jersey_pockets_price', 100), cutPrice: n('jersey_nba_cut_price', 50), stepPrice: n('jersey_surcharge_step', 50),
+    cutChoice: jerseyCutChoiceOn(),
   };
 }
 function signupJersey(d, p = signupPrices()) {
   const b = computeJerseyBreakdown({
     topPrice: p.topPrice, shortPrice: p.shortPrice, jerseyTop: d.jersey_top || '', jerseyShorts: d.jersey_shorts || '',
-    pockets: !!d.pockets, pocketsPrice: p.pocketsPrice, surchargeStep: p.stepPrice, jerseyCut: d.jersey_cut, cutPrice: p.cutPrice,
+    pockets: !!d.pockets, pocketsPrice: p.pocketsPrice, surchargeStep: p.stepPrice, jerseyCut: jerseyCutOf(d.jersey_cut), cutPrice: p.cutPrice,
   });
   return {
     top: b.topAmount, shorts: b.shortsAmount, total: b.total,
-    topLabel: d.jersey_top ? `Top ${d.jersey_top}, ${d.jersey_cut === 'nba' ? 'NBA' : 'regular'} cut` : '',
+    topLabel: d.jersey_top ? `Top ${d.jersey_top}, ${jerseyCutOf(d.jersey_cut) === 'nba' ? 'NBA' : 'regular'} cut` : '',
     shortsLabel: d.jersey_shorts ? `Shorts ${d.jersey_shorts}${d.pockets ? ' + pockets' : ''}` : '',
   };
 }
@@ -25707,7 +25708,7 @@ import { setSignupConfirmation, setSignupChargeIds, addPayReminderKey, setPaymen
 import { grantVoucher } from './lib/raffle.js';
 
 // While shorts are off (jerseyShortsOn), they're not charged: sizes from the sign-up stay on file.
-const signupKit = s => ({ jersey_top: s.jersey_top, jersey_cut: s.jersey_cut, jersey_shorts: jerseyShortsOn() ? s.jersey_shorts : '', pockets: jerseyShortsOn() && s.pockets ? '1' : '' });
+const signupKit = s => ({ jersey_top: s.jersey_top, jersey_cut: jerseyCutOf(s.jersey_cut), jersey_shorts: jerseyShortsOn() ? s.jersey_shorts : '', pockets: jerseyShortsOn() && s.pockets ? '1' : '' });
 const confirmDayOf = s => new Date(Number(s.confirmed_at) + 8 * 3600000).toISOString().slice(0, 10);
 const payDayLabel = d => manilaFormat(Date.parse(`${d}T12:00:00+08:00`), { month: 'short', day: 'numeric' });
 const liveUrl = () => (process.env.LIVE_URL || 'https://wkndbasketball.com').replace(/\/$/, '');
@@ -27291,7 +27292,7 @@ app.get('/admin/season/teams/charge-preview', requireAuth, (req, res) => {
   const lines = players.map(p => {
     const total = quotaAmount + computeJerseyTotal({
       topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: jerseyShortsOn() ? p.jersey_shorts : '',
-      pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: p.jersey_cut, cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
+      pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: jerseyCutOf(p.jersey_cut), cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
     });
     grandTotal += total;
     return { name: p.full_name || '—', total: `₱${total.toLocaleString()}` };
@@ -27324,7 +27325,7 @@ function buildChargeReviewRows(season) {
   const rows = confirmed.map(p => {
     const breakdown = computeJerseyBreakdown({
       topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: jerseyShortsOn() ? p.jersey_shorts : '',
-      pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: p.jersey_cut, cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
+      pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: jerseyCutOf(p.jersey_cut), cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
     });
     const topAmount    = p.jersey_top_excluded    ? 0 : breakdown.topAmount;
     const shortsAmount = p.jersey_shorts_excluded ? 0 : breakdown.shortsAmount;
@@ -29155,7 +29156,7 @@ function buildTeamRosterView(team, rosterRows, liveTeams, allHeads) {
       // Jersey reconfirm: the admin Jerseys page and the forms (lib/jersey.js).
       extra: {
         playerId: r.player_id || '', regId: r.reg_id, ownNumber: r.jersey_number || '', heldNumber: !r.jersey_number ? (livePlayer?.number ?? '') : '',
-        lastNumber: livePlayer?.number ?? '', jerseyCut: r.jersey_cut || '', firstAskedAt: r.jersey_first_asked_at || 0, remindCount: r.jersey_remind_count || 0,
+        lastNumber: livePlayer?.number ?? '', jerseyCut: jerseyCutOf(r.jersey_cut), firstAskedAt: r.jersey_first_asked_at || 0, remindCount: r.jersey_remind_count || 0,
         updatedAt: r.jersey_updated_at || 0, updatedBy: r.jersey_updated_by || '', confirmedAt: r.confirmed_at || 0, chargeIds: r.charge_tx_ids || '[]',
         fullName: r.full_name || '', email: r.email || '',
       },
@@ -29361,6 +29362,10 @@ import { adminJerseysBody } from './views/admin/season-jerseys.js';
 // jersey_shorts_on ('1' once Talpulano has a shorts design; off, shorts are neither asked
 // for nor charged, and sizes from the sign-up stay on file).
 const jerseyShortsOn = () => getSetting('jersey_shorts_on', '') === '1';
+// Regular / NBA cut choice. Off (the default since 2026-12-17): every top is NBA cut, whatever the
+// sign-up said, so the price, the order CSV and every screen read 'nba' through jerseyCutOf.
+function jerseyCutChoiceOn() { return getSetting('jersey_cut_choice_on', '') === '1'; }
+function jerseyCutOf(cut) { return !jerseyCutChoiceOn() || cut === 'nba' ? 'nba' : ''; }
 const jerseyLocked = season => !!season && getSetting('jersey_locked_season', '') === String(season);
 const jerseyDeadline = () => getSetting('jersey_deadline', '');
 function jerseyPhaseFor(signup) {
@@ -29442,13 +29447,13 @@ function repriceSignupJersey(before, after, by) {
 function jerseyView(signup) {
   const { team, roster, me } = jerseyTeamFor(signup);
   const prices = signupPrices();
-  const pricing = { topPrice: prices.topPrice, surchargeStep: prices.stepPrice, cutPrice: prices.cutPrice };
+  const pricing = { topPrice: prices.topPrice, surchargeStep: prices.stepPrice, cutPrice: prices.cutPrice, cutChoice: prices.cutChoice };
   const chargeId = signup.confirmed_at ? signupJerseyChargeId(signup) : '';
   const charged = chargeId ? Number(getTransactionById(chargeId)?.amount) || 0 : 0;
   let sched = [];
   try { sched = JSON.parse(signup.pay_dates || '[]'); } catch {}
   const firstPay = signup.confirmed_at && sched[0] ? { amount: sched[0].amount, due: sched[0].due, dueLabel: payDayLabel(sched[0].due) } : null;
-  const d = { jersey_name: signup.jersey_name || '', jersey_number: signup.jersey_submitted_at ? (signup.jersey_number || '') : '', jersey_top: signup.jersey_top || '', jersey_cut: signup.jersey_cut === 'nba' ? 'nba' : '', size_ok: false };
+  const d = { jersey_name: signup.jersey_name || '', jersey_number: signup.jersey_submitted_at ? (signup.jersey_number || '') : '', jersey_top: signup.jersey_top || '', jersey_cut: jerseyCutOf(signup.jersey_cut), size_ok: false };
   const teamName = team?.name || '', teamKey = jerseyTeamKey(teamName);
   const price = charged || signupJersey({ jersey_top: d.jersey_top, jersey_cut: d.jersey_cut }, prices).total;
   const updated = signup.jersey_updated_at ? `Confirmed ${manilaFormat(signup.jersey_updated_at, { month: 'short', day: 'numeric' })}${String(signup.jersey_updated_by || '').startsWith('admin:') ? ' by an admin' : ''}` : '';
@@ -29468,7 +29473,7 @@ function saveJerseyRequest(signup, body = {}, { by = 'player' } = {}) {
   const shortsOn = jerseyShortsOn();
   const prefill = {
     jersey_name: cleanBackName(body.jersey_name), jersey_number: str(body.jersey_number).trim(), jersey_top: str(body.jersey_top),
-    jersey_cut: str(body.jersey_cut) === 'nba' ? 'nba' : '', size_ok: !!body.size_ok,
+    jersey_cut: jerseyCutOf(str(body.jersey_cut)), size_ok: !!body.size_ok,
     jersey_shorts: str(body.jersey_shorts), pockets: !!body.pockets, jersey_shorts_notes: str(body.jersey_shorts_notes).trim().slice(0, 200),
   };
   const fail = (error, field) => ({ error, field, prefill });
@@ -29581,7 +29586,7 @@ app.get('/admin/season/jerseys', requireAuth, (req, res) => {
   res.send(renderAdminPage(req, {
     title: 'Jerseys', currentPath: '/admin/season/jerseys',
     body: adminJerseysBody({
-      season, rows: jerseyAdminRows(season), query: req.query, deadline: jerseyDeadline(), locked: jerseyLocked(season), shortsOn: jerseyShortsOn(),
+      season, rows: jerseyAdminRows(season), query: req.query, deadline: jerseyDeadline(), locked: jerseyLocked(season), shortsOn: jerseyShortsOn(), cutChoice: jerseyCutChoiceOn(),
       published: getSetting('season_roster_published', '') === season, sizes: JERSEY_SIZES,
       fmt: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''),
       day: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric' }) : ''),
@@ -29593,6 +29598,10 @@ app.post('/admin/season/jerseys/settings', requireAuth, express.json(), (req, re
   if (req.body?.key === 'jersey_shorts_on') {
     setSetting('jersey_shorts_on', req.body.on ? '1' : '');
     return res.json({ ok: true, message: req.body.on ? 'Shorts on: players pick them and they’re charged.' : 'Shorts off.' });
+  }
+  if (req.body?.key === 'jersey_cut_choice_on') {
+    setSetting('jersey_cut_choice_on', req.body.on ? '1' : '');
+    return res.json({ ok: true, message: req.body.on ? 'Cut choice on: players pick regular or NBA cut.' : 'Cut choice off: every top is NBA cut.' });
   }
   const deadline = String(req.body?.deadline || '').trim();
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return res.status(400).json({ error: 'Pick a date for the deadline.' });

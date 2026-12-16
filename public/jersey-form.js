@@ -28,7 +28,7 @@
     var svg = q('[data-jb]'), keep = q('[data-jf-keep]'), priceEl = q('[data-jf-price]'), diffEl = q('[data-jf-diff]'), sizeOk = q('[data-jf-sizeok]');
     var taken = []; try { taken = JSON.parse(form.getAttribute('data-taken') || '[]'); } catch (e) {}
     var n = function (a) { return Number(form.getAttribute(a)) || 0; };
-    var checkedVal = function (name) { var i = form.querySelector('input[name="' + name + '"]:checked'); return i ? i.value : ''; };
+    var checkedVal = function (name) { var i = form.querySelector('input[name="' + name + '"]:checked') || form.querySelector('input[type="hidden"][name="' + name + '"]'); return i ? i.value : ''; };
     var clashWith = function (num) { for (var i = 0; i < taken.length; i++) if (norm(taken[i].number) === num) return taken[i]; return null; };
 
     function draw() {

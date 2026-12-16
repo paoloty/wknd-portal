@@ -69,7 +69,7 @@
     var BIG = ['2XL', '3XL', '4XL', '5XL'];
     var extra = function (s) { var i = BIG.indexOf(s); return i < 0 ? 0 : (i + 1) * num('data-step'); };
     var pockets = $('[data-sgn-pockets]', root);
-    function val(name) { var i = $('input[name="' + name + '"]:checked', root); return i ? i.value : ''; }
+    function val(name) { var i = $('input[name="' + name + '"]:checked', root) || $('input[type="hidden"][name="' + name + '"]', root); return i ? i.value : ''; }
     function update() {
       var top = val('jersey_top'), cut = val('jersey_cut'), shorts = val('jersey_shorts');
       var pk = pockets && $('input', pockets).checked;

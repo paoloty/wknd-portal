@@ -60,9 +60,9 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
       <p class="sgn-qt">Top size <small>Chest / length, inches</small></p>
       <div class="sgn-sz">${SIZES.map(s => `<label class="sgn-s"><input type="radio" name="jersey_top" value="${s}"${checked(top === s)}><span><b>${s}</b><small>${SIZE_CHART.top[s][0]} / ${SIZE_CHART.top[s][1]}</small></span></label>`).join('')}</div>
       ${err('jersey_top')}
-      <div class="sgn-cut">${[['', 'Regular cut'], ['nba', 'NBA cut']].map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked(cut === v)}><span><b>${l}</b><small>${v === 'nba' ? `+${peso(pricing.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>
-      <p class="sgn-axis">${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} per size.` : ''} Shorts come later, once the design is ready.</p>
-      <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-jf-sizeok>${top ? `${esc(top)}, ${cutLabel(cut).toLowerCase()}, is my size` : 'This is my size'}</span></label>
+      ${pricing.cutChoice === false ? '<input type="hidden" name="jersey_cut" value="nba">' : `<div class="sgn-cut">${[['', 'Regular cut'], ['nba', 'NBA cut']].map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked(cut === v)}><span><b>${l}</b><small>${v === 'nba' ? `+${peso(pricing.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>`}
+      <p class="sgn-axis">${pricing.cutChoice === false ? 'Every top is NBA cut. ' : ''}${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} per size.` : ''} Shorts come later, once the design is ready.</p>
+      <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-jf-sizeok>${top ? `${esc(top)}, ${cut === 'nba' ? 'NBA' : 'regular'} cut, is my size` : 'This is my size'}</span></label>
       ${err('size_ok')}
     </section>
     <div class="sgn-card jf-cost" aria-live="polite">

@@ -41,7 +41,7 @@ function numbersPanel(rows) {
   <p class="ajs-legend aui-muted"><span class="ajs-num">7</span> confirmed <span class="ajs-num is-held">23</span> held from last season, not confirmed <span class="ajs-num is-clash">5<small>×2</small></span> clash <span class="ajs-num is-missing">?</span> no number yet</p>`;
 }
 
-function editDrawer(r, sizes) {
+function editDrawer(r, sizes, cutChoice) {
   return drawer({
     id: `jedit-${r.signupId}`, eyebrow: `${r.team} · ${r.kind}`, title: r.name,
     bodyHtml: `<form id="jform-${attr(r.signupId)}" data-json-action="/admin/season-signups/${attr(r.signupId)}/jersey-details" data-done="Saved.">
@@ -49,15 +49,15 @@ function editDrawer(r, sizes) {
         ${field({ label: 'Back name', name: 'jersey_name', id: `jn-${r.signupId}`, value: r.backName, attrs: 'maxlength="12" autocapitalize="characters"' })}
         ${field({ label: 'Number', name: 'jersey_number', id: `jnum-${r.signupId}`, value: r.number || r.held, attrs: 'inputmode="numeric" maxlength="2"', help: r.held && !r.number ? `Held from last season: #${r.held}` : '' })}
         ${field({ label: 'Top size', name: 'jersey_top', id: `jt-${r.signupId}`, type: 'select', value: r.top, options: [['', 'Pick a size'], ...sizes.map(s => [s, s])] })}
-        ${field({ label: 'Cut', name: 'jersey_cut', id: `jc-${r.signupId}`, type: 'select', value: r.cut, options: [['', 'Regular'], ['nba', 'NBA']] })}
+        ${cutChoice ? field({ label: 'Cut', name: 'jersey_cut', id: `jc-${r.signupId}`, type: 'select', value: r.cut, options: [['', 'Regular'], ['nba', 'NBA']] }) : '<input type="hidden" name="jersey_cut" value="nba">'}
       </div>
-      <p class="aui-muted ajs-note">Saving marks their jersey confirmed, as changed by you. A size or cut change after confirmation moves their jersey charge and first payment.</p>
+      <p class="aui-muted ajs-note">Saving marks their jersey confirmed, as changed by you. A size${cutChoice ? ' or cut' : ''} change after confirmation moves their jersey charge and first payment.</p>
     </form>`,
     footerHtml: `<button type="submit" form="jform-${attr(r.signupId)}" class="aui-btn aui-btn--primary">Save</button>`,
   });
 }
 
-export function adminJerseysBody({ season, rows, query, deadline, locked, shortsOn, published, sizes, fmt, day }) {
+export function adminJerseysBody({ season, rows, query, deadline, locked, shortsOn, cutChoice = false, published, sizes, fmt, day }) {
   const total = rows.length, confirmed = rows.filter(r => r.confirmed).length;
   const notIn = rows.filter(r => !r.confirmed), clashes = rows.filter(r => r.clash === 'change');
   const unpaid = rows.filter(r => r.paid === false).length;
@@ -88,7 +88,8 @@ export function adminJerseysBody({ season, rows, query, deadline, locked, shorts
     ${field({ label: 'Deadline', name: 'deadline', type: 'date', value: deadline, help: 'Shown to players. The app asks before anything else in the last 2 days.' })}
     <button type="submit" class="aui-btn aui-btn--secondary">Save deadline</button>
   </form>
-  ${toggleRow({ label: 'Shorts', help: shortsOn ? 'On: players pick shorts and they’re charged.' : 'Off until Talpulano sends the shorts design. Not asked for, not charged; sizes from the sign-up stay on file.', name: 'jersey_shorts_on', on: shortsOn, post: '/admin/season/jerseys/settings', reload: true })}`;
+  ${toggleRow({ label: 'Shorts', help: shortsOn ? 'On: players pick shorts and they’re charged.' : 'Off until Talpulano sends the shorts design. Not asked for, not charged; sizes from the sign-up stay on file.', name: 'jersey_shorts_on', on: shortsOn, post: '/admin/season/jerseys/settings', reload: true })}
+  ${toggleRow({ label: 'Regular / NBA cut choice', help: cutChoice ? 'On: players pick regular or NBA cut.' : 'Off: every top is NBA cut. Players don’t see the choice.', name: 'jersey_cut_choice_on', on: cutChoice, post: '/admin/season/jerseys/settings', reload: true })}`;
 
   const views = [
     { key: 'all', label: 'Everyone', test: () => true },
@@ -124,6 +125,6 @@ export function adminJerseysBody({ season, rows, query, deadline, locked, shorts
   ${section({ title: 'Deadline and shorts', bodyHtml: settings })}
   ${section({ title: 'Numbers by team', bodyHtml: numbersPanel(rows) })}
   ${section({ title: 'Players', bodyHtml: grid })}
-  ${rows.map(r => editDrawer(r, sizes)).join('')}
+  ${rows.map(r => editDrawer(r, sizes, cutChoice)).join('')}
   <script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#jedit-"]');if(!a)return;e.preventDefault();var d=document.getElementById(a.getAttribute('href').slice(1));if(d){d.hidden=false;var f=d.querySelector('input');if(f)f.focus();}});</script>`;
 }

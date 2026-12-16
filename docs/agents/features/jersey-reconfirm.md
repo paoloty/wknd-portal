@@ -20,6 +20,9 @@ and cut, ticking that the size is theirs. One form for the app (`/app/jersey`) a
 - Returning players hold last season's number (or one a team head set) and keep it with one tap.
   When two share a number, a player who stayed on the team keeps it, then whoever confirmed
   first (`jerseyNumberPlan`); the rest must change. The admin page names them.
+- Every top is NBA cut (2026-12-17): the regular / NBA choice is off (`jersey_cut_choice_on`, a switch
+  on the Jerseys page). `jerseyCutOf` reads every stored cut as 'nba' while it's off, so prices, the CSV
+  and screens agree whatever the sign-up said.
 - Shorts are off (`jersey_shorts_on`) until Talpulano sends a design: not asked for, not
   charged (confirmation charges, Start Season review); sign-up sizes stay on file.
 - After confirmation, a size or cut change voids the jersey charge and posts one at the new
