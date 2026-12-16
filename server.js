@@ -25659,12 +25659,15 @@ import { planSchedule, firstPayday, paymentStatus, reminderDue, PLAN_LABEL, peso
 
 // Team reserves (docs/agents/features/team-reserve-spec.md). A reserve is a confirmed sign-up
 // with role 'reserve': on a team, but no season fee, not one of the 48, and plays only when a
-// member is out. Per-game charges and call-ups come later; this is the price they're told.
-const reserveGameFee = () => Math.max(0, Math.round(Number(getSetting('reserve_game_fee', '536')) || 0));
+// member is out. Per-game charges and call-ups come later; this is the price they're told:
+// the fee over 9 games, the middle of the 7 to 11 a team can play (6 + semi 1–2 + Finals 0–3), ₱420.
+const reserveGameFee = () => Math.max(0, Math.round(Number(getSetting('reserve_game_fee', '420')) || 0));
 const isReserveSignup = s => s?.role === 'reserve';
 // A reserve's pay dates: the jersey only, on the first payday.
 const reserveSchedule = (confirmDay, jersey) => (jersey > 0 ? [{ due: firstPayday(confirmDay), amount: jersey, what: 'Jersey' }] : []);
-const reserveTerms = fee => `You play when a teammate is out, and pay ${signupPeso(reserveGameFee())} for each game you play, never more than ${signupPeso(fee)} for the season.`;
+const reserveTerms = fee => `You play when a teammate is out and pay ${signupPeso(reserveGameFee())} for each game you play, never more than ${signupPeso(fee)} for the season. ${reserveRateWhy(fee)}`;
+// Why the per-game rate is what it is, for the reserve (Fable check 2026-12-16: about what a member pays a game).
+const reserveRateWhy = fee => `A team plays 7 to 11 games: 6 in the regular season, then 1 to 5 in the playoffs. Your rate is the ${signupPeso(fee)} season fee spread over 9, the middle of that, which is about what a member pays a game. Once your games reach ${signupPeso(fee)}, the rest are free.`;
 // Players on a team as this season's reserve. The live rosters are the signup season's once
 // it has started, else the portal season's.
 function liveReserveIds() {
