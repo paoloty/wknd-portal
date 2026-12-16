@@ -6337,6 +6337,8 @@ import { appRatePage } from './views/app/rate.js';
 import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover, appPollsPage } from './views/app/poll.js';
+import { newFacesBar } from './views/app/new-faces.js';
+import { addNewFaceWelcome, getNewFaceWelcomesFrom, countNewFaceWelcomes } from './lib/portal-db.js';
 import { appJerseyPage, appJerseyBar, appJerseyCard } from './views/app/jersey.js';
 import { appIntroPage } from './views/app/intro.js';
 import { appComparePage, appComparePickPage } from './views/app/compare.js';
@@ -6362,7 +6364,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/jersey.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -6895,6 +6897,71 @@ const appJerseyBarFor = me => {
 const sendTab = (res, me, opts) => sendApp(res, { ...opts, body: (opts.bare || !me?.playerId ? '' : appSuspendedBar(suspensionStanding(me.playerId)) + appLockedBar(pwLockedSlotFor(me.playerId)) + (opts.tab === 'me' && /^Jersey/.test(opts.title || '') ? '' : appJerseyBarFor(me))) + (opts.body || ''), badges: { ...appBadges(me), unread: me.unread }, who: appWho(me) });
 const closeLabel = ms => manilaFormat(ms, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
+// ── New faces: Home's stories bar (mockup claude.ai/artifact/FTHLgWh45251xVPWDLNWhM, A) ──
+// First-season players: active, on a team, with a photo, and no games in an earlier season
+// (the /players Rookie rule). On from the moment teams are set (Start Season) until
+// NEW_FACES_DAYS after the season's first game; new_faces_enabled switches it off. Faces only
+// from players' own photos, never sign-up game faces (those stay private). Memoised a minute.
+const NEW_FACES_DAYS = 21;
+const newFacesOn = () => getSetting('new_faces_enabled', '1') !== '0';
+let newFacesMemo = { at: 0, val: null };
+function newFacesData() {
+  if (!newFacesOn()) return null;
+  if (Date.now() - newFacesMemo.at < 60e3) return newFacesMemo.val;
+  const season = Number(getPortalCurrentSeason()) || 0;
+  let val = null;
+  if (season) {
+    const firstDay = getAllGames().filter(g => Number(g.season) === season && g.game_type !== 'playoff' && isPlayedGame(g))
+      .map(g => gameYmd(g.date)).filter(Boolean).sort()[0];
+    if (!firstDay || manilaTodayStr() <= addDaysYmd(firstDay, NEW_FACES_DAYS)) {
+      const before = new Set(getPlayerSeasonTotalsLite().filter(r => Number(r.season) < season).map(r => r.player_id));
+      const teams = getAllTeams(), teamOf = new Map(teams.map(t => [t.id, t]));
+      const posOf = p => { try { return JSON.parse(p.positions || '[]'); } catch { return []; } };
+      const all = getAllPlayers().filter(p => p.status !== 'inactive' && teamOf.has(p.team_id) && !before.has(p.id));
+      const faces = all.filter(p => p.picture_url).map(p => {
+        const t = teamOf.get(p.team_id), full = displayPlayerName(p.name || '');
+        const first = p.first_name || full.split(' ')[0] || '', last = String(p.last_name || full.split(' ').slice(1).join(' ')).toUpperCase();
+        return { pid: p.id, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
+          positions: posOf(p).slice(0, 3).join(' · '), intro: String(p.writeup || '').trim(),
+          thumb: playerPhotoUrl(p.id, 192), photo: playerPhotoUrl(p.id) };
+      }).sort((a, b) => a.teamOrder - b.teamOrder || a.first.localeCompare(b.first));
+      // Who's new but has no photo yet: they see an "Add photo" bubble instead of their own face.
+      const noPhoto = new Set(all.filter(p => !p.picture_url).map(p => p.id));
+      if (faces.length || noPhoto.size) val = { season: String(season), faces, noPhoto };
+    }
+  }
+  newFacesMemo = { at: Date.now(), val };
+  return val;
+}
+// The bar for this viewer: their welcomes already sent, and the Add photo bubble if it's them.
+function appNewFacesFor(me) {
+  const nf = newFacesData();
+  if (!nf || (!nf.faces.length && !nf.noPhoto.has(me.playerId))) return '';
+  return newFacesBar({ faces: nf.faces, meId: me.playerId, welcomed: me.playerId ? getNewFaceWelcomesFrom(nf.season, me.playerId) : new Set(),
+    addPhoto: nf.noPhoto.has(me.playerId), season: nf.season });
+}
+// Welcome (the story's button; site route, so the site can use it too). One per pair a season;
+// the bell (and push) groups them: "Carl and 2 others welcomed you".
+app.post('/new-faces/:pid/welcome', express.json(), (req, res) => {
+  const from = req.session?.playerPlayerId;
+  if (!from) return res.status(401).json({ error: 'Log in to welcome them.' });
+  if (req.session.impersonating) return res.status(403).json({ error: 'Viewing as a player: nothing is sent.' });
+  const nf = newFacesData();
+  const face = nf?.faces.find(f => f.pid === req.params.pid);
+  if (!face) return res.status(404).json({ error: 'They’re not in New faces any more.' });
+  if (face.pid === from) return res.status(400).json({ error: 'That’s you.' });
+  if (addNewFaceWelcome(nf.season, face.pid, from)) {
+    const by = getPlayerById(from), name = displayPlayerName(by?.name || '').split(' ')[0] || 'Someone';
+    const n = countNewFaceWelcomes(nf.season, face.pid), link = `/players/${face.pid}`;
+    const title = n > 1 ? `${name} and ${n - 1} other${n > 2 ? 's' : ''} welcomed you` : `${name} welcomed you to WKND Basketball`;
+    const body = `Your first season. Say hi on game day.`;
+    const open = findUnreadNotification(face.pid, 'welcome_reaction', link);
+    if (open) refreshNotification(open.id, { title, body, actorId: from });
+    else createNotification({ playerId: face.pid, type: 'welcome_reaction', title, body, link, actorId: from });
+  }
+  res.json({ ok: true });
+});
+
 // ── Home: the feed ──
 app.get('/app', requireApp, (req, res) => {
   const me = appMe(req);
@@ -6922,7 +6989,7 @@ app.get('/app', requireApp, (req, res) => {
       latest: last ? { name: bkPerson(last.player_id).name.split(' ')[0], body: !last.body && last.card ? (last.card.startsWith('pw:') ? 'shared a Papawis run' : 'shared a Who wins? game') : last.body.length > 80 ? `${last.body.slice(0, 80)}…` : last.body } : null };
   }
   sendTab(res, me, { title: 'WKND', tab: 'home', body: (promo?.popup ? appSignupPopup({ ...promo, ...signupPromoDetail(req, promo) }) : '') + (poll ? appPollTakeover({ poll, total: getLeaguePollVotes(poll.id).length, asked: pollPick.asked }) : '') + appHomeFeedPage({
-    header: homeHeader({ phase: appPhase(), unread: me.unread, bk }) + barkadahanCard(bk),
+    header: homeHeader({ phase: appPhase(), unread: me.unread, bk }) + appNewFacesFor(me) + barkadahanCard(bk),
     setupHtml: setupCard(setup), installHtml: installCard, promoHtml: appJerseyCardFor(me) + (promo ? appSignupCard({ ...promo, resume: signupResume(req, promo.season) }) : ''),
     todos, pinned: !pin ? null : /^gf:/.test(pin.ref || '') ? { ...gameFaceFeedItem(pin.ref.slice(3), me, true), social: appSocialFor([pin.ref], me.playerId)?.[pin.ref] || null }
       : { ...appAnnItem(pin, true), social: appSocialFor([`ann:${pin.id}`], me.playerId)?.[`ann:${pin.id}`] || null }, rail,
@@ -11876,6 +11943,9 @@ function appLinkFor(link = '') {
   if (path === '/' || path === '') return '/app';
   // Can you play? (#play-<gameId>): that game's Who's playing, where the answer sits on top.
   if (/^\/my-team\/?$/.test(path)) { const pg = /#play-([A-Za-z0-9_-]+)$/.exec(link); return pg ? `/app/team/play/${pg[1]}` : '/app/team'; }
+  // A player's page (the New faces welcome bell): their app profile.
+  const pl = /^\/players\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  if (pl) return `/app/players/${pl[1]}`;
   if (/^\/me\/conduct\b/.test(path)) return '/app/conduct';
   if (/^\/me\b/.test(path)) return '/app/me';
   if (/^\/settle-balance/.test(path)) return '/app/settle';
@@ -14417,6 +14487,7 @@ app.get('/admin/site', requireAuth, (req, res) => {
     { type: 'toggle', key: 'game_ratings_enabled', value: flag('game_ratings_enabled'), label: 'Rate your game', sub: `After each Papawis run and league game, players rate the court and the players they played with: "Would you play with them again?" plus tags. Bell for everyone who played. See Ratings in this menu.` },
     { type: 'toggle', key: 'game_rate_email_enabled', value: flag('game_rate_email_enabled', '1'), label: 'Rate your game email', sub: 'One email per game with one-tap links (inside the Papawis tab email for players who owe). Players can unsubscribe from just this email.' },
     { type: 'text', key: 'game_rate_court_reask_days', value: getSetting('game_rate_court_reask_days', '30'), placeholder: '30', label: 'Ask about a court again after (days)', sub: 'A player who rated a court is not asked about it again until this many days later.' },
+    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players with a photo, from Start Season until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
     { type: 'toggle', key: 'reg_open', value: flag('reg_open'), label: 'Join banner', sub: 'The "Join the community" registration band for logged-out visitors: on the homepage and as a small banner on other pages.' },
   ], { title: 'Site-wide' }) + settingsPanel([
     { type: 'toggle', key: 'mega_menu_enabled', value: flag('mega_menu_enabled'), label: 'Mega menu', sub: 'Desktop header: Stats and Awards open as full-width panels instead of small dropdowns. Phones always use the side drawer.' },
@@ -14481,7 +14552,7 @@ app.post('/admin/site/settings', requireAuth, express.json(), (req, res) => {
     // Auto-nudges (lib/broadcast.js): one switch per feature page.
     'picks_auto_remind', 'mvp_podium_auto_remind', 'posts_notify_on_publish', 'polls_notify_on_open', 'season_auto_nudges',
     ...AWARD_SECTION_KEYS.map(k => `award_show_${k}`),
-    'reg_open',
+    'reg_open', 'new_faces_enabled',
     'gcash_name', 'gcash_number', 'gcash_qr_payload',
     'app_open', 'app_beta', 'app_require_install',
     // Barkadahan's switch (super admins only, below; its page is too).

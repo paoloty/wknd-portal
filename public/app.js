@@ -916,6 +916,7 @@
     initSettle();
     initRate();
     initIntro();
+    initNewFaces();
     initCompare();
     initJersey();
     initBallot();
@@ -2174,6 +2175,120 @@
   // ════ Your intro (views/app/intro.js) ════
   // A counter in the box's corner, starter chips that add the start of a sentence, and Save
   // posts to the site's own POST /me/writeup (same 500 cap), then back where it came from.
+  // ════ New faces (views/app/new-faces.js): Home's stories bar ════
+  // A face opens the viewer at that player; Play all at the first one not seen yet. Tap right
+  // for next, left for back, hold to pause, swipe down or ✕ to close. Each slide runs 6 s, unless
+  // Reduce Motion is on (then only taps move it). Seen players are kept on this phone (capped).
+  var NF_SEEN = 'wknd-nwf-seen', NF_MS = 6000;
+  function nfSeen() { try { return JSON.parse(localStorage.getItem(NF_SEEN) || '[]'); } catch (e) { return []; } }
+  function initNewFaces() {
+    var root = $('main.app [data-nwf]');
+    var open = $('body > .nwf-view:not([hidden])');
+    // A quiet refresh of Home while a story is up: keep the one on screen.
+    if (open) { if (root) { var dup = $('[data-nwf-view]', root); if (dup) dup.remove(); } return; }
+    $$('body > .nwf-view').forEach(function (v) { v.remove(); });
+    document.documentElement.classList.remove('nwf-lock');
+    if (!root || root._bound) return;
+    root._bound = true;
+    var view = $('[data-nwf-view]', root);
+    if (!view) return;
+    var slides = $$('[data-nwf-slide]', view), bars = $$('.nwf-view__bars span', view), count = $('[data-nwf-count]', view);
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var cur = -1, started = 0, held = 0, pausedAt = 0, raf = 0, opener = null, downAt = 0, downY = null;
+
+    function load(i) { var s = slides[i], img = s && $('img[data-src]', s); if (img) { img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); } }
+    function markSeen(pid) {
+      var s = nfSeen();
+      if (s.indexOf(pid) < 0) { s.push(pid); if (s.length > 300) s = s.slice(-300); try { localStorage.setItem(NF_SEEN, JSON.stringify(s)); } catch (e) {} }
+      var b = $('.nwf__b[data-nwf-pid="' + pid + '"]', root); if (b) b.classList.add('is-seen');
+    }
+    function paint() {
+      raf = 0;
+      if (cur < 0) return;
+      if (pausedAt) return; // resume() starts it again
+      var p = still ? 1 : Math.min(1, (Date.now() - started - held) / NF_MS);
+      bars[cur].style.setProperty('--p', (p * 100).toFixed(1) + '%');
+      if (p >= 1 && !still) return go(cur + 1);
+      if (!still) raf = requestAnimationFrame(paint);
+    }
+    function go(i) {
+      if (i >= slides.length) return close();
+      i = Math.max(0, i);
+      if (cur >= 0) slides[cur].hidden = true;
+      cur = i; started = Date.now(); held = 0; pausedAt = 0;
+      slides[i].hidden = false; load(i); load(i + 1);
+      bars.forEach(function (b, k) { b.className = k < i ? 'is-past' : k === i ? 'is-now' : ''; b.style.removeProperty('--p'); });
+      count.textContent = (i + 1) + ' of ' + slides.length;
+      markSeen(slides[i].getAttribute('data-nwf-pid'));
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(paint);
+    }
+    function show(i, from) {
+      opener = from || null;
+      document.body.appendChild(view);
+      view.hidden = false;
+      document.documentElement.classList.add('nwf-lock');
+      go(i);
+      var x = $('[data-nwf-close]', view); if (x) x.focus({ preventScroll: true });
+    }
+    function close() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; cur = -1;
+      slides.forEach(function (s) { s.hidden = true; });
+      view.hidden = true;
+      document.documentElement.classList.remove('nwf-lock');
+      if (root.isConnected) root.appendChild(view); else view.remove();
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    }
+    function pause() { if (!pausedAt) pausedAt = Date.now(); }
+    function resume() { if (pausedAt) { held += Date.now() - pausedAt; pausedAt = 0; if (!raf && cur >= 0) raf = requestAnimationFrame(paint); } }
+
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-nwf-open]');
+      if (b) return show(Number(b.getAttribute('data-nwf-open')) || 0, b);
+      if (e.target.closest('[data-nwf-all]')) {
+        var seen = nfSeen(), first = 0;
+        for (var k = 0; k < slides.length; k++) if (seen.indexOf(slides[k].getAttribute('data-nwf-pid')) < 0) { first = k; break; }
+        show(first, e.target.closest('[data-nwf-all]'));
+      }
+    });
+    // Hold to pause; a long hold isn't a tap. Swipe down closes.
+    view.addEventListener('pointerdown', function (e) { if (e.target.closest('.nwf-s__card, .nwf-view__top')) return; downAt = Date.now(); downY = e.clientY; pause(); });
+    view.addEventListener('pointerup', function (e) {
+      if (downY !== null && e.clientY - downY > 80) { downY = null; return close(); }
+      downY = null; resume();
+    });
+    view.addEventListener('pointercancel', function () { downY = null; resume(); });
+    view.addEventListener('click', function (e) {
+      if (cur < 0) return; // closed by the swipe that ended on this tap
+      if (e.target.closest('[data-nwf-close]')) return close();
+      var tap = e.target.closest('[data-nwf-prev], [data-nwf-next]');
+      if (tap) { if (Date.now() - downAt > 350) return; return go(cur + (tap.hasAttribute('data-nwf-next') ? 1 : -1)); }
+      // View profile: close first, then the app opens the profile.
+      if (e.target.closest('a[href]')) return close();
+      var w = e.target.closest('[data-nwf-welcome]');
+      if (!w || w.disabled || w._busy) return;
+      if (!navigator.onLine) return toast('No connection. Nothing was sent.', 'err');
+      w._busy = true; w.disabled = true; pause();
+      postJson('/new-faces/' + encodeURIComponent(w.getAttribute('data-nwf-welcome')) + '/welcome', {}).then(function () {
+        w._busy = false; w.classList.add('btn--ghost', 'is-done');
+        w.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Welcomed</span>';
+        pages = {}; // Home's copy still shows Welcome
+        resume();
+      }, function (err) {
+        w._busy = false; w.disabled = false; resume();
+        toast(err && err.message && err.message !== 'failed' ? err.message : 'That didn’t send. Try again.', 'err');
+      });
+    });
+    view.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') go(cur + 1);
+      else if (e.key === 'ArrowLeft') go(cur - 1);
+    });
+    // The app went to the background: stop the clock.
+    document.addEventListener('visibilitychange', function () { if (cur < 0) return; if (document.hidden) pause(); else resume(); });
+  }
+
   function initIntro() {
     var form = $('[data-it-form]');
     if (!form || form._bound) return;
