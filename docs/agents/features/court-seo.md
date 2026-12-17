@@ -68,6 +68,22 @@ The strategy adjusts itself once a month, on the first SEO run of the month (`se
 
 Not tested against the live API at build time (the local key had expired): the first real run is the one to watch.
 
+## Autopilot (2026-12-17)
+
+Paolo asked for the SEO agent to run without him and to fix its own errors. Pure parts in `lib/seo-autopilot.js` (tests: test/seo-autopilot.test.js); the jobs are in server.js next to the other SEO jobs.
+
+- **More pages it may write**: the monthly review may now set the search title and description of the city pages (`/courts/makati`, `/pasig`, `/mandaluyong`) and `/papawis`, not just court pages (`COPY_KINDS`). Those are stored as `seo_overrides` rows, the same rows `/admin/seo` uses; a title typed there by a person locks the page. Facts per page: `seoCityFacts`, `seoPapawisFacts`. Same checks as courts. The homepage, `/join` and About stay human.
+- **Rolling page limit**: at most `pages` pages changed in any 28 days (not "3 a month"); the prompt's LIMITS line says how many are left.
+- **Self-fixing** (daily, `seoSelfHeal`): a page whose check fails (not a network blip) loses our title/description at once, not after 28 days. A target whose page has been 404/410/noindex two checks running is paused (setting `seo_paused_targets`) and comes back when the page works.
+- **Venue links** are checked every Monday on every live court (was monthly). A link that fails twice is hidden on the page (`info.links_hidden`), shown again when it loads.
+- **Venue facts**: a changed rate or phone that the watcher reads the same on two Mondays (5+ days apart, not a big jump) applies by itself (`factSeenTwice`); a big jump still waits for Paolo.
+- **Retries**: a failed step reruns up to twice that day, 2 hours apart (`seo_retry`). The monthly review retries on the next 2 days if Claude fails.
+- **Early review**: two or more goal targets slipping, 14+ days after the last review, once a month (`earlyReviewReason`).
+- **Diagnosis** (`seoDiagnose`, switch `seo_diagnose_enabled`): a new failed page check or step gets one Claude call (Opus 5.5, medium effort) with the evidence (status and head of the page, check history, recent changes, the step's code) and comes back as cause, fix and who acts (wait / code / owner / Google). At most 3 a day; a problem already diagnosed in the last 30 days is skipped. It never edits code.
+- **Quarterly tuning** (`seoRunTuning`, switch `seo_tuning_enabled`, first run of Jan/Apr/Jul/Oct, or "Tune now"): Claude (high effort) reads the record (clicks by month, targets and how they did, every change and its outcome, past reviews) and may move the rotation numbers, the lock and the page limit, one step each, inside fixed bounds (`TUNING`). Stored in `seo_rules_json`; "Reset" puts the defaults back.
+- **Review memory**: the review prompt carries its last three summaries and findings ("YOUR EARLIER REVIEWS").
+- **Email**: no longer daily by default (`seo_email_daily` '0'). Sent on Mondays, after the review or tuning, when something was fixed, or when an alert is new since the last email (`seo_alert_keys`; subject "SEO · needs a look"). The "Google hasn't indexed" line comes once a month per page (`seo_index_reminded`), since only Paolo can press Request indexing.
+
 ## Main pages (reset 2026-11-11)
 
 `/`, Gameville Central Park, Activate Hoop Arena, Delta Sports Arena. Gameville has the most searches (1,132 a quarter for its bare name, at #10.5), Activate converts best, Delta is small but winnable.

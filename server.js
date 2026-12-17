@@ -232,9 +232,10 @@ import { adminReachComposeBody, adminReachSentBody } from './views/admin/reach.j
 import { leagueNudgeEmail, raffleWinnerEmail } from './lib/mailer.js';
 import { seoReportEmail, courtReportEmail } from './lib/mailer.js';
 import { gscConfigured, gscSearchAnalytics, gscInspectUrl } from './lib/seo-gsc.js';
-import { buildSeoReport, checkPageHtml, SEO_PAGES } from './lib/seo-report.js';
+import { buildSeoReport, checkPageHtml, SEO_PAGES, seoClicks } from './lib/seo-report.js';
 import { getSeoTargets, getAllSeoTargets, getSeoTarget, addSeoTarget, retireSeoTarget, setSeoTargetGoal } from './lib/seo-targets.js';
-import { planRotation, checkReviewActions, copyProblems, judgeChange, judgeWindows, buildReviewPrompt, REVIEW_SYSTEM, REVIEW_TOOL, CHANGE_LOCK_DAYS, LIVE_STATES, addSeoAction, getSeoActions, getSeoAction, setSeoActionState, lastSeoActionAt } from './lib/seo-strategy.js';
+import { planRotation, checkReviewActions, copyProblems, judgeChange, judgeWindows, buildReviewPrompt, REVIEW_SYSTEM, REVIEW_TOOL, LIVE_STATES, COPY_KINDS, addSeoAction, getSeoActions, getSeoAction, setSeoActionState, lastSeoActionAt, pagesChangedSince } from './lib/seo-strategy.js';
+import { effectiveRules, applyTuning, TUNING, TUNING_TOOL, TUNING_SYSTEM, buildTuningPrompt, DIAGNOSE_TOOL, DIAGNOSE_SYSTEM, buildDiagnosePrompt, problemKey, alertKey, newAlerts, factSeenTwice, nextLinkState, earlyReviewReason, recentSeoChecks, seoRunsOfKind } from './lib/seo-autopilot.js';
 import { seoNearWins, seoLatestRun, outreachCaption, getSeoQueryPages } from './lib/seo-insights.js';
 import { saveSeoDaily, saveSeoDailyPhm, getSeoPhmLatestDate, getSeoEarliestDate, getSeoLatestDate, getSeoTotals, addSeoCheck, getLatestSeoChecks, addSeoChange, getSeoChanges, addSeoRun, getSeoRuns } from './lib/portal-db.js';
 import { adminSeoReportBody } from './views/admin/seo-report.js';
@@ -28446,16 +28447,24 @@ if (getSetting('court_seo_titles_v2', '') !== 'done') {
 // Until WKND has played Activate Battlegrounds (Paolo, 2026-11-11), its page sends visitors to
 // Hoop Arena. Only while the court isn't live: publishing it ends the redirect by itself.
 const COURT_STAND_INS = { 'activate-battlegrounds': 'activate-hoop-arena' };
+// A city page's search title and description from code (the SEO review may set its own over
+// them in seo_overrides, which renderPage applies).
+function cityPageMeta(d) {
+  const names = d.live.map(x => x.p.name);
+  let description = `Basketball courts in ${d.city} where WKND Basketball plays: ${names.slice(0, 3).join(', ')}. League games, pickup runs, prices per player and photos.`;
+  if (description.length > 160) description = `Basketball courts in ${d.city} where WKND Basketball plays: league games, pickup runs, prices per player and photos.`;
+  return { title: `Basketball Courts in ${d.city} | WKND Basketball`, description };
+}
+const PAPAWIS_TITLE = 'Papawis: Pickup Basketball in Makati, Mandaluyong & Pasig';
+const PAPAWIS_DESC = 'Pickup basketball runs in Makati, Mandaluyong and Pasig. Limited slots, first come, first served — see the schedule, who\'s in, and join the waitlist.';
 app.get('/courts/:slug', (req, res, next) => {
   if (CITY_PAGES[req.params.slug]) {
     const d = courtCityPageData(req.params.slug);
     if (!d) return next();
     const url = `${SITE_ORIGIN}/courts/${d.slug}`;
-    const names = d.live.map(x => x.p.name);
-    let description = `Basketball courts in ${d.city} where WKND Basketball plays: ${names.slice(0, 3).join(', ')}. League games, pickup runs, prices per player and photos.`;
-    if (description.length > 160) description = `Basketball courts in ${d.city} where WKND Basketball plays: league games, pickup runs, prices per player and photos.`;
+    const { title, description } = cityPageMeta(d);
     return res.send(renderPage(req, {
-      title: `Basketball Courts in ${d.city} | WKND Basketball`,
+      title,
       currentPath: '/papawis',
       metaTags: [
         `<meta name="description" content="${escAttr(description)}">`,
@@ -28997,7 +29006,7 @@ app.get('/papawis', (req, res) => {
 
   const origin = getRequestOrigin(req);
   const papawisUrl  = `${SITE_ORIGIN}/papawis`;
-  const papawisDesc = 'Pickup basketball runs in Makati, Mandaluyong and Pasig. Limited slots, first come, first served — see the schedule, who\'s in, and join the waitlist.';
+  const papawisDesc = PAPAWIS_DESC;
   const papawisImg  = `${origin}/og/papawis.png?v=${ogDayStamp()}`;
   const papawisMetaTags = [
     `<meta name="description" content="${escAttr(papawisDesc)}">`,
@@ -29029,7 +29038,7 @@ app.get('/papawis', (req, res) => {
   const viewer = vp ? { id: vp.id, name: vp.name, teamName: vp.team_id ? (getTeamById(vp.team_id)?.name || '') : '' } : null;
 
   res.send(renderPage(req, {
-    title: 'Papawis: Pickup Basketball in Makati, Mandaluyong & Pasig',
+    title: PAPAWIS_TITLE,
     currentPath: '/papawis',
     metaTags: `${papawisMetaTags}\n  <link rel="stylesheet" href="/papawis.css?v=${PAPAWIS_CSS_VER}">`,
     body: papawisPage({ games, signupsByGame, viewerPlayerId, viewer, isLoggedIn, hasBalance, banned: viewerBanned, suspended: viewerSuspended, summary, isAdmin, alertsOn,
@@ -32790,6 +32799,23 @@ function seoCheckPrices() {
 const FACTS_PENDING_KEY = 'seo_fact_pending';
 const factsPending = () => { try { const v = JSON.parse(getSetting(FACTS_PENDING_KEY, '[]')); return Array.isArray(v) ? v : []; } catch { return []; } };
 const saveFactsPending = list => setSetting(FACTS_PENDING_KEY, JSON.stringify(list.slice(0, 50)));
+// A fact change applied to the court: by an admin from Venue facts, or by itself once the
+// venue's own page showed the same value on two Mondays (2026-12-17; Paolo approved facts
+// applying themselves on 2026-11-20). → the new value, or '' for an unknown field.
+function applyVenueFact(c, by) {
+  const court = getPapawisCourtById(c.courtId);
+  if (!court) return '';
+  const info = parseCourtJson(court.info_json, {});
+  const host = (() => { try { return new URL(c.source).hostname.replace(/^www\./, ''); } catch { return 'the venue'; } })();
+  const next = { ...info, checked: manilaTodayStr() };
+  if (c.field === 'rate') next.rate = `From ₱${Number(c.after).toLocaleString('en-US')} (per ${host})`;
+  else if (c.field === 'phone') next.phone = String(c.after).slice(0, 40);
+  else return '';
+  addSeoChange({ page: `/courts/${court.slug}`, field: c.field, before: c.field === 'rate' ? info.rate || '' : info.phone || '', after: next[c.field], by });
+  updatePapawisCourtPage(court.id, { info_json: JSON.stringify(next) });
+  liveCourtsCache = null;
+  return next[c.field];
+}
 async function seoWatchFacts(today) {
   const pending = factsPending();
   const lines = [];
@@ -32809,7 +32835,9 @@ async function seoWatchFacts(today) {
     checked++;
     const ourRate = Number(String(courtRateFrom(info)).replace(/\D/g, '')) || null;
     const { confirmRate, changes } = compareVenueFacts({ rate: ourRate, phone: phoneDigits(courtPhone(info)) }, reads);
-    // Fresh findings replace this court's old pending ones.
+    // Fresh findings replace this court's old pending ones; a change read the same as last
+    // Monday applies itself (a big rate jump still waits for a person).
+    const old = Object.fromEntries(pending.filter(x => x.courtId === court.id).map(x => [x.id, x]));
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i].courtId === court.id) pending.splice(i, 1);
     if (confirmRate && info.checked !== today) {
       const before = info.checked || '';
@@ -32817,9 +32845,16 @@ async function seoWatchFacts(today) {
       addSeoChange({ page: `/courts/${court.slug}`, field: 'checked', before, after: today, by: 'Fact watcher' });
       liveCourtsCache = null;
     }
-    for (const c of changes) pending.push({ id: `${court.id}:${c.field}`, courtId: court.id, court: p.name, ...c, at: Date.now() });
+    const applied = [];
+    for (const c of changes) {
+      const id = `${court.id}:${c.field}`, prev = old[id];
+      const item = { id, courtId: court.id, court: p.name, ...c, at: Date.now(), firstAt: prev && String(prev.after) === String(c.after) ? (prev.firstAt || prev.at) : Date.now() };
+      if (factSeenTwice(prev, item)) { if (applyVenueFact(item, 'Fact watcher (same on two Mondays)')) { applied.push(c.field); continue; } }
+      pending.push(item);
+    }
     const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
-    lines.push(`${p.name}: ${confirmRate ? `rate ₱${ourRate.toLocaleString('en-US')} confirmed on ${reads.filter(r => r.rate === ourRate).map(r => host(r.source)).join(', ')}` : changes.length ? `${changes.length} change(s) to review` : reads.some(r => r.ok) ? 'no rate on the venue pages' : 'venue pages did not load'}`);
+    const waiting = changes.length - applied.length;
+    lines.push(`${p.name}: ${confirmRate ? `rate ₱${ourRate.toLocaleString('en-US')} confirmed on ${reads.filter(r => r.rate === ourRate).map(r => host(r.source)).join(', ')}` : ''}${applied.length ? `${confirmRate ? '; ' : ''}applied the new ${applied.join(' and ')} (same on two Mondays)` : ''}${waiting ? `${confirmRate || applied.length ? '; ' : ''}${waiting} change(s) to review` : ''}${!confirmRate && !changes.length ? (reads.some(r => r.ok) ? 'no rate on the venue pages' : 'venue pages did not load') : ''}`);
   }
   saveFactsPending(pending);
   addSeoRun({ kind: 'facts', summary: checked ? `Checked ${checked} venue${checked === 1 ? '' : 's'}. ${lines.join('; ')}.` : 'No live court has a venue website or booking link on file.' });
@@ -32986,24 +33021,46 @@ Banned (a draft that uses one is sent back to be rewritten): ${BANNED_HINT}.`;
   return notes;
 }
 
-// The 1st of the month: are the venue links on the tracked court pages still alive?
+// Mondays (2026-12-17; monthly before): are the venue links on every live court page alive?
+// A link that fails two checks in a row is hidden from the page (lib/court-page.js courtLinks,
+// info.links_hidden) and comes back by itself when it loads again. Each change is a line in
+// the change log; a link that's down is a line in "Needs a look".
 async function seoCheckVenueLinks() {
-  const broken = [];
-  for (const p of SEO_PAGES.filter(x => /^\/courts\/[^/]+$/.test(x))) {
-    const court = getPapawisCourtBySlug(p.split('/')[2]);
-    if (!court) continue;
-    for (const l of courtLinks(normalizeCourtInfo(parseCourtJson(court.info_json, {})))) {
+  const state = seoJson('seo_link_state', {});
+  const broken = [], moved = [];
+  for (const { court } of liveCourts()) {
+    const raw = parseCourtJson(court.info_json, {});
+    const hidden = { ...(raw.links_hidden || {}) };
+    let changed = false;
+    for (const l of courtLinks(normalizeCourtInfo(raw), { all: true })) {
+      let ok = true, why = '';
       try {
         const res = await fetch(l.url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WKND-link-check)' }, redirect: 'follow', signal: AbortSignal.timeout(20000) });
-        if (res.status === 404 || res.status === 410 || res.status >= 500) broken.push(`${court.name}: ${l.label} returns ${res.status}`);
-      } catch (e) { broken.push(`${court.name}: ${l.label} did not load`); }
+        if (res.status === 404 || res.status === 410 || res.status >= 500) { ok = false; why = `returns ${res.status}`; }
+      } catch { ok = false; why = 'did not load'; }
+      const key = `${court.id}:${l.key}`;
+      const s = nextLinkState(state[key], ok, l.url);
+      state[key] = { url: s.url, fails: s.fails, hidden: s.hidden };
+      if (s.change === 'hide') {
+        hidden[l.key] = l.url; changed = true;
+        addSeoChange({ page: `/courts/${court.slug}`, field: `${l.label} link hidden`, before: l.url, after: '', by: 'SEO autopilot (failed two checks)' });
+        moved.push(`${court.name}: hid the ${l.label} link (${why} two weeks running). It comes back when it loads again.`);
+      } else if (s.change === 'restore' || (ok && hidden[l.key])) {
+        delete hidden[l.key]; changed = true;
+        addSeoChange({ page: `/courts/${court.slug}`, field: `${l.label} link back`, before: '', after: l.url, by: 'SEO autopilot (loads again)' });
+        moved.push(`${court.name}: the ${l.label} link loads again and is back on the page.`);
+      }
+      if (!ok) broken.push(`${court.name}: ${l.label} ${why}${s.hidden ? ' (hidden from the page until it loads; update it on the court’s admin page if it moved)' : ' (hidden if it fails again next week)'}`);
+    }
+    if (changed) {
+      updatePapawisCourtPage(court.id, { info_json: JSON.stringify({ ...raw, links_hidden: hidden }) });
+      liveCourtsCache = null;
     }
   }
-  // Each broken link is its own line in the email's "Needs a look" (it never reached it before).
-  addSeoRun({ kind: 'links', ok: !broken.length, summary: broken.length ? broken.join('; ') : 'All venue links load.', data: { alerts: broken.map(text => ({ text })) } });
+  setSetting('seo_link_state', JSON.stringify(state));
+  addSeoRun({ kind: 'links', ok: !broken.length, summary: [broken.length ? broken.join('; ') : 'All venue links load.', ...moved].join(' '), data: { alerts: broken.map(text => ({ text })), moved } });
   return broken;
 }
-
 // The 1st of the month: 3 title/description options for at most 3 pages: those with searches
 // close to page 1 whose words the title lacks first, then the main target pages. From the
 // searches Google actually shows each for. A suggestion only; a person applies it.
@@ -33054,6 +33111,10 @@ const STRATEGY_WEB_SEARCHES = 8;
 const SEO_COPY_FIELD = { title: 'seo_title', description: 'seo_description' };
 const seoCourtOfPage = path => { const m = /^\/courts\/([^/]+)$/.exec(path); return m && !CITY_PAGES[m[1]] ? getPapawisCourtBySlug(m[1]) : null; };
 const unescHtml = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const seoJson = (key, def) => { try { const v = JSON.parse(getSetting(key, '') || 'null'); return v ?? def; } catch { return def; } };
+// The numbers the rules and the review go by (settings the quarterly tuning moves, within
+// bounds; lib/seo-autopilot.js TUNING).
+const seoRules = () => effectiveRules(getSetting('seo_rules_json', ''));
 // Everything that may be said about a court in a title or description: what the page itself
 // already says, built from the court's facts on file.
 function seoCourtFacts(p) {
@@ -33061,11 +33122,65 @@ function seoCourtFacts(p) {
     typeof p.lede === 'string' && p.lede, `Automatic title: ${p.autoTitle}`, `Automatic description: ${p.autoDescription}`,
     ...(p.facts || []), ...courtFaqItems(p, courtFlags()).map(([q, a]) => `${q} ${a}`)].filter(Boolean).map(String);
 }
+// A city page's facts (2026-12-17): its courts and their posted rates. Nothing that moves
+// weekly (this week's run count), so a title built on it doesn't expire every Monday.
+function seoCityFacts(d, meta) {
+  return [`City: ${d.city}`, `Page: basketball courts in ${d.city} where WKND Basketball plays, with league games, Papawis pickup runs, court rates, hours and photos`,
+    `Courts on the page: ${d.live.map(x => x.p.name).join(', ')}`, d.summary, d.rates.length >= CITY_RATE_TABLE_MIN && 'The page has a rate table comparing the courts',
+    ...d.rates.map(r => `${r.name}: from ${r.rateFrom}${r.hours ? `, ${r.hours}` : ''}`), 'The page lists the pickup runs of the coming week',
+    `Automatic title: ${meta.title}`, `Automatic description: ${meta.description}`].filter(Boolean).map(String);
+}
+function seoPapawisFacts() {
+  const live = liveCourts().filter(x => !x.p.thin);
+  return ['Page: Papawis, the pickup basketball runs WKND Basketball organizes', 'Cities: Makati, Mandaluyong and Pasig',
+    'Limited slots, first come, first served; a waitlist fills a slot that opens', 'Anyone can join a run; each run shows who is in and the price per player',
+    live.length && `Courts it plays at: ${live.map(x => x.p.name).join(', ')}`, `Automatic title: ${PAPAWIS_TITLE}`, `Automatic description: ${PAPAWIS_DESC}`].filter(Boolean).map(String);
+}
+// A page whose search title and description the review may write → how to read and write
+// them: a court's own fields, or seo_overrides for a city page and /papawis (renderPage
+// applies those). null for any other page.
+function seoOverrideCopy(path) {
+  return {
+    get: k => String(getSeoOverride(path)?.[k] || ''),
+    set: (k, v) => {
+      const o = getSeoOverride(path) || { title: '', description: '', image_url: '' };
+      const next = { slug: path, title: o.title || '', description: o.description || '', image_url: o.image_url || '', [k]: String(v || '') };
+      if (!next.title && !next.description && !next.image_url) deleteSeoOverride(path); else upsertSeoOverride(next);
+    },
+  };
+}
+function seoCopyPage(path) {
+  const court = seoCourtOfPage(path);
+  if (court) {
+    const { p } = courtPageData(court);
+    return { kind: 'court', name: p.name, thin: !!p.thin, auto: { title: p.autoTitle, description: p.autoDescription }, factsText: seoCourtFacts(p).join('\n'),
+      get: k => String(getPapawisCourtById(court.id)?.[SEO_COPY_FIELD[k]] || ''),
+      set: (k, v) => { updatePapawisCourtPage(court.id, { [SEO_COPY_FIELD[k]]: String(v || '') }); liveCourtsCache = null; } };
+  }
+  const slug = /^\/courts\/([^/]+)$/.exec(path)?.[1];
+  if (slug && CITY_PAGES[slug]) {
+    const d = courtCityPageData(slug);
+    if (!d) return null;
+    const meta = cityPageMeta(d);
+    return { kind: 'city', name: d.city, thin: false, auto: meta, factsText: seoCityFacts(d, meta).join('\n'), ...seoOverrideCopy(path) };
+  }
+  if (path === '/papawis') return { kind: 'papawis', name: 'Papawis', thin: false, auto: { title: PAPAWIS_TITLE, description: PAPAWIS_DESC }, factsText: seoPapawisFacts().join('\n'), ...seoOverrideCopy(path) };
+  return null;
+}
 // A title or description of ours is live on this field right now.
 const seoOurCopy = (path, kind, value) => getSeoActions({ states: LIVE_STATES, limit: 300 }).some(a => a.page === path && a.kind === kind && a.after === value);
+// Takes one of ours off: what was there before it (usually nothing, so the automatic one) is back.
+function seoDropCopy(a, state, why, by, outcome = null) {
+  const cp = seoCopyPage(a.page);
+  if (cp && cp.get(a.kind) === a.after) {
+    cp.set(a.kind, a.before || '');
+    addSeoChange({ page: a.page, field: a.kind, before: a.after, after: a.before || '', by });
+  }
+  setSeoActionState(a.id, state, outcome || { why });
+}
 
 async function seoCopyFactCheck(factsText, text) {
-  const prompt = `Check this search title or description for a basketball court's web page against the facts about the court.
+  const prompt = `Check this search title or description for a page of WKND Basketball's site (a court, a city's courts or the pickup runs page) against the facts about that page.
 
 TEXT
 ${text}
@@ -33073,7 +33188,7 @@ ${text}
 FACTS
 ${factsText}
 
-List every statement in the text that the facts do not directly support: a wrong or invented price, hours, address, place, number, feature (parking, indoor, air-conditioning), rating or claim. Plain wording, the kind of page it is ("photos", "reviews", "how to get there") and an invitation to play are fine. If everything is supported, return accurate=true and an empty problems list.`;
+List every statement in the text that the facts do not directly support: a wrong or invented price, hours, address, place, number, feature (parking, indoor, air-conditioning), rating or claim. Plain wording, the kind of page it is ("photos", "reviews", "how to get there", "schedule") and an invitation to play are fine. If everything is supported, return accurate=true and an empty problems list.`;
   const schema = { type: 'object', properties: { accurate: { type: 'boolean' }, problems: { type: 'array', items: { type: 'string' } } }, required: ['accurate', 'problems'] };
   const { data } = await generateJson(prompt, schema, { tier: 'check', temperature: 0, maxTokens: 300, openaiModel: FACT_CHECK_MODEL });
   if (!data) return ['the fact check gave no answer'];
@@ -33087,22 +33202,18 @@ function seoStrategyGuard() {
   const lines = [];
   const masked = s => String(s || '').replace(/\d[\d,.]*/g, '#');
   for (const a of getSeoActions({ states: LIVE_STATES, limit: 300 })) {
-    const court = seoCourtOfPage(a.page), field = SEO_COPY_FIELD[a.kind];
-    if (!court || !field) continue;
-    if (String(court[field] || '') !== a.after) { setSeoActionState(a.id, 'superseded', { why: 'changed in admin' }); continue; }
-    const { p } = courtPageData(court);
+    const cp = seoCopyPage(a.page);
+    if (!cp || !SEO_COPY_FIELD[a.kind]) continue;
+    if (cp.get(a.kind) !== a.after) { setSeoActionState(a.id, 'superseded', { why: 'changed in admin' }); continue; }
     const drop = (state, why, outcome = null) => {
-      updatePapawisCourtPage(court.id, { [field]: '' });
-      addSeoChange({ page: a.page, field: a.kind, before: a.after, after: '', by: `SEO strategy (${why})` });
-      setSeoActionState(a.id, state, outcome || { why });
-      liveCourtsCache = null;
-      lines.push(`${a.page}: took our ${a.kind} off (${why}). The automatic one is back.`);
+      seoDropCopy(a, state, why, `SEO strategy (${why})`, outcome);
+      lines.push(`${a.page}: took our ${a.kind} off (${why}). The ${a.before ? 'one before it' : 'automatic one'} is back.`);
     };
     // The facts under it: a different shape (hours added, a rate where there was none) or a
     // number of ours that is no longer true ends it; a ratings count ticking up doesn't.
-    const auto = a.kind === 'title' ? p.autoTitle : p.autoDescription;
-    if (auto !== a.basis && (masked(auto) !== masked(a.basis) || copyProblems(a.kind, a.after, { name: p.name, factsText: seoCourtFacts(p).join('\n') }).some(x => x.startsWith('uses a number')))) {
-      drop('expired', 'the court’s facts changed'); continue;
+    const auto = cp.auto[a.kind];
+    if (auto !== a.basis && (masked(auto) !== masked(a.basis) || copyProblems(a.kind, a.after, { name: cp.name, factsText: cp.factsText }).some(x => x.startsWith('uses a number')))) {
+      drop('expired', 'the page’s facts changed'); continue;
     }
     if (a.state !== 'applied') continue;
     const w = judgeWindows(new Date(a.at + 8 * 3600e3).toISOString().slice(0, 10));
@@ -33116,88 +33227,95 @@ function seoStrategyGuard() {
 }
 
 // What Claude reads, and the page facts its actions are checked against.
-function seoStrategyPacket(today, report, rules) {
+function seoStrategyPacket(today, report, rules, { early = '' } = {}) {
   const m = { from: addDaysYmd(report.through, -27), to: report.through };
   const checks = Object.fromEntries(getLatestSeoChecks('page').map(c => { let d = {}; try { d = JSON.parse(c.data_json || '{}'); } catch {} return [c.url, d]; }));
   const notIndexed = new Set(report.inspect.filter(c => !c.ok).map(c => c.url));
   const totals = Object.fromEntries(getSeoTotals({ ...m, by: 'page' }).map(r => [r.k, r]));
   const r1 = n => Math.round(n * 10) / 10;
+  const limits = seoRules();
   const ctxPages = {};
   const pages = seoAllPages().map(path => {
-    const url = seoPageUrl(path), court = seoCourtOfPage(path), t = totals[url];
-    const g = { path, kind: court ? 'court' : path === '/' ? 'home' : /^\/courts\/[^/]+$/.test(path) ? 'city' : 'page', title: unescHtml(checks[url]?.title), description: unescHtml(checks[url]?.description),
+    const url = seoPageUrl(path), cp = seoCopyPage(path), t = totals[url];
+    const g = { path, kind: cp ? cp.kind : path === '/' ? 'home' : 'page', title: unescHtml(checks[url]?.title), description: unescHtml(checks[url]?.description),
       views: t?.impressions || 0, clicks: t?.clicks || 0, position: t?.impressions ? r1(t.position) : null, indexed: !notIndexed.has(url),
       queries: getSeoTotals({ ...m, page: url }).slice(0, 12).map(q => ({ query: q.k, impressions: q.impressions, clicks: q.clicks, position: r1(q.position) })) };
-    if (court) {
-      const { p } = courtPageData(court);
-      const typed = ['title', 'description'].find(k => court[SEO_COPY_FIELD[k]] && !seoOurCopy(path, k, court[SEO_COPY_FIELD[k]]));
+    if (cp) {
+      const typed = ['title', 'description'].find(k => cp.get(k) && !seoOurCopy(path, k, cp.get(k)));
       const last = lastSeoActionAt(path), lockDays = last ? Math.floor((Date.now() - last) / 864e5) : null;
-      g.lockedWhy = typed ? `an admin typed the ${typed}` : p.thin ? 'the page is too thin to be indexed' : lockDays != null && lockDays < CHANGE_LOCK_DAYS ? `changed ${lockDays} days ago` : '';
+      g.lockedWhy = typed ? `an admin typed the ${typed}` : cp.thin ? 'the page is too thin to be indexed' : lockDays != null && lockDays < limits.lockDays ? `changed ${lockDays} days ago` : '';
       g.open = !g.lockedWhy;
-      g.facts = seoCourtFacts(p);
-      g.title = g.title || p.title; g.description = g.description || p.description;
-      ctxPages[path] = { kind: 'court', name: p.name, open: g.open, lockedWhy: g.lockedWhy, factsText: g.facts.join('\n'), autoTitle: p.autoTitle, autoDescription: p.autoDescription, courtId: court.id };
+      g.facts = cp.factsText.split('\n');
+      g.title = g.title || cp.get('title') || cp.auto.title; g.description = g.description || cp.get('description') || cp.auto.description;
+      ctxPages[path] = { kind: cp.kind, name: cp.name, open: g.open, lockedWhy: g.lockedWhy, factsText: cp.factsText, autoTitle: cp.auto.title, autoDescription: cp.auto.description };
     } else ctxPages[path] = { kind: g.kind, name: path, open: false, lockedWhy: 'set in code' };
     return g;
-  }).filter(g => g.kind === 'court' || g.views || SEO_PAGES.includes(g.path));
+  }).filter(g => COPY_KINDS.includes(g.kind) || g.views || SEO_PAGES.includes(g.path));
   const day = at => new Date(at + 8 * 3600e3).toISOString().slice(0, 10);
+  const pagesLeft = Math.max(0, limits.pages - pagesChangedSince(Date.now() - 28 * 864e5));
   return {
-    ctxPages,
+    ctxPages, pagesLeft,
     packet: {
-      today, through: report.through, clicks: report.clicks, webSearches: getSetting('seo_strategy_web', '1') === '1' ? STRATEGY_WEB_SEARCHES : 0, rules, pages,
+      today, through: report.through, clicks: report.clicks, webSearches: getSetting('seo_strategy_web', '1') === '1' ? STRATEGY_WEB_SEARCHES : 0, rules, pages, early,
+      limits: { pages: limits.pages, lockDays: limits.lockDays, pagesLeft },
       segment: report.segment, targets: report.targets.map(t => ({ ...t, status: t.status.label })),
       past: getSeoActions({ limit: 20 }).map(a => ({ day: day(a.at), page: a.page, kind: a.kind, after: a.after, state: a.state, outcome: a.outcome })),
-      changes: getSeoChanges({ since: Date.now() - 90 * 864e5, limit: 60 }).filter(c => !/^SEO (strategy|rules)/.test(c.by) && !/as served|weekly note|checked/.test(c.field)).slice(0, 30).map(c => ({ day: day(c.at), page: c.page, field: c.field, by: c.by })),
+      changes: getSeoChanges({ since: Date.now() - 90 * 864e5, limit: 60 }).filter(c => !/^SEO (strategy|rules|autopilot|tuning)/.test(c.by) && !/as served|weekly note|checked/.test(c.field)).slice(0, 30).map(c => ({ day: day(c.at), page: c.page, field: c.field, by: c.by })),
+      // Its own memory: the last three reviews' summaries and findings.
+      reviews: seoRunsOfKind('strategy', 6).filter(r => r.ok && r.data?.summary).slice(0, 3).map(r => ({ day: r.data.day, summary: r.data.summary, findings: r.data.findings || [] })),
     },
   };
 }
 
-// dry: work everything out and change nothing (a local test run).
-async function seoRunStrategy(today, { dry = false } = {}) {
+// dry: work everything out and change nothing (a local test run). skipRules: a retry or an
+// early review (the rules ran with the month's first try). early: why the review runs early.
+async function seoRunStrategy(today, { dry = false, skipRules = false, early = '' } = {}) {
   let report = seoReportFor(today, { weekly: true });
   if (!report.through) { addSeoRun({ kind: 'strategy', ok: false, summary: 'No Search Console data yet, so nothing to review.' }); return null; }
   const targetLine = t => `top ${t.goal} by ${t.by}`;
   // 1. The rules.
-  const m = { from: addDaysYmd(report.through, -27), to: report.through };
-  const best = new Map();
-  for (const r of getSeoQueryPages(m)) if (!best.has(r.query)) best.set(r.query, { query: r.query, page: r.page.replace(SITE_ORIGIN, '') || '/', impressions: r.impressions, position: r.position });
-  const rules = planRotation({ targets: report.targets, known: getAllSeoTargets().map(t => t.query), rows: [...best.values()], pages: seoAllPages(), today });
-  if (!dry) {
-    for (const r of rules.retire) { const t = getSeoTarget(r.query); if (t && retireSeoTarget(r.query, r.note)) addSeoChange({ page: t.page, field: `target retired: ${r.query}`, before: targetLine(t), after: r.note, by: 'SEO rules' }); }
-    for (const a of rules.add) if (addSeoTarget({ ...a, source: 'rules' })) addSeoChange({ page: a.page, field: `target added: ${a.query}`, before: '', after: `${targetLine(a)}. ${a.note}`, by: 'SEO rules' });
-    report = seoReportFor(today, { weekly: true });
+  let rules = { add: [], retire: [] };
+  if (!skipRules) {
+    const m = { from: addDaysYmd(report.through, -27), to: report.through };
+    const best = new Map();
+    for (const r of getSeoQueryPages(m)) if (!best.has(r.query)) best.set(r.query, { query: r.query, page: r.page.replace(SITE_ORIGIN, '') || '/', impressions: r.impressions, position: r.position });
+    rules = planRotation({ targets: report.targets, known: getAllSeoTargets().map(t => t.query), rows: [...best.values()], pages: seoAllPages(), today, rules: seoRules().rotation });
+    if (!dry) {
+      for (const r of rules.retire) { const t = getSeoTarget(r.query); if (t && retireSeoTarget(r.query, r.note)) addSeoChange({ page: t.page, field: `target retired: ${r.query}`, before: targetLine(t), after: r.note, by: 'SEO rules' }); }
+      for (const a of rules.add) if (addSeoTarget({ ...a, source: 'rules' })) addSeoChange({ page: a.page, field: `target added: ${a.query}`, before: '', after: `${targetLine(a)}. ${a.note}`, by: 'SEO rules' });
+      report = seoReportFor(today, { weekly: true });
+    }
   }
   // 2. Claude's review.
-  const { packet, ctxPages } = seoStrategyPacket(today, report, rules);
+  const { packet, ctxPages, pagesLeft } = seoStrategyPacket(today, report, rules, { early });
   const res = await claudeAnalysis({ system: REVIEW_SYSTEM, prompt: buildReviewPrompt(packet), tool: REVIEW_TOOL, webSearches: packet.webSearches });
-  const result = { day: today, dry, rules, model: res.model || '', searches: res.searches || 0, summary: '', findings: [], applied: [], flags: [], rejected: [], error: '' };
+  const result = { day: today, dry, early, rules, model: res.model || '', searches: res.searches || 0, summary: '', findings: [], applied: [], flags: [], rejected: [], error: '' };
   if (!res.data) {
     result.error = res.error || 'no answer';
-    addSeoRun({ kind: dry ? 'strategy-dry' : 'strategy', ok: false, summary: `The rules ran (${rules.add.length} added, ${rules.retire.length} retired). Claude’s review didn’t come back: ${result.error}`.slice(0, 900),
-      data: { ...result, alerts: [{ text: `The monthly SEO review by Claude failed (${result.error.slice(0, 160)}). The rules still ran. Try “Run the review now” in Admin → SEO report.`, href: `${SITE_ORIGIN}/admin/seo/report#strategy` }] } });
+    addSeoRun({ kind: dry ? 'strategy-dry' : 'strategy', ok: false, summary: `${skipRules ? '' : `The rules ran (${rules.add.length} added, ${rules.retire.length} retired). `}Claude’s review didn’t come back: ${result.error}`.slice(0, 900),
+      data: { ...result, alerts: [{ text: `The ${early ? 'early' : 'monthly'} SEO review by Claude didn’t come back (${result.error.slice(0, 160)}).${early ? '' : ' It tries again with tomorrow’s run, up to 3 days.'}`, href: `${SITE_ORIGIN}/admin/seo/report#strategy` }] } });
     return result;
   }
   result.summary = String(res.data.summary || '').trim().slice(0, 1200);
   result.findings = (Array.isArray(res.data.findings) ? res.data.findings : []).map(x => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
-  const { ok, rejected } = checkReviewActions(res.data, { today, targets: getSeoTargets(), pages: ctxPages });
+  const { ok, rejected } = checkReviewActions(res.data, { today, targets: getSeoTargets(), pages: ctxPages, pagesLeft });
   const no = (a, why) => result.rejected.push({ type: a.type, page: a.page, query: a.query, text: a.text, why });
   for (const r of rejected) no(r.action, r.why);
   // 3. Apply what passed.
   for (const a of ok) {
     if (a.type === 'flag') { result.flags.push({ text: a.text, page: a.page }); continue; }
     if (a.type === 'title' || a.type === 'description') {
-      const page = ctxPages[a.page];
+      const page = ctxPages[a.page], cp = seoCopyPage(a.page);
+      if (!cp) { no(a, 'page not found'); continue; }
       let problems;
       try { problems = await seoCopyFactCheck(page.factsText, a.text); } catch (e) { problems = [`the fact check failed (${e.message})`]; }
       if (problems.length) { no(a, `fact check: ${problems.join('; ').slice(0, 300)}`); continue; }
-      const court = getPapawisCourtById(page.courtId), field = SEO_COPY_FIELD[a.type];
       const auto = a.type === 'title' ? page.autoTitle : page.autoDescription;
-      const before = String(court?.[field] || '');
+      const before = cp.get(a.type);
       if (!dry) {
-        updatePapawisCourtPage(page.courtId, { [field]: a.text });
+        cp.set(a.type, a.text);
         addSeoAction({ page: a.page, kind: a.type, before, after: a.text, basis: auto, query: a.query, reason: a.reason });
         addSeoChange({ page: a.page, field: a.type, before: before || auto, after: a.text, by: 'SEO strategy (Claude)' });
-        liveCourtsCache = null;
       }
       result.applied.push({ ...a, before: before || auto });
       continue;
@@ -33214,22 +33332,214 @@ async function seoRunStrategy(today, { dry = false } = {}) {
     result.applied.push({ ...a, page: a.page || t?.page || '' });
   }
   const copy = result.applied.filter(a => a.type === 'title' || a.type === 'description').length;
-  addSeoRun({ kind: dry ? 'strategy-dry' : 'strategy', summary: `Rules: ${rules.add.length} added, ${rules.retire.length} retired. Claude (${result.model}, ${result.searches} web searches): ${result.applied.length - copy} target change(s), ${copy} title/description change(s), ${result.flags.length} for you, ${result.rejected.length} turned down by the checks.`, data: result });
+  addSeoRun({ kind: dry ? 'strategy-dry' : 'strategy', summary: `${early ? `Early review (${early}). ` : ''}${skipRules ? '' : `Rules: ${rules.add.length} added, ${rules.retire.length} retired. `}Claude (${result.model}, ${result.searches} web searches): ${result.applied.length - copy} target change(s), ${copy} title/description change(s), ${result.flags.length} for you, ${result.rejected.length} turned down by the checks.`, data: result });
   return result;
 }
-// The first SEO run of a month does the review (so a server that was down on the 1st still gets one).
+// The first SEO run of a month does the review (so a server that was down on the 1st still
+// gets one). A review that didn't come back is tried again the next days, 3 tries a month.
 const seoStrategyDue = today => seoStrategyOn() && getSetting('seo_strategy_last_month', '') !== today.slice(0, 7);
+
+// ── SEO autopilot (2026-12-17): fixes what it can, diagnoses what it can't, tunes itself ─────
+// Paolo: "works without me and adjusts all strategies automatically, fix errors if needed".
+//   - Self-healing (daily): a title or description of ours on a page whose check fails comes
+//     off at once; a target whose page is gone (404 / noindex) two days running is paused and
+//     comes back when the page works.
+//   - Venue links (Mondays): a link that fails two checks in a row is hidden from the court
+//     page until it loads again. Venue facts read the same on two Mondays apply by themselves.
+//   - Diagnosis (daily): a page check or job step that fails and isn't fixed above goes to
+//     Claude with the evidence (the served <head>, recent changes, the step's code); the cause
+//     and the fix land in the email, once per problem a week.
+//   - Tuning (quarterly): Claude reads how targets and page changes did and moves the rules'
+//     numbers, each inside its bounds and one step at most (lib/seo-autopilot.js TUNING).
+//   - Retries: a step that failed is run again the same day (twice, 2 hours apart); the
+//     monthly review that didn't come back is tried the next days.
+//   - Email: Mondays, review days, and any day something new needs a look.
+async function seoSelfHeal() {
+  const fixed = [];
+  const failing = new Map(getLatestSeoChecks('page').filter(c => c.at >= Date.now() - 20 * 3600e3 && !c.ok).map(c => [c.url.replace(SITE_ORIGIN, '') || '/', c]));
+  // 1. Our own copy on a page that broke: off now, not after 28 days.
+  for (const a of getSeoActions({ states: LIVE_STATES, limit: 300 })) {
+    const c = failing.get(a.page);
+    if (!c || /timed? ?out|fetch failed|ECONN|ENOTFOUND|socket|network/i.test(c.detail || '')) continue; // a blip, not the page
+    seoDropCopy(a, 'reverted', `the page check failed (${c.detail})`, 'SEO autopilot (page check failed)');
+    fixed.push(`${a.page}: took our ${a.kind} off while the page has a problem (${c.detail}).`);
+  }
+  // 2. Targets on a page that's gone: paused, back when the page works again.
+  const paused = seoJson('seo_paused_targets', []);
+  const gone = url => { const h = recentSeoChecks(url, 'page', 2); return h.length === 2 && h.every(x => !x.ok && /returns (404|410)|noindex/.test(x.detail)); };
+  for (const t of getSeoTargets()) {
+    if (t.watch || !gone(seoPageUrl(t.page))) continue;
+    if (!retireSeoTarget(t.query, `Paused: ${t.page} has been missing for 2 days.`)) continue;
+    paused.push({ query: t.query, page: t.page, goal: t.goal, by: t.by, from: t.from, group: t.group, source: t.source, at: Date.now() });
+    addSeoChange({ page: t.page, field: `target paused: ${t.query}`, before: `top ${t.goal} by ${t.by}`, after: 'paused while the page is missing', by: 'SEO autopilot' });
+    fixed.push(`Paused the target “${t.query}”: ${t.page} has been missing for 2 days. It comes back by itself when the page works.`);
+  }
+  for (let i = paused.length - 1; i >= 0; i--) {
+    const t = paused[i], last = recentSeoChecks(seoPageUrl(t.page), 'page', 1)[0];
+    if (last?.ok) {
+      if (addSeoTarget({ ...t, note: 'Back: the page works again.' })) {
+        addSeoChange({ page: t.page, field: `target back: ${t.query}`, before: 'paused', after: `top ${t.goal} by ${t.by}`, by: 'SEO autopilot' });
+        fixed.push(`The target “${t.query}” is back: ${t.page} works again.`);
+      }
+      paused.splice(i, 1);
+    } else if (Date.now() - t.at > 90 * 864e5) paused.splice(i, 1); // gone for good: stays retired
+  }
+  setSetting('seo_paused_targets', JSON.stringify(paused.slice(-50)));
+  addSeoRun({ kind: 'self-heal', summary: fixed.length ? fixed.join(' ') : 'Nothing to fix.', data: { fixed } });
+  return fixed;
+}
+
+// The code of a job step, for the diagnosis (the function's source, cut).
+const SEO_STEP_FN = { gsc: 'seoPullGsc', checks: 'seoCheckPages', prices: 'seoCheckPrices', 'strategy-guard': 'seoStrategyGuard', 'self-heal': 'seoSelfHeal', facts: 'seoWatchFacts',
+  'facts-pending': 'seoFactsPendingAlerts', inspect: 'seoInspectPages', notes: 'seoWriteWeeklyNotes', links: 'seoCheckVenueLinks', outreach: 'seoOutreach', suggest: 'seoSuggestTitles', tuning: 'seoRunTuning', email: 'sendSeoReport' };
+function seoStepSource(name) {
+  const fn = SEO_STEP_FN[name];
+  if (!fn) return '';
+  try {
+    const src = readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+    const at = src.search(new RegExp(`(async )?function ${fn}\\(`));
+    if (at < 0) return '';
+    const m = /\r?\n\}\r?\n/.exec(src.slice(at, at + 6000));
+    return src.slice(at, m ? at + m.index + m[0].length : at + 6000);
+  } catch { return ''; }
+}
+async function seoDiagnose() {
+  if (getSetting('seo_diagnose_enabled', '1') !== '1') return;
+  const seen = seoJson('seo_diag_seen', {});
+  for (const k of Object.keys(seen)) if (Date.now() - (seen[k].at || 0) > 30 * 864e5) delete seen[k];
+  const problems = [];
+  // Pages that fail today's check.
+  for (const c of getLatestSeoChecks('page').filter(c => c.at >= Date.now() - 20 * 3600e3 && !c.ok)) {
+    problems.push({ kind: 'page', what: `the check of ${c.url.replace(SITE_ORIGIN, '') || '/'} failed`, detail: c.detail, url: c.url, key: problemKey('page', c.url, c.detail) });
+  }
+  // Steps whose newest run failed in the last day (a step that threw, a failed pull).
+  const newest = new Map();
+  for (const r of getSeoRuns({ limit: 200 }).filter(r => r.at >= Date.now() - 20 * 3600e3)) {
+    const kind = r.kind.replace(/^step-/, '');
+    if (!newest.has(kind)) newest.set(kind, r);
+  }
+  for (const [kind, r] of newest) {
+    // Claude can't diagnose itself being down; venue links, prices and indexing are owner
+    // or Google matters with their own lines; a strategy failure is retried tomorrow.
+    if (r.ok || !SEO_STEP_FN[kind] || !(r.kind.startsWith('step-') || kind === 'gsc' || kind === 'email')) continue;
+    problems.push({ kind: 'step', step: kind, what: `the “${kind}” step failed`, detail: r.summary, key: problemKey('step', kind, r.summary) });
+  }
+  const alerts = [], items = [];
+  let calls = 0;
+  for (const p of problems) {
+    const had = seen[p.key];
+    if (!had && calls < 3) {
+      calls++;
+      const ctx = { kind: p.kind, what: p.what, detail: p.detail, url: p.url };
+      if (p.kind === 'page') {
+        ctx.history = recentSeoChecks(p.url, 'page', 5).map(c => `${new Date(c.at + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')}: ${c.ok ? 'OK' : c.detail}`);
+        const pathOf = p.url.replace(SITE_ORIGIN, '') || '/';
+        ctx.changes = getSeoChanges({ since: Date.now() - 14 * 864e5, limit: 200 }).filter(c => c.page === pathOf).slice(0, 15).map(c => `${new Date(c.at + 8 * 3600e3).toISOString().slice(0, 10)} ${c.field} (${c.by}): ${String(c.before).slice(0, 80)} → ${String(c.after).slice(0, 120)}`);
+        try {
+          const res = await fetch(p.url, { headers: { 'User-Agent': 'WKND-SEO-check/1.0 (bot)' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+          const html = await res.text().catch(() => '');
+          const head = html.slice(0, Math.max(0, html.indexOf('</head>')) || 6000).slice(0, 6000);
+          ctx.head = `HTTP ${res.status}${res.headers.get('location') ? ` → ${res.headers.get('location')}` : ''}${res.headers.get('x-robots-tag') ? ` · X-Robots-Tag: ${res.headers.get('x-robots-tag')}` : ''}\n${head}`;
+        } catch (e) { ctx.head = `could not load: ${e.message}`; }
+      } else ctx.code = seoStepSource(p.step);
+      const r = await claudeAnalysis({ system: DIAGNOSE_SYSTEM, prompt: buildDiagnosePrompt(ctx), tool: DIAGNOSE_TOOL, effort: 'medium', maxTokens: 8000 });
+      if (r.data?.cause) seen[p.key] = { at: Date.now(), cause: String(r.data.cause).slice(0, 400), fix: String(r.data.fix || '').slice(0, 400), who: r.data.who, confidence: r.data.confidence };
+      else { items.push(`${p.what}: no diagnosis (${r.error || 'no answer'})`); continue; }
+    }
+    const d = seen[p.key];
+    if (!d) continue;
+    const who = { wait: 'Should clear by itself', code: 'Needs a code fix', owner: 'For you', google: 'Up to Google' }[d.who] || '';
+    alerts.push({ text: `Claude on ${p.what}: ${d.cause} ${who ? `${who}: ` : ''}${d.fix}${d.confidence === 'low' ? ' (a guess)' : ''}`, href: p.url || `${SITE_ORIGIN}/admin/seo/report` });
+    items.push(`${p.what}: ${d.cause}`);
+  }
+  setSetting('seo_diag_seen', JSON.stringify(seen));
+  addSeoRun({ kind: 'diagnose', ok: !alerts.length, summary: alerts.length ? `${alerts.length} problem(s) diagnosed by Claude.` : problems.length ? 'Problems found, no diagnosis yet.' : 'Nothing to diagnose.', data: { alerts, items } });
+}
+
+// Quarterly: Claude tunes the numbers the rules and the review go by. January, April, July,
+// October, on the first run after the month's review; tried again the next days if it fails.
+const seoQuarter = today => `${today.slice(0, 4)}-Q${Math.floor((Number(today.slice(5, 7)) - 1) / 3) + 1}`;
+const seoTuningDue = today => seoStrategyOn() && getSetting('seo_tuning_enabled', '1') === '1' && [1, 4, 7, 10].includes(Number(today.slice(5, 7))) && getSetting('seo_tuning_last', '') !== seoQuarter(today);
+async function seoRunTuning(today) {
+  const report = seoReportFor(today, { weekly: true });
+  const { values } = seoRules();
+  const now = report.through || today;
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1 - i, 1));
+    const from = d.toISOString().slice(0, 10), endD = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+    const to = endD > now ? now : endD;
+    if (from > now) continue;
+    const c = seoClicks({ from, to });
+    months.push({ month: `${from.slice(0, 7)}${to !== endD ? ` (to ${to.slice(8)})` : ''}`, clicks: c.search, brand: c.brand });
+  }
+  const live = Object.fromEntries(report.targets.map(t => [t.query, t]));
+  const day = at => new Date(at + 8 * 3600e3).toISOString().slice(0, 10);
+  const packet = {
+    today, values, months,
+    targets: getAllSeoTargets().map(t => ({ ...t, status: live[t.query]?.status?.label || '', position: live[t.query]?.position28 ?? null, started: live[t.query]?.started ?? null })),
+    actions: getSeoActions({ limit: 60 }).map(a => ({ day: day(a.at), page: a.page, kind: a.kind, state: a.state, outcome: a.outcome?.why || '' })),
+    reviews: seoRunsOfKind('strategy', 8).filter(r => r.ok && r.data?.summary).slice(0, 4).map(r => ({ day: r.data.day, summary: r.data.summary })),
+  };
+  const res = await claudeAnalysis({ system: TUNING_SYSTEM, prompt: buildTuningPrompt(packet), tool: TUNING_TOOL, effort: 'high', maxTokens: 12000 });
+  if (!res.data) {
+    addSeoRun({ kind: 'tuning', ok: false, summary: `The quarterly tuning by Claude didn’t come back: ${res.error || 'no answer'}`.slice(0, 600), data: { day: today, error: res.error || 'no answer' } });
+    return { day: today, error: res.error || 'no answer' };
+  }
+  const { next, applied, rejected } = applyTuning(values, res.data.changes);
+  if (applied.length) {
+    setSetting('seo_rules_json', JSON.stringify(next));
+    for (const a of applied) addSeoChange({ page: '(rules)', field: `rule ${a.key}`, before: String(a.from), after: `${a.to}. ${a.reason}`, by: 'SEO tuning (Claude)' });
+  }
+  const result = { day: today, model: res.model || '', summary: String(res.data.summary || '').trim().slice(0, 900), applied, rejected, values: next };
+  addSeoRun({ kind: 'tuning', summary: `Claude (${result.model}): ${applied.length ? applied.map(a => `${a.key} ${a.from} → ${a.to}`).join(', ') : 'no changes'}.`, data: result });
+  return result;
+}
+
+// A step that failed this morning runs again the same day: twice at most, 2 hours apart.
+const SEO_RETRY = { gsc: today => seoPullGsc(today), checks: () => seoCheckPages(), facts: today => seoWatchFacts(today), links: () => seoCheckVenueLinks(), notes: today => seoWriteWeeklyNotes(today), inspect: () => seoInspectPages() };
+async function seoRetryFailed() {
+  if (seoJobsRunning || !seoJobsOn()) return;
+  const today = manilaTodayStr();
+  if (getSetting('seo_jobs_last_day', '') !== today) return;
+  let st = seoJson('seo_retry', {});
+  if (st.day !== today) st = { day: today, n: 0, at: Date.now() };
+  if (st.n >= 2 || Date.now() - (st.at || 0) < 2 * 3600e3) return;
+  const newest = new Map();
+  for (const r of getSeoRuns({ limit: 200 }).filter(r => r.at >= Date.now() - 20 * 3600e3)) {
+    const kind = r.kind.replace(/^step-/, '');
+    if (!newest.has(kind)) newest.set(kind, r);
+  }
+  const todo = [...newest].filter(([kind, r]) => SEO_RETRY[kind] && !r.ok && (r.kind.startsWith('step-') || (kind === 'gsc' && !/not set up/i.test(r.summary))
+    || (kind === 'checks' && getLatestSeoChecks('page').some(c => !c.ok && /could not load|returns 5\d\d/.test(c.detail))))).map(([kind]) => kind);
+  if (!todo.length) return;
+  seoJobsRunning = true;
+  try {
+    setSetting('seo_retry', JSON.stringify({ day: today, n: st.n + 1, at: Date.now() }));
+    for (const kind of todo) await seoStep(kind, () => SEO_RETRY[kind](today));
+    if (todo.includes('checks')) await seoStep('self-heal', seoSelfHeal);
+    logSystem('seo_retry', { day: today, steps: todo });
+  } finally { seoJobsRunning = false; }
+}
 
 // The competing-page keys last reported, so Monday's email flags only new ones.
 const seoSeenCompeting = () => { try { return JSON.parse(getSetting('seo_competing_seen', '') || 'null'); } catch { return null; } };
-function seoReportFor(today, { weekly = false, weeklyNotes = [], suggestions = [], outreach = '', strategy = null } = {}) {
-  return buildSeoReport({ origin: SITE_ORIGIN, today, weekly, weeklyNotes, suggestions, outreach, strategy,
+function seoReportFor(today, { weekly = false, weeklyNotes = [], suggestions = [], outreach = '', strategy = null, tuning = null, healed = [] } = {}) {
+  const report = buildSeoReport({ origin: SITE_ORIGIN, today, weekly, weeklyNotes, suggestions, outreach, strategy, indexReminded: seoJson('seo_index_reminded', {}),
     watch: weekly ? seoWatchPages() : [], seenCompeting: seoSeenCompeting(), caption: weekly ? seoCaption(today) : '' });
+  report.tuning = tuning;
+  report.healed = healed;
+  return report;
 }
-async function sendSeoReport(today, opts = {}) {
-  const report = seoReportFor(today, opts);
+async function sendSeoReport(today, opts = {}, report = null) {
+  report = report || seoReportFor(today, opts);
   await sendMail({ to: seoReportTo(), ref: today, ...seoReportEmail(report, { adminUrl: `${SITE_ORIGIN}/admin/seo/report` }) });
   if (report.weekly) setSetting('seo_competing_seen', JSON.stringify(report.competing.map(c => c.key)));
+  if (report.indexReminders?.length) {
+    const reminded = seoJson('seo_index_reminded', {});
+    for (const u of report.indexReminders) reminded[u] = Date.now();
+    setSetting('seo_index_reminded', JSON.stringify(reminded));
+  }
   addSeoRun({ kind: 'email', summary: `Sent to ${seoReportTo()}: ${report.subject}` });
 }
 
@@ -33246,7 +33556,7 @@ async function seoStep(name, fn) {
 
 let seoJobsRunning = false;
 // force: "Run now" from the admin (weekly steps always; monthly ones when asked).
-async function runSeoJobs({ force = false, monthly: withMonthly = false, strategy: withStrategy = false } = {}) {
+async function runSeoJobs({ force = false, monthly: withMonthly = false, strategy: withStrategy = false, tuning: withTuning = false } = {}) {
   if (seoJobsRunning) return;
   const today = manilaTodayStr();
   if (!force && (!seoJobsOn() || manilaHourNow() < 7 || getSetting('seo_jobs_last_day', '') === today)) return;
@@ -33254,35 +33564,63 @@ async function runSeoJobs({ force = false, monthly: withMonthly = false, strateg
   try {
     if (!force) setSetting('seo_jobs_last_day', today);
     const weekly = force || isMondayYmd(today), monthly = withMonthly || today.endsWith('-01');
+    const month = today.slice(0, 7);
     await seoStep('gsc', () => seoPullGsc(today));
     await seoStep('checks', seoCheckPages);
     await seoStep('prices', seoCheckPrices);
     await seoStep('ai', seoCheckAi);
     await seoStep('strategy-guard', seoStrategyGuard);
-    let weeklyNotes = [], suggestions = [], outreach = '', strategy = null;
+    const healed = (await seoStep('self-heal', seoSelfHeal)) || [];
+    let weeklyNotes = [], suggestions = [], outreach = '', strategy = null, tuning = null;
     if (weekly) await seoStep('facts', () => seoWatchFacts(today));
     await seoStep('facts-pending', seoFactsPendingAlerts);
-    if (weekly) { await seoStep('inspect', seoInspectPages); weeklyNotes = (await seoStep('notes', () => seoWriteWeeklyNotes(today))) || []; }
+    if (weekly) {
+      await seoStep('inspect', seoInspectPages);
+      weeklyNotes = (await seoStep('notes', () => seoWriteWeeklyNotes(today))) || [];
+      await seoStep('links', seoCheckVenueLinks); // weekly since 2026-12-17: dead links hide by themselves
+    }
     if (monthly) {
-      await seoStep('links', seoCheckVenueLinks);
       outreach = (await seoStep('outreach', seoOutreach)) || '';
       // The monthly review writes titles itself; the old suggestions only when it is off.
       if (!seoStrategyOn()) suggestions = (await seoStep('suggest', () => seoSuggestTitles(today))) || [];
     }
-    if (withStrategy || (!force && seoStrategyDue(today))) {
-      setSetting('seo_strategy_last_month', today.slice(0, 7));
-      strategy = (await seoStep('strategy', () => seoRunStrategy(today))) || null;
+    // The review: the month's first run (tried again on the next days if Claude didn't
+    // answer, 3 tries), or early mid-month when targets are slipping (once a month).
+    const due = withStrategy || (!force && seoStrategyDue(today));
+    const early = !due && !force && weekly && seoStrategyOn() ? earlyReviewReason({ targets: seoReportFor(today, { weekly: true }).targets, lastReviewDay: seoRunsOfKind('strategy', 6).find(r => r.ok && r.data?.day)?.data.day || '', today, earlyMonth: getSetting('seo_strategy_early_month', '') }) : '';
+    if (due || early) {
+      const tries = Number(getSetting(`seo_strategy_tries_${month}`, '0')) || 0;
+      if (early) setSetting('seo_strategy_early_month', month);
+      strategy = (await seoStep('strategy', () => seoRunStrategy(today, { skipRules: !!early || tries > 0, early }))) || null;
+      if (!early) {
+        if (strategy && !strategy.error) setSetting('seo_strategy_last_month', month);
+        else { setSetting(`seo_strategy_tries_${month}`, String(tries + 1)); if (tries + 1 >= 3) setSetting('seo_strategy_last_month', month); }
+      }
     }
-    if (weekly || force || strategy || getSetting('seo_email_daily', '1') === '1') await seoStep('email', () => sendSeoReport(today, { weekly: weekly || force, weeklyNotes, suggestions, outreach, strategy }));
-    logSystem('seo_jobs', { day: today, weekly, monthly });
+    // The quarterly tuning, after the month's review is in (3 tries too).
+    if (withTuning || (!force && seoTuningDue(today) && getSetting('seo_strategy_last_month', '') === month)) {
+      const q = seoQuarter(today), tries = Number(getSetting(`seo_tuning_tries_${q}`, '0')) || 0;
+      tuning = (await seoStep('tuning', () => seoRunTuning(today))) || null;
+      if (tuning && !tuning.error) setSetting('seo_tuning_last', q);
+      else { setSetting(`seo_tuning_tries_${q}`, String(tries + 1)); if (tries + 1 >= 3) setSetting('seo_tuning_last', q); }
+    }
+    await seoStep('diagnose', seoDiagnose);
+    // The email: Mondays, review and tuning days, a run from admin, the daily switch, or any
+    // day a "Needs a look" line is new (since yesterday's list).
+    const report = seoReportFor(today, { weekly: weekly || force, weeklyNotes, suggestions, outreach, strategy, tuning, healed });
+    const fresh = newAlerts(report.alerts, seoJson('seo_alert_keys', []));
+    setSetting('seo_alert_keys', JSON.stringify(report.alerts.map(alertKey)));
+    const daily = getSetting('seo_email_daily', '0') === '1';
+    if (fresh.length && !report.weekly && !strategy && !tuning) report.subject = report.subject.replace(/^SEO/, 'SEO · needs a look');
+    if (report.weekly || strategy || tuning || daily || fresh.length || healed.length) await seoStep('email', () => sendSeoReport(today, {}, report));
+    logSystem('seo_jobs', { day: today, weekly, monthly, healed: healed.length, fresh: fresh.length });
   } catch (e) {
     console.error('[seo] jobs failed:', e.message);
     addSeoRun({ kind: 'jobs', ok: false, summary: e.message });
   } finally { seoJobsRunning = false; }
 }
 setTimeout(() => runSeoJobs().catch(() => {}), 90 * 1000);
-setInterval(() => runSeoJobs().catch(() => {}), 30 * 60 * 1000);
-
+setInterval(() => { runSeoJobs().then(() => seoRetryFailed()).catch(() => {}); }, 30 * 60 * 1000);
 // Admin → Site settings → SEO report.
 app.get('/admin/seo/report', requireAuth, (req, res) => {
   const today = manilaTodayStr();
@@ -33302,14 +33640,15 @@ app.get('/admin/seo/report', requireAuth, (req, res) => {
       report, gscReady: gscConfigured(), cities, trendByQuery, running: seoJobsRunning,
       facts: factsPending(), factsRun: seoLatestRun('facts'),
       strategy: { on: seoStrategyOn(), web: getSetting('seo_strategy_web', '1') === '1', run: strategyRun, actions: getSeoActions({ limit: 30 }) },
+      tuning: { values: seoRules().values, bounds: TUNING, run: seoLatestRun('tuning'), healed: seoLatestRun('self-heal')?.data?.fixed || [], diagnose: seoLatestRun('diagnose')?.data?.alerts || [] },
       runs: getSeoRuns({ limit: 40 }), changes: getSeoChanges({ limit: 100 }),
-      settings: { strategy: seoStrategyOn(), strategyWeb: getSetting('seo_strategy_web', '1') === '1', enabled: getSetting('seo_jobs_enabled', '1') === '1', daily: getSetting('seo_email_daily', '1') === '1', notes: getSetting('seo_weekly_notes', '1') === '1', email: getSetting('seo_report_email', ''), defaultEmail: ADMIN_NOTIFY_EMAIL },
+      settings: { strategy: seoStrategyOn(), strategyWeb: getSetting('seo_strategy_web', '1') === '1', enabled: getSetting('seo_jobs_enabled', '1') === '1', daily: getSetting('seo_email_daily', '0') === '1', diagnose: getSetting('seo_diagnose_enabled', '1') === '1', tuning: getSetting('seo_tuning_enabled', '1') === '1', notes: getSetting('seo_weekly_notes', '1') === '1', email: getSetting('seo_report_email', ''), defaultEmail: ADMIN_NOTIFY_EMAIL },
     }),
   }));
 });
 app.post('/admin/seo/report/settings', requireAuth, express.json(), (req, res) => {
   const b = req.body || {};
-  for (const k of ['seo_jobs_enabled', 'seo_email_daily', 'seo_weekly_notes', 'seo_strategy_enabled', 'seo_strategy_web']) if (k in b) setSetting(k, b[k] === '1' ? '1' : '0');
+  for (const k of ['seo_jobs_enabled', 'seo_email_daily', 'seo_weekly_notes', 'seo_strategy_enabled', 'seo_strategy_web', 'seo_diagnose_enabled', 'seo_tuning_enabled']) if (k in b) setSetting(k, b[k] === '1' ? '1' : '0');
   if ('seo_report_email' in b) {
     const v = String(b.seo_report_email || '').trim();
     if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return res.status(400).json({ error: 'That email address doesn’t look right.' });
@@ -33331,18 +33670,8 @@ app.post('/admin/seo/facts/:act', requireAuth, express.json(), (req, res) => {
   if (i === -1) return res.status(404).json({ error: 'That change is gone. Refresh the page.' });
   const c = list[i];
   if (req.params.act === 'apply') {
-    const court = getPapawisCourtById(c.courtId);
-    if (!court) return res.status(404).json({ error: 'Court not found.' });
-    const info = parseCourtJson(court.info_json, {});
-    const today = manilaTodayStr();
-    const host = (() => { try { return new URL(c.source).hostname.replace(/^www\./, ''); } catch { return 'the venue'; } })();
-    const next = { ...info, checked: today };
-    if (c.field === 'rate') next.rate = `From ₱${Number(c.after).toLocaleString('en-US')} (per ${host})`;
-    else if (c.field === 'phone') next.phone = String(c.after).slice(0, 40);
-    else return res.status(400).json({ error: 'Unknown change.' });
-    addSeoChange({ page: `/courts/${court.slug}`, field: c.field, before: c.field === 'rate' ? info.rate || '' : info.phone || '', after: next[c.field], by: `${req.session?.isElevatedPlayer ? (req.session.playerName || 'admin') : 'Super admin'} (fact watcher)` });
-    updatePapawisCourtPage(court.id, { info_json: JSON.stringify(next) });
-    liveCourtsCache = null;
+    if (!getPapawisCourtById(c.courtId)) return res.status(404).json({ error: 'Court not found.' });
+    if (!applyVenueFact(c, `${req.session?.isElevatedPlayer ? (req.session.playerName || 'admin') : 'Super admin'} (fact watcher)`)) return res.status(400).json({ error: 'Unknown change.' });
   } else if (req.params.act !== 'dismiss') return res.status(404).json({ error: 'Not found.' });
   list.splice(i, 1);
   saveFactsPending(list);
@@ -33366,19 +33695,25 @@ app.post('/admin/seo/strategy/run', requireAuth, express.json(), (req, res) => {
   runSeoJobs({ force: true, strategy: true }).catch(e => console.error('[seo] strategy run failed:', e.message));
   res.json({ message: 'Started. This page updates when it’s done, and the email follows.' });
 });
+// The quarterly tuning, now (the usual jobs first), and back to the default numbers.
+app.post('/admin/seo/tuning/run', requireAuth, express.json(), (req, res) => {
+  if (seoJobsRunning) return res.status(409).json({ error: 'Already running.' });
+  runSeoJobs({ force: true, tuning: true }).catch(e => console.error('[seo] tuning run failed:', e.message));
+  res.json({ message: 'Started. This page updates when it’s done, and the email follows.' });
+});
+app.post('/admin/seo/tuning/reset', requireAuth, express.json(), (req, res) => {
+  const before = seoRules().values;
+  setSetting('seo_rules_json', '');
+  addSeoChange({ page: '(rules)', field: 'rules reset', before: JSON.stringify(before), after: 'defaults', by: `${req.session?.isElevatedPlayer ? (req.session.playerName || 'admin') : 'Super admin'}` });
+  res.json({ ok: true, message: 'Back to the default numbers.' });
+});
 // Undo a title or description the review wrote: the one before it (usually the automatic one) is back.
 app.post('/admin/seo/strategy/undo', requireAuth, express.json(), (req, res) => {
   const a = getSeoAction(req.body?.id);
   if (!a || !LIVE_STATES.includes(a.state)) return res.status(404).json({ error: 'That change is no longer live. Refresh the page.' });
-  const court = seoCourtOfPage(a.page), field = SEO_COPY_FIELD[a.kind];
-  if (!court || !field) return res.status(404).json({ error: 'Court not found.' });
-  if (String(court[field] || '') === a.after) {
-    updatePapawisCourtPage(court.id, { [field]: '' });
-    addSeoChange({ page: a.page, field: a.kind, before: a.after, after: '', by: `${req.session?.isElevatedPlayer ? (req.session.playerName || 'admin') : 'Super admin'} (undo)` });
-    liveCourtsCache = null;
-  }
-  setSeoActionState(a.id, 'undone', { why: 'undone in admin' });
-  res.json({ ok: true, message: 'Undone. The automatic one is back.' });
+  if (!seoCopyPage(a.page) || !SEO_COPY_FIELD[a.kind]) return res.status(404).json({ error: 'Page not found.' });
+  seoDropCopy(a, 'undone', 'undone in admin', `${req.session?.isElevatedPlayer ? (req.session.playerName || 'admin') : 'Super admin'} (undo)`);
+  res.json({ ok: true, message: a.before ? 'Undone. The one before it is back.' : 'Undone. The automatic one is back.' });
 });
 
 app.use((err, req, res, next) => {

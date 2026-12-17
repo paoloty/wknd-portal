@@ -98,7 +98,7 @@ test('review actions: everything outside the rules is turned down', () => {
   assert.equal(ok.length, 0);
   assert.deepEqual(rejected.map(r => r.why.split(' (')[0].split(';')[0]), [
     '/somewhere-else is not a tracked page', 'a search with our own name', 'goal must be 1-15 and 4-26 weeks out', 'pinned by the owner', 'not an active target',
-    'locked', 'only court pages can be rewritten', "uses a number that isn't in the page's facts", 'unknown action',
+    'locked', 'only court pages, city pages and /papawis can be rewritten', "uses a number that isn't in the page's facts", 'unknown action',
   ]);
 });
 test('review actions: at most 3 pages rewritten a month', () => {
@@ -106,7 +106,7 @@ test('review actions: at most 3 pages rewritten a month', () => {
   for (const n of [1, 2, 3, 4]) c.pages[`/courts/c${n}`] = { kind: 'court', open: true, ...facts };
   const { ok, rejected } = checkReviewActions({ actions: [1, 2, 3, 4].map(n => act('title', { page: `/courts/c${n}`, text: 'Delta Sports Arena Makati: Rates, Photos & Reviews' })) }, c);
   assert.equal(ok.length, 3);
-  assert.match(rejected[0].why, /more than 3 pages/);
+  assert.match(rejected[0].why, /more than 3 page/);
 });
 
 test('a change is undone only on a clear drop in views with no more clicks', () => {

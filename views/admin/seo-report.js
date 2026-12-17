@@ -8,7 +8,7 @@ const attr = s => escHtml(String(s ?? ''));
 const fmtDay = ymd => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—');
 const TONE = { reached: 'green', ontrack: 'green', behind: 'amber', stalled: 'amber', slipping: 'red', waiting: 'gray', watch: 'gray' };
 
-export function adminSeoReportBody({ report, settings, gscReady, cities, runs, changes, trendByQuery = {}, running = false, facts = [], factsRun = null, strategy = null }) {
+export function adminSeoReportBody({ report, settings, gscReady, cities, runs, changes, trendByQuery = {}, running = false, facts = [], factsRun = null, strategy = null, tuning = null }) {
   const r = report;
   const head = pageHeader({
     eyebrow: 'Search results',
@@ -78,10 +78,12 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
     : emptyState({ title: 'No runs yet', sub: 'The jobs run on the live site only, every morning from 7am Manila.' });
 
   const settingsForm = `<form id="seo-settings" class="aui-panel" data-json-action="/admin/seo/report/settings" data-done="Saved." data-dirty-watch>
-    ${toggleRow({ label: 'Run the SEO jobs', help: 'Daily at 7am Manila on the live site: Search Console pull, page checks, the email. Mondays: weekly court notes and Google index check. The 1st: link check and title suggestions.', name: 'seo_jobs_enabled', on: settings.enabled })}
-    ${toggleRow({ label: 'Monthly review that adjusts the plan', help: 'First SEO run of each month: rules add and retire target searches, then Claude reviews the numbers and may rewrite a court page’s search title or description (3 pages a month at most, from facts on file, undone by itself if views fall). The email lists every change. Off: targets stay as they are and you get title suggestions on the 1st instead.', name: 'seo_strategy_enabled', on: settings.strategy })}
+    ${toggleRow({ label: 'Run the SEO jobs', help: 'Daily at 7am Manila on the live site: Search Console pull, page checks, fixing what it can. Mondays: weekly court notes, Google index check, venue facts and links. A step that fails runs again later the same day.', name: 'seo_jobs_enabled', on: settings.enabled })}
+    ${toggleRow({ label: 'Monthly review that adjusts the plan', help: 'First SEO run of each month (tried again the next days if Claude doesn’t answer; once more mid-month if targets slip): rules add and retire target searches, then Claude reviews the numbers and may rewrite the search title or description of a court page, a city page or /papawis (from facts on file, a few pages a month, undone by itself if views fall). The email lists every change. Off: targets stay as they are and you get title suggestions on the 1st instead.', name: 'seo_strategy_enabled', on: settings.strategy })}
     ${toggleRow({ label: 'Let the review look at Google results', help: 'Up to 8 web searches a month so Claude can see who ranks above us for a stalled search.', name: 'seo_strategy_web', on: settings.strategyWeb })}
-    ${toggleRow({ label: 'Daily email', help: 'Off: Mondays only.', name: 'seo_email_daily', on: settings.daily })}
+    ${toggleRow({ label: 'Quarterly tuning', help: 'January, April, July, October: Claude reads how past targets and page changes did and adjusts the review’s own numbers, each within fixed limits. Reset below.', name: 'seo_tuning_enabled', on: settings.tuning })}
+    ${toggleRow({ label: 'Claude diagnoses problems', help: 'When a page check or a job step fails and it can’t fix it itself, Claude looks at the evidence and the email says the likely cause and fix. Once per problem.', name: 'seo_diagnose_enabled', on: settings.diagnose })}
+    ${toggleRow({ label: 'Daily email', help: 'Off: Mondays, review days, and any day something new needs a look or got fixed.', name: 'seo_email_daily', on: settings.daily })}
     ${toggleRow({ label: 'Weekly court notes', help: 'A dated “Lately at <court>” paragraph on each court page with games in the last 7 days, written from the scores and fact-checked. Never touches the About text.', name: 'seo_weekly_notes', on: settings.notes })}
     ${fieldGrid(field({ label: 'Send the report to', name: 'seo_report_email', type: 'email', value: settings.email, placeholder: settings.defaultEmail, help: `Blank = ${settings.defaultEmail}.` }))}
     ${fieldGrid(cities.map(c => field({ label: `Intro on /courts/${c.slug}`, name: `seo_city_intro_${c.slug}`, type: 'textarea', rows: 4, wide: true, value: c.intro, placeholder: `A few sentences about playing basketball in ${c.city}, written by a person. Blank = the page shows only the line built from the numbers.`, help: c.live ? `Live: ${c.n} court page${c.n === 1 ? '' : 's'} in ${c.city}.` : `No live court in ${c.city} yet, so the page doesn’t exist.` })).join(''))}
@@ -128,11 +130,23 @@ export function adminSeoReportBody({ report, settings, gscReady, cities, runs, c
       <p class="aui-muted aseo-foot">Written by the monthly review from the court’s facts on file. Each is taken off by itself when those facts change, when you type your own on the court’s admin page, or when 28 days of Google data show views fell.</p></div>`
     : '';
 
+  // Autopilot (2026-12-17): what it fixed by itself, Claude's diagnoses, and the numbers the
+  // review goes by (tuned each quarter, within limits).
+  const tr = tuning?.run?.data?.day ? tuning.run.data : null;
+  const autopilotBody = tuning ? `<div class="aui-panel">
+    ${tuning.healed.length ? part('Fixed by itself on the last run', ul(tuning.healed.map(x => escHtml(x)))) : '<p class="aui-muted aseo-ok">Nothing needed fixing on the last run.</p>'}
+    ${tuning.diagnose.length ? part('Claude’s diagnosis', ul(tuning.diagnose.map(a => escHtml(a.text)))) : ''}
+    ${part('The numbers the review goes by', `<table class="aseo-table"><thead><tr><th>Setting</th><th>Now</th><th>Limits</th></tr></thead><tbody>${Object.entries(tuning.bounds).map(([k, b]) => `<tr><td>${escHtml(b.what)}</td><td class="aseo-num">${tuning.values[k]}${tuning.values[k] !== b.def ? ` <span class="aui-muted">(default ${b.def})</span>` : ''}</td><td class="aui-muted">${b.min}–${b.max}</td></tr>`).join('')}</tbody></table>`)}
+    ${tr?.summary ? part(`Last tuning, ${fmtDay(tr.day)}`, `<p class="aseo-alert">${escHtml(tr.summary)}</p>${tr.applied?.length ? ul(tr.applied.map(a => `${escHtml(a.key)}: ${a.from} → ${a.to} <span class="aui-muted">${escHtml(a.reason)}</span>`)) : ''}`) : tuning.run && !tuning.run.ok ? `<p class="aseo-alert">${escHtml(tuning.run.summary)}</p>` : '<p class="aui-muted aseo-foot">No tuning yet. The first one runs in January, after the month’s review.</p>'}
+    <div class="aseo-actions">${running ? '' : `${button('Tune now', { kind: 'secondary', size: 'sm', attrs: 'data-post-json="/admin/seo/tuning/run" data-done="Started." data-confirm data-confirm-title="Tune the numbers now?" data-confirm-body="Runs the usual SEO jobs, then Claude reads how past targets and page changes did and may adjust the numbers above, each within its limits. You get the email when it’s done." data-confirm-send="Run"' })} ${button('Reset to defaults', { kind: 'secondary', size: 'sm', attrs: 'data-post-json="/admin/seo/tuning/reset" data-done="Reset." data-confirm data-confirm-title="Back to the default numbers?" data-confirm-body="Every number above goes back to its default. The next tuning starts from there." data-confirm-send="Reset"' })}`}</div>
+  </div>` : '';
+
   return `${head}${setup}
     ${section({ title: 'Needs a look', bodyHtml: alerts })}
+    ${autopilotBody ? section({ title: 'Autopilot', id: 'autopilot', note: 'Fixes what it can by itself, asks Claude about what it can’t, and tunes its own numbers each quarter.', bodyHtml: autopilotBody }) : ''}
     ${strategyBody ? section({ title: 'Monthly review', id: 'strategy', note: 'The plan adjusts itself: rules rotate the targets, then Claude reviews the numbers and the live Google results. What it changes is in the email.', bodyHtml: strategyBody }) : ''}
     ${copyBody ? section({ title: 'Titles and descriptions it wrote', bodyHtml: copyBody }) : ''}
-    ${section({ title: 'Venue facts', id: 'facts', note: 'From the venues’ own pages. Nothing changes on the site until you apply it.', bodyHtml: factsBody })}
+    ${section({ title: 'Venue facts', id: 'facts', note: 'From the venues’ own pages. A change read the same on two Mondays applies itself (a big rate jump still waits for you); apply or dismiss one sooner here.', bodyHtml: factsBody })}
     ${clicks ? section({ title: 'Clicks from search', note: 'The number the targets serve.', bodyHtml: clicks }) : ''}
     ${section({ title: 'Target searches', note: 'Searches that say what the person is after, each with a goal and a date. “Seen” is how often Google showed us for that search.', bodyHtml: targets })}
     ${names ? section({ title: 'Venue names', note: 'Watch only, no goal: people typing a venue’s name want the venue, so these rarely click. Listed to catch a drop.', bodyHtml: names }) : ''}
