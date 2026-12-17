@@ -26188,16 +26188,35 @@ setInterval(runSeasonPaymentJobs, 60 * 60 * 1000);
 // every confirmed-money change runs the hook. Taken back on withdraw, replace or a switch to team
 // reserve; never given again after that. Season 5 has no cap; a cap of 10 (by when they sent the
 // payment, never refilled) is for the Season 6 sign-up copy.
+// Also not for a bad record (Paolo, 2026-12-17): a Candidates mark for conduct (fines, techs,
+// suspension, DQ), late cancellations or low attendance last season. And if they owe ₱100+ for
+// anything else (runs, fines) the moment the season payment is confirmed, the run is lost, not
+// held: a revoked row "Not given: …" records it so it's never given later.
 const fullPayRunReason = s => `signup:${s.season}:${s.id}`;
+let fprCands = { at: 0, map: null };
+// The bad-record reason that blocks the run, or ''.
+function fullPayRunRecordBlock(playerId) {
+  if (!fprCands.map || Date.now() - fprCands.at > 10 * 60 * 1000) {
+    fprCands = { at: Date.now(), map: new Map(loadSeasonCandidates({ ignorePayment: true }).candidates.map(c => [c.id, c])) };
+  }
+  const c = fprCands.map.get(playerId);
+  if (!c) return '';
+  const share = c.attendance?.teamGames ? c.attendance.played / c.attendance.teamGames : null;
+  if (c.marks.includes('conduct') || c.discuss) return 'conduct';
+  if (c.marks.includes('lateCancels')) return 'late cancellations';
+  if (c.marks.includes('attendance') || (c.playedLast && share != null && share < 0.5)) return 'attendance';
+  return '';
+}
 // Where a sign-up stands for the run. → { state, due } with state:
-//   'none' not on offer · 'got' given · 'gone' taken back · 'missed' due date passed unpaid ·
-//   'open' still to earn (pending: a payment is waiting for an admin)
+//   'none' not on offer · 'got' given · 'gone' taken back · 'owed' lost to another balance ·
+//   'missed' due date passed unpaid · 'open' still to earn (pending: a payment waits for an admin)
 function fullPayRunStatus(s) {
   if (!s || s.payment_plan !== 'full' || isReserveSignup(s) || Number(s.pay_first)) return { state: 'none' };
   const playerId = s.player_id || getRegistration(s.reg_id)?.player_id;
   if (!playerId) return { state: 'none' };
   const v = voucherForReason(playerId, fullPayRunReason(s));
-  if (v) return { state: v.status === 'revoked' ? 'gone' : 'got', due: '' };
+  if (v) return { state: v.status !== 'revoked' ? 'got' : String(v.label || '').startsWith('Not given') ? 'owed' : 'gone', due: '' };
+  if (fullPayRunRecordBlock(playerId)) return { state: 'none' };
   if (s.status !== 'confirmed' || !s.confirmed_at) return { state: 'open', due: '' };
   let sched = [];
   try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
@@ -26218,8 +26237,21 @@ function grantFullPayRun(s) {
   if (!sched.length) return false;
   const due = sched[sched.length - 1].due;
   const total = sched.reduce((n, r) => n + Number(r.amount || 0), 0);
-  if (paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds, due) < total - PAID_TOLERANCE) return false;
+  const paid = paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds, due);
+  if (paid < total - PAID_TOLERANCE) return false;
+  const block = fullPayRunRecordBlock(playerId);
+  if (block) { logSystem('full_pay_free_run_blocked', { signup_id: s.id, player_id: playerId, reason: block }); return false; }
   const next = String(Number(s.season) + 1);
+  // Owes ₱100+ for something else right now (the season's own leftover, up to the ₱100
+  // tolerance, aside): the run is lost for good.
+  const seasonLeft = Math.max(0, total - paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds));
+  const other = Math.round(Number(getPlayerFinancials(playerId)?.current_balance || 0) - seasonLeft);
+  if (other >= 100) {
+    grantVoucher(playerId, `Not given: owed ₱${other.toLocaleString('en-PH')} for other things when the Season ${s.season} payment was confirmed`, next, fullPayRunReason(s));
+    revokeVoucher(playerId, fullPayRunReason(s));
+    logSystem('full_pay_free_run_lost', { signup_id: s.id, player_id: playerId, owed: other });
+    return false;
+  }
   grantVoucher(playerId, `Free Papawis run: paid Season ${s.season} in full on time`, next, fullPayRunReason(s));
   logSystem('full_pay_free_run', { signup_id: s.id, player_id: playerId, season: s.season });
   const title = 'You got a free Papawis run';

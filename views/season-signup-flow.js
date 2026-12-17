@@ -646,6 +646,7 @@ export function paymentsCard(kind, pay, run = null) {
 function runLine(L, run) {
   const st = run?.state;
   if (st === 'got') return `<p class="sgn-msg sgn-msg--ok sgn-run">${ic.check}<span>You got a free Papawis run. <a href="${esc(L.papawis)}">See runs</a></span></p>`;
+  if (st === 'owed') return `<p class="sgn-msg sgn-msg--info sgn-run">${ic.info}<span>You owed money for other things when your payment was confirmed, so the free Papawis run isn’t yours this time.</span></p>`;
   if (st === 'missed') return `<p class="sgn-msg sgn-msg--info sgn-run">${ic.info}<span>Your due date passed, so the free Papawis run isn’t yours this time.</span></p>`;
   if (st !== 'open' || !run.due) return '';
   if (run.pending) return `<p class="sgn-msg sgn-msg--info sgn-run">${ic.clock}<span>Payment sent. Your free Papawis run comes once an admin confirms it.</span></p>`;
