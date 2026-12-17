@@ -2,7 +2,7 @@
 // from the same openPicks() objects as the site's pick cards (views/pick-card.js) and saved
 // through the same POST /games/:id/pick, so the rules live in one place. Same reveal rule as
 // the site: the pickers' split shows once you've picked (or picks are closed).
-import { esc, icons, appAvatar, chev } from './layout.js';
+import { esc, icons, appAvatar, chev, BELL_SLOT } from './layout.js';
 import { appSocialBar } from './comments.js';
 
 const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
@@ -107,7 +107,7 @@ export function appPicksPage({ record, games = [], off = false, board = [], past
   // The MVP podium ballot while it's open (server.js appPodiumRow): opens the race screen's ballot.
   const podiumHtml = podium ? `<div class="sec">MVP podium</div><div class="group group--icons"><a class="cell" href="/app/season/mvp?from=picks"><span class="ico ico--amber">${icons.trophy}</span><span class="cell__t">${podium.done ? 'Your MVP podium' : 'Call the MVP podium'}<small>${esc(podium.sub)}</small></span>${podium.done ? '' : '<span class="pill">Pick</span>'}${chev}</a></div>` : '';
   return `
-  <header class="lt"><h1>Who wins?</h1></header>
+  <header class="lt"><h1>Picks</h1><span class="lt__icons">${BELL_SLOT}</span></header>
   ${off ? '<div class="empty pick-empty">Picks are off right now.</div>' : `
   ${rec}
   ${podiumHtml}

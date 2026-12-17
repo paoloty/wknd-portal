@@ -86,7 +86,7 @@ export function layout({ title = 'WKND Basketball', currentPath = '/', body, tic
     { href: '/games',     label: 'All Games' },
     { href: '/standings', label: 'Standings' },
     { href: '/playoffs',  label: 'Playoffs' },
-    ...(features.picks ? [{ href: '/picks', label: 'Who wins? picks' }] : []),
+    ...(features.picks ? [{ href: '/picks', label: 'Picks' }] : []),
   ], ['/games', '/standings', '/playoffs', '/picks']);
 
   const statsDropdown = dropdown('Stats', [
@@ -343,7 +343,7 @@ export function layout({ title = 'WKND Basketball', currentPath = '/', body, tic
     { href: '/games',     label: 'All Games', desc: 'Results, schedule and box scores', icon: mIcons.games },
     { href: '/standings', label: 'Standings', desc: 'Season standings and records',     icon: mIcons.standings },
     { href: '/playoffs',  label: 'Playoffs',  desc: 'Bracket and playoff series',       icon: mIcons.playoffs },
-    ...(features.picks ? [{ href: '/picks', label: 'Who wins? picks', desc: 'Pick the winners, climb the Pickmaster race', icon: mIcons.picks }] : []),
+    ...(features.picks ? [{ href: '/picks', label: 'Picks', desc: 'Pick the winners, climb the Pickmaster race', icon: mIcons.picks }] : []),
   ];
   const statsItems = [
     { href: '/players', label: 'Players',   desc: 'Profiles, season and career numbers', icon: mIcon('<circle cx="9" cy="6" r="3"/><path d="M3 16c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/>') },
@@ -434,7 +434,7 @@ export function layout({ title = 'WKND Basketball', currentPath = '/', body, tic
   const footerGroups = [
     ['Games', [
       ['/games', 'All games'], ['/standings', 'Standings'], ['/playoffs', 'Playoffs'],
-      features.picks ? ['/picks', 'Who wins? picks'] : null,
+      features.picks ? ['/picks', 'Picks'] : null,
     ]],
     ['Stats', [['/leaders', 'Leaders'], ['/players', 'Players'], ['/teams', 'Teams'], ['/roast', 'The Roast']]],
     ['Awards', [

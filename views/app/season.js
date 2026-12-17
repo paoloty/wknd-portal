@@ -2,7 +2,7 @@
 // bracket, every game). mockup claude.ai/artifact/3hM6uYrLqkXKNnweruMFx7 (2026-10-29). Read-only
 // views of what the site's /players/:id, /standings and /playoffs show (server.js "Profiles and
 // the Season screen"), so the app can't disagree with the site.
-import { esc, appAvatar, chev, icons, backChev } from './layout.js';
+import { esc, appAvatar, chev, icons, backChev, BELL_SLOT } from './layout.js';
 import { AWARD_META } from '../player.js';
 import { papawisStatsBlock } from './papawis.js';
 
@@ -108,16 +108,22 @@ export function appPlayerMissing(back) {
   return `${navbar(back)}<div class="empty">That player isn't here any more.</div>`;
 }
 
-// ── The Season screen: Standings · Bracket · Games · Leaders (one screen, tabs as links) ──
-const TABS = [['standings', 'Standings', '/app/season'], ['bracket', 'Bracket', '/app/season/bracket'], ['games', 'Games', '/app/season/games'], ['leaders', 'Leaders', '/app/season/leaders']];
-const seg = tab => `<nav class="seg ss-seg" aria-label="Season">${TABS.map(([k, label, href]) => `<a class="seg__b${k === tab ? ' is-on' : ''}" href="${href}"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+// ── The League tab (Fable nav audit, 2026-12-17): My Team · Standings · Games · Leaders, one
+// switch at the top of each. The bracket is a card on Standings once the playoffs are on.
+// No team: no My Team (/app/team sends them to Standings). ──
+const TABS = [['team', 'My Team', '/app/team'], ['standings', 'Standings', '/app/season'], ['games', 'Games', '/app/season/games'], ['leaders', 'Leaders', '/app/season/leaders']];
+export const leagueHead = (tab, { season = '', hasTeam = true } = {}) => `<header class="lt"><div><h1>League</h1>${season ? `<div class="lt__sub">Season ${esc(season)}</div>` : ''}</div><span class="lt__icons">${BELL_SLOT}</span></header>
+  <nav class="seg ss-seg" aria-label="League">${TABS.filter(([k]) => hasTeam || k !== 'team').map(([k, label, href]) => `<a class="seg__b${k === tab ? ' is-on' : ''}" href="${href}"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 const marked = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const dotOf = c => `<span class="dot" style="--c:${esc(c)}"></span>`;
 
 // standings: [{ seed, name, color, wl, diff, last5: 'WLWWL', tag, mine, href (the team's page) }] · read: { headline, body } | null
-function standingsTab({ standings, read, label }) {
-  if (!standings.length) return '<div class="empty">The table fills in after the first game.</div>';
-  return `<div class="sec">${esc(label)}</div>
+function standingsTab({ standings, read, label, series = [], champ = null, note = '' }) {
+  const noteHtml = note ? `<div class="card ss-note">${esc(note)}</div>` : '';
+  // The playoffs: the bracket, one card on top (its own screen, /app/season/bracket).
+  const bracket = series.length ? `<a class="card ss-bk" href="/app/season/bracket"><span class="ico ico--amber">${icons.trophy}</span><span class="cell__t">${champ ? `Champions: ${esc(champ.name)}` : 'Playoff bracket'}<small>${esc(series.find(s => s.live)?.title || series[series.length - 1].title)}</small></span>${chev}</a>` : '';
+  if (!standings.length) return `${noteHtml}${bracket}<div class="empty">The table fills in after the first game.</div>`;
+  return `${noteHtml}${bracket}<div class="sec">${esc(label)}</div>
   <div class="group"><table class="ss-tbl">
     <thead><tr><th></th><th class="l">Team</th><th>W–L</th><th>Diff</th><th>Last 5</th></tr></thead>
     <tbody>${standings.map(r => `<tr${r.mine ? ' class="is-mine"' : ''}>
@@ -202,7 +208,9 @@ function seasonFeatsBlock(f) {
 const ordinalOf = n => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]}`;
 
 // tab: 'standings' | 'bracket' | 'games' | 'leaders' · back: { href, label }
-export function appSeasonPage({ tab, back, season, standings, read, label, series, champ, days, mineOnly, myTeam, leaders }) {
-  const body = tab === 'leaders' ? leadersTab(leaders) : tab === 'bracket' ? bracketTab({ series, champ }) : tab === 'games' ? gamesTab({ days, mineOnly, myTeam }) : standingsTab({ standings, read, label });
-  return `${navbar(back, `Season ${season}`)}${seg(tab)}${body}<div style="height:12px"></div>`;
+// The bracket has a back link to Standings; the other three are the League tab's own screens.
+export function appSeasonPage({ tab, season, standings, read, label, series, champ, days, mineOnly, myTeam, leaders, hasTeam = true, note = '' }) {
+  if (tab === 'bracket') return `${navbar({ href: '/app/season', label: 'Standings' }, `Season ${season} playoffs`)}${bracketTab({ series, champ })}<div style="height:12px"></div>`;
+  const body = tab === 'leaders' ? leadersTab(leaders) : tab === 'games' ? gamesTab({ days, mineOnly, myTeam }) : standingsTab({ standings, read, label, series, champ, note });
+  return `${leagueHead(tab, { season, hasTeam })}${body}<div style="height:12px"></div>`;
 }

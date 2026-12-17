@@ -9,6 +9,9 @@ export const ballSvg = '<svg viewBox="0 0 100 100" aria-hidden="true" focusable=
 
 // The site's wordmark; the outline "PLAYOFFS" ribbon while playoff mode is on.
 export function appLogo(phase = null) {
+  // Before a new season's opening Sunday (server.js appPreseason): "Season 5" on the ribbon.
+  const ss = /^season:(\d+)$/.exec(String(phase || ''));
+  if (ss) return `<span class="logo" aria-label="WKND Basketball, Season ${ss[1]}"><span class="logo__mark">WKND${ballSvg}</span><span class="logo__ribbon" aria-hidden="true"><span>Season ${ss[1]}</span></span></span>`;
   if (phase === 'playoffs') return `<span class="logo" aria-label="WKND Basketball"><span class="logo__mark">WKND${ballSvg}</span><span class="logo__ribbon" aria-hidden="true"><span>Playoffs</span></span></span>`;
   return `<span class="logo" aria-label="WKND Basketball"><span class="logo__mark">WKND${ballSvg}</span></span>`;
 }
@@ -97,16 +100,25 @@ export function lazyList({ src, empty = 'Nothing yet.', rows = 6, cards = false,
 export const chev = '<svg class="chev" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5"/></svg>';
 export const backChev = '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>';
 
-// Order per Fable's review (2026-10-23): the feed, the weekly picks, Papawis, then the
-// player's team and themselves. Settings live under Me (gear), notifications behind the bell
-// on Home. Keep public/app.js ROOTS in step.
+// Order per Fable's nav audit (2026-12-17, direction A, mockup claude.ai/artifact/9FeeRcNNnUdR7TiibWp2x6):
+// Home, Papawis (it runs all year), Picks, League (was My Team: My Team / Standings / Games /
+// Leaders), Me. Settings live under Me (gear); the bell sits in every tab's header (BELL_SLOT).
+// Keep public/app.js ROOTS in step.
 const TABS = [
   { key: 'home', href: '/app', label: 'Home', icon: icons.home },
-  { key: 'picks', href: '/app/picks', label: 'Picks', icon: icons.picks },
   { key: 'papawis', href: '/app/papawis', label: 'Papawis', icon: icons.ball },
-  { key: 'team', href: '/app/team', label: 'My Team', icon: icons.team },
-  { key: 'me', href: '/app/me', label: 'Me', icon: icons.me },
+  { key: 'picks', href: '/app/picks', label: 'Picks', icon: icons.picks },
+  { key: 'team', href: '/app/team', label: 'League', icon: icons.trophy },
+  { key: 'me', href: '/app/me', label: 'Me', icon: icons.user },
 ];
+
+// Where a tab screen's header wants the bell: server.js sendTab fills in the first one with the
+// player's unread count (bellLink), so no view needs it passed in.
+export const BELL_SLOT = '<!--app-bell-->';
+export const bellLink = (unread = 0, from = '') => `<a class="bell" href="/app/notifications${from ? `?from=${esc(from)}` : ''}" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icons.bell}${unread ? `<span class="badge-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</a>`;
+// A tab's large title: the title (and a line under it), then the icons on the right, the bell
+// last. right: more icons (Me's gear, Papawis's New run).
+export const tabHeader = (title, { sub = '', right = '' } = {}) => `<header class="lt">${sub ? `<div><h1>${esc(title)}</h1><div class="lt__sub">${sub}</div></div>` : `<h1>${esc(title)}</h1>`}<span class="lt__icons">${right}${BELL_SLOT}</span></header>`;
 
 // The player's avatar: photo inside a ring in their team colour, initials underneath as
 // the fallback while (or if) the photo doesn't load.
@@ -208,7 +220,7 @@ var c=j.code.slice(0,3)+' '+j.code.slice(3);document.querySelectorAll('[data-iw-
 
 // tab: which tab is lit ('' = none, e.g. sign-in and setup, which also drop the tab bar).
 // badges: { picks, me } counts on those tabs: picks = open games not picked yet (amber, needs
-// attention), me = money/season to-dos (red). One signal per fact (CLAUDE.md "Notices").
+// attention), me = the To do list (views/app/home.js appTodos order): amber, red (meLate) once something on it is late.
 // who: an opaque tag for the signed-in player (server.js sendTab). With app-time (when the
 // server built the page) it tells public/app.js a screen came from the phone's copy, and
 // whether that copy belongs to someone else.
@@ -226,7 +238,7 @@ const FONT_PRELOADS = ['sairacondensed-EJRLQgErUN8XuHNEtX81i9TmEkrnfc9Q962f', 's
 export function appPage({ title = 'WKND', tab = '', body = '', bare = false, ver = '', bodyClass = '', installWall = false, installQr = '', badges = {}, who = '', test = '', ga = '', bk = '' }) {
   const badge = key => {
     const n = Number(badges[key]) || 0;
-    return n ? `<span class="tab__badge tab__badge--${key === 'me' ? 'err' : 'warn'}" aria-label="${n} waiting">${n > 9 ? '9+' : n}</span>` : '';
+    return n ? `<span class="tab__badge tab__badge--${key === 'me' && badges.meLate ? 'err' : 'warn'}" aria-label="${n} waiting">${n > 9 ? '9+' : n}</span>` : '';
   };
   const tabbar = bare ? '' : `<nav class="tabbar" aria-label="App" data-unread="${Number(badges.unread) || 0}">${TABS.map(t =>
     `<a class="tab${t.key === tab ? ' is-on' : ''}" href="${t.href}"${t.key === tab ? ' aria-current="page"' : ''}><span class="tab__ico">${t.icon}${badge(t.key)}</span><span>${t.label}</span></a>`).join('')}</nav>`;

@@ -8,7 +8,11 @@ export const SETUP_STEPS = ['photo', 'details', 'season'];
 export const POSITIONS = [['PG', 'Point guard'], ['SG', 'Shooting guard'], ['SF', 'Small forward'], ['PF', 'Power forward'], ['C', 'Center']];
 export const HANDS = [['right', 'Right'], ['left', 'Left'], ['both', 'Both']];
 
-function frame(step, inner, { from = '' } = {}) {
+// edit: opened from Me → Edit profile (/app/me/edit): no steps or Skip, back to Edit profile.
+function frame(step, inner, { from = '', edit = false } = {}) {
+  if (edit) return `
+  <div class="navbar"><a class="navbar__back" href="/app/me/edit" data-hist-back>${backChev}Edit profile</a><span class="navbar__title">${step === 'photo' ? 'Your photo' : 'Your details'}</span><span></span></div>
+  ${inner.replace(/<div class="kick">Step \d of \d<\/div>/, '')}`;
   const i = SETUP_STEPS.indexOf(step);
   const prev = i > 0 ? `/app/setup/${SETUP_STEPS[i - 1]}` : (from || '/app');
   return `
@@ -17,7 +21,7 @@ function frame(step, inner, { from = '' } = {}) {
   ${inner}`;
 }
 
-export function appSetupPhotoPage({ me, hasPhoto }) {
+export function appSetupPhotoPage({ me, hasPhoto, edit = false }) {
   return frame('photo', `
   <div class="step-head"><div class="kick">Step 1 of 3</div><h1>Your photo</h1>
     <p>It shows on your profile, the rosters and your share cards. A clear face shot works best.</p></div>
@@ -27,17 +31,17 @@ export function appSetupPhotoPage({ me, hasPhoto }) {
       <input type="file" accept="image/*" data-photo-input hidden></label>
     <div class="msg" data-photo-msg hidden></div>
   </div>
-  <div class="step-actions"><a class="btn" href="/app/setup/details" data-photo-next>${hasPhoto ? 'Looks good' : 'Continue'}</a></div>`);
+  <div class="step-actions"><a class="btn" href="${edit ? '/app/me/edit' : '/app/setup/details'}"${edit ? '' : ' data-photo-next'}>${edit ? 'Done' : hasPhoto ? 'Looks good' : 'Continue'}</a></div>`, { edit });
 }
 
-export function appSetupDetailsPage({ reg, positions, error = '', number = '', teamName = '' }) {
+export function appSetupDetailsPage({ reg, positions, error = '', number = '', teamName = '', edit = false }) {
   const posSet = new Set(positions);
   const hand = reg.dominant_hand || '';
   return frame('details', `
   <div class="step-head"><div class="kick">Step 2 of 3</div><h1>Your details</h1>
     <p>What we have on file. Fix anything that's off.</p></div>
   ${error ? `<div class="msg msg--err" role="alert">${esc(error)}</div>` : ''}
-  <form method="post" action="/app/setup/details" data-busy>
+  <form method="post" action="/app/setup/details${edit ? '?edit=1' : ''}" data-busy>
     <div class="sec">Player</div>
     <div class="group form-group">
       <div class="cell"><span class="cell__lbl" style="width:96px;font-weight:600">Team</span><span class="cell__t muted">${esc(teamName || 'Not assigned yet')}${number !== '' ? ` · #${esc(number)}` : ''}</span></div>
@@ -50,7 +54,7 @@ export function appSetupDetailsPage({ reg, positions, error = '', number = '', t
     <p class="foot-note">Jersey numbers are set by your team head.</p>
     <div class="sec">About you</div>
     <div class="group form-group">
-      <div class="cell field-stack"><label for="motto">Motto or intro</label><textarea id="motto" name="motto" maxlength="500" placeholder="One line about your game">${esc(reg.motto || '')}</textarea></div>
+      ${edit ? '' : `<div class="cell field-stack"><label for="motto">Motto or intro</label><textarea id="motto" name="motto" maxlength="500" placeholder="One line about your game">${esc(reg.motto || '')}</textarea></div>`}
       <div class="cell"><label class="cell__lbl" for="social">Instagram</label><input id="social" name="social_handle" autocapitalize="none" spellcheck="false" placeholder="@handle" maxlength="40" value="${esc(reg.social_handle || '')}"></div>
     </div>
     <div class="sec">Emergency contact · private</div>
@@ -59,8 +63,8 @@ export function appSetupDetailsPage({ reg, positions, error = '', number = '', t
       <div class="cell"><label class="cell__lbl" for="ephone">Phone</label><input id="ephone" name="emergency_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="30" placeholder="Required" value="${esc(reg.emergency_phone || '')}"></div>
     </div>
     <p class="foot-note">Only league admins see this.</p>
-    <div class="step-actions"><button class="btn" type="submit">Save and continue</button></div>
-  </form>`);
+    <div class="step-actions"><button class="btn" type="submit">${edit ? 'Save' : 'Save and continue'}</button></div>
+  </form>`, { edit });
 }
 
 // rows: [{ icon, title, sub, pill, href, done }] — built in server.js from the season state.

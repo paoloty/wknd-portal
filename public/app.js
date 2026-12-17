@@ -133,6 +133,16 @@
 
   // The season sign-up popup on Home (views/signup-promo.js): Later and ✕ put it off for a few
   // days, "Sign up now" (go) for a day, "Not this season" for good, with an Undo for a few
+  // The conduct rules' jump chips (views/app/rules.js): scroll to the part, opening it if it's folded.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.cr-chips a');
+    if (!a) return;
+    var t = document.getElementById(a.getAttribute('href').slice(1));
+    if (!t) return;
+    e.preventDefault();
+    if (t.tagName === 'DETAILS') t.open = true;
+    t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   // seconds (POST /season-signup/promo). Sign up now is a link, so the screen change goes on.
   var spPost = function (act) { try { fetch('/season-signup/promo', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: act }) }); } catch (err) {} };
   document.addEventListener('click', function (e) {
@@ -2503,9 +2513,9 @@
       if (location.pathname === '/app/notifications') {
         nav.setAttribute('data-unread', '0');
         // And the bell's count in the headers of those screens (Home kept in memory too).
-        var noBell = function (h) { return h.replace(/(<a class="bell" href="\/app\/notifications" aria-label="Notifications)[^"]*("[^>]*>[\s\S]*?)<span class="badge-dot">[^<]*<\/span>/, '$1$2'); };
+        var noBell = function (h) { return h.replace(/(<a class="bell" href="\/app\/notifications[^"]*" aria-label="Notifications)[^"]*("[^>]*>[\s\S]*?)<span class="badge-dot">[^<]*<\/span>/, '$1$2'); };
         Object.keys(pages || {}).forEach(function (u) { if (pages[u].html) pages[u].html = noBell(pages[u].html.replace(/data-unread="\d+"/, 'data-unread="0"')); });
-        Object.keys(kept || {}).forEach(function (u) { $$('a.bell[href="/app/notifications"] .badge-dot', kept[u].el).forEach(function (d) { d.remove(); }); });
+        Object.keys(kept || {}).forEach(function (u) { $$('a.bell[href^="/app/notifications"] .badge-dot', kept[u].el).forEach(function (d) { d.remove(); }); });
       }
       var n = Number(nav.getAttribute('data-unread') || 0);
       (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
@@ -3329,7 +3339,7 @@
   // Which way a move goes, like an iPhone app: between tabs a quick cross-fade; into a
   // screen below a tab (notifications, setup) a slide in from the right; back out a slide
   // the other way. Setup steps slide forward and back in their own order.
-  var ROOTS = ['/app', '/app/picks', '/app/papawis', '/app/team', '/app/me']; // views/app/layout.js TABS
+  var ROOTS = ['/app', '/app/picks', '/app/papawis', '/app/team', '/app/season', '/app/season/games', '/app/season/leaders', '/app/me']; // views/app/layout.js TABS
   var DEEP = ['/app/passkeys']; // two levels down (Me → Settings → Face ID)
   var STEPS = ['/app/setup/photo', '/app/setup/details', '/app/setup/season', '/app/setup/done'];
   var place = function (url) {
@@ -3457,7 +3467,7 @@
         var fd = new DOMParser().parseFromString(fresh.html, 'text/html');
         var nb = fd.querySelector('nav.tabbar'), cur = $('nav.tabbar');
         if (nb && cur && nb.innerHTML !== cur.innerHTML) cur.innerHTML = nb.innerHTML;
-        var fb = fd.querySelector('a.bell[href="/app/notifications"]'), cb = $('a.bell[href="/app/notifications"]');
+        var fb = fd.querySelector('a.bell[href^="/app/notifications"]'), cb = $('a.bell[href^="/app/notifications"]');
         if (fb && cb && fb.outerHTML !== cb.outerHTML) cb.outerHTML = fb.outerHTML;
       }).catch(function () {});
       return;

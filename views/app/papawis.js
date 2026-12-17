@@ -7,11 +7,11 @@
 // bar), a past one (who played, the teams, the price and the player's own result). Data and rules: server.js appPapawisRuns / appPapawisPast
 // (mirror views/papawis.js). The buttons post to the site's own /papawis/:id/join | cancel |
 // voucher (public/app.js initPapawis).
-import { esc, appAvatar, backChev, chev, icons, lazyList } from './layout.js';
+import { esc, appAvatar, backChev, chev, icons, lazyList, BELL_SLOT } from './layout.js';
 import { papawisAdminStrip } from './admin-papawis.js';
 import { appSocialBar } from './comments.js';
 
-const lt = title => `<header class="lt"><h1>${esc(title)}</h1></header>`;
+const lt = (title, right = '') => `<header class="lt"><h1>${esc(title)}</h1><span class="lt__icons">${right}${BELL_SLOT}</span></header>`;
 // "**Blue** is …" → bold names (the stored write-up marks them that way).
 const marked = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const peso = n => `₱${Math.round(Number(n) || 0).toLocaleString('en-PH')}`;
@@ -198,7 +198,7 @@ const tallyRow = t => (t && (t.played || t.paid || t.owing)
 // canCreate: an admin with the Papawis section: New run in the title row
 export function appPapawisPage({ off = false, runs = [], totals = null, summary = null, cutoffDays = 3, canCreate = false, past = [], pastCount = 0 }) {
   if (off) return `${lt('Papawis')}<div class="empty">Papawis is off right now.</div>`;
-  const title = canCreate ? `<header class="lt"><h1>Papawis</h1><a class="lt__icon" href="/app/admin/papawis/new" aria-label="New run">${icons.plus}</a></header>` : lt('Papawis');
+  const title = lt('Papawis', canCreate ? `<a class="lt__icon" href="/app/admin/papawis/new" aria-label="New run">${icons.plus}</a>` : '');
   // Your next run: the first one you're on (in, listed or waiting), else the first open one.
   const next = runs.find(r => IN_CARD.has(r.state.kind)) || runs.find(r => !r.scheduled) || runs[0];
   const rest = runs.filter(r => r !== next);

@@ -1,12 +1,14 @@
 // My Team, Me and Settings, plus the notifications list. My Team and Me are read-only
 // views of data the site already has. Nothing here links out to the site except "Open full
 // site" in Settings (layout.js isAppHref): site-only things show as information.
-import { esc, appAvatar, chev, icons, backChev, isAppHref, soonTag, lazyList, ballSvg } from './layout.js';
+import { esc, appAvatar, chev, icons, backChev, isAppHref, soonTag, lazyList, ballSvg, BELL_SLOT } from './layout.js';
 import { upNextCard, todoCard } from './home.js';
 import { availAsk, availChip } from './availability.js';
+import { leagueHead } from './season.js';
 
 // Large title; right: optional HTML on the right (Me's gear).
-const lt = (title, right = '') => `<header class="lt"><h1>${esc(title)}</h1>${right}</header>`;
+// Every tab's title row ends with the bell (server.js sendTab fills BELL_SLOT).
+const lt = (title, right = '') => `<header class="lt"><h1>${esc(title)}</h1><span class="lt__icons">${right}${BELL_SLOT}</span></header>`;
 const resCell = g => `<span class="res ${g.won ? 'res--w' : 'res--l'}">${g.won ? 'W' : 'L'} ${g.my}–${g.oppScore}</span>`;
 
 // team: { name, color, record, standing } · upNext: views/app/home.js upNextCard data
@@ -31,12 +33,9 @@ export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [
   // No team card: Up next already names the team, so the record and standing sit under the title.
   const head = other ? `<div class="navbar"><a class="navbar__back" href="${esc(other.back.href)}" data-hist-back>${backChev}${esc(other.back.label)}</a><span class="navbar__title"></span><span></span></div>` : '';
   const title = other ? String(team.name).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'My Team';
-  return `${head}<header class="lt"><div><h1>${esc(title)}</h1><div class="lt__sub"><span class="dot" style="--c:${esc(team.color)}"></span>${esc([team.name, team.record, team.standing].filter(Boolean).join(' · '))}</div></div></header>
-  ${links ? `<div class="ss-links">
-    <a class="ss-link" href="/app/season"><span class="ico">${icons.me}</span><b>Standings</b><small>${esc(links.standing)}</small></a>
-    <a class="ss-link" href="/app/season/bracket"><span class="ico">${icons.trophy}</span><b>Bracket</b><small>${esc(links.bracket)}</small></a>
-    <a class="ss-link" href="/app/season/games"><span class="ico">${icons.ball}</span><b>Games</b><small>${esc(links.games)}</small></a>
-  </div>` : ''}
+  // Your own team: the League tab's header and switch, then the team's line (Fable nav audit).
+  const teamLine = `<span class="dot" style="--c:${esc(team.color)}"></span>${esc([team.name, team.record, team.standing].filter(Boolean).join(' · '))}`;
+  return `${other ? `${head}<header class="lt"><div><h1>${esc(title)}</h1><div class="lt__sub">${teamLine}</div></div></header>` : `${leagueHead('team', { season })}<div class="lg-team">${teamLine}</div>`}
   ${other && !upNext ? '' : upNextCard(upNext)}
   ${other ? '' : availAsk(play)}
   ${upcoming.length ? `<div class="sec">Coming up</div><div class="group">${rows(upcoming)}</div>` : ''}
@@ -88,7 +87,7 @@ function coachCard(c) {
   </section>
   <p class="foot-note">Written by the coach AI from your career stats. Only you see it.</p>`;
 }
-export function appMePage({ me, positions, todos = [], scoring = null, cover = null, now = null, week = [], doing = null, recent = [], things = 0, feedAdmin = false, conduct = null, payments = null, coach = null, polls = null }) {
+export function appMePage({ me, positions, todos = [], nowIsTodo = false, scoring = null, now = null, week = [], doing = null, recent = [], feedAdmin = false, conduct = null, payments = null, coach = null, polls = null, money = null, waitlist = null, gameFace = '' }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -100,11 +99,33 @@ export function appMePage({ me, positions, todos = [], scoring = null, cover = n
     const main = `<a class="me-rec__a" href="${esc(r.href)}"><span class="date">${esc(r.date)}</span><span class="cell__t">${esc(r.sub ? `${r.title} · ${r.sub}` : r.title)}<small>${esc(`${pts || 0} PTS · ${reb || 0} REB · ${ast || 0} AST`)}</small></span><span class="res ${r.won ? 'res--w' : r.even ? 'res--e' : 'res--l'}">${esc(r.res)}</span>${r.share ? '' : `<span class="me-rec__end">${chev}</span>`}</a>`;
     return `<div class="cell me-rec">${main}${r.share ? `<a class="pwp-share" href="${esc(r.share)}" aria-label="Share my stats from ${r.title.startsWith('Papawis') ? 'this run' : 'this game'}">${icons.share}</a>` : ''}</div>`;
   };
+  // This week (Paolo 2026-12-17 "keep it and improve"): the strip, then a row for each day with
+  // something on (your games, runs, a payment due), each opening it. Games in your team's colour.
+  const agenda = week.filter(d => d.items?.length);
+  const weekHtml = week.length ? `<div class="sec">This week</div>
+  <div class="me-week" role="list">${week.map(d => `<div class="me-day${d.today ? ' is-today' : ''}" role="listitem" aria-label="${esc(d.dow)} ${d.day}${d.game ? ', a game' : ''}${d.run ? ', a Papawis run' : ''}${d.pay ? ', a payment due' : ''}"><span>${esc(d.dow)}</span><b class="num">${d.day}</b><span class="me-day__dots">${d.game ? `<i class="is-game" style="--c:${esc(me.ring || '#3b82f6')}"></i>` : ''}${d.run ? '<i class="is-run"></i>' : ''}${d.pay ? '<i class="is-pay"></i>' : ''}</span></div>`).join('')}</div>
+  ${agenda.length ? `<div class="group me-agenda">${agenda.map(d => d.items.map(it => `<a class="cell" href="${esc(it.href)}"><span class="me-agenda__d">${esc(d.today ? 'Today' : d.dow)}</span><span class="me-agenda__dot ${it.kind}"${it.kind === 'game' ? ` style="--c:${esc(me.ring || '#3b82f6')}"` : ''}></span><span class="cell__t">${esc(it.title)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${chev}</a>`).join('')).join('')}</div>`
+    : '<p class="foot-note">Nothing on this week.</p>'}` : '';
+  // More: everything else, one row each (Fable nav audit).
+  const more = [
+    polls ? `<a class="cell" href="/app/polls"><span class="ico${polls.open ? ' ico--amber' : ''}">${icons.form}</span><span class="cell__t">Polls<small>${polls.open ? `${polls.open} to vote in` : 'Results of the latest polls'}</small></span>${chev}</a>` : '',
+    gameFace ? `<a class="cell" href="/app/game-face"><span class="ico">${icons.camera}</span><span class="cell__t">Game Face contest<small>${esc(gameFace)}</small></span>${chev}</a>` : '',
+    `<a class="cell" href="/app/compare"><span class="ico">${icons.chart || icons.trophy}</span><span class="cell__t">Compare with a player<small>Your numbers side by side</small></span>${chev}</a>`,
+    conduct ? `<a class="cell" href="/app/conduct"><span class="ico${conduct.alert ? ' ico--amber' : ''}">${icons.scale}</span><span class="cell__t">My conduct<small>${esc(conduct.sub)}</small></span>${chev}</a>` : '',
+    `<a class="cell" href="/app/rules/conduct"><span class="ico">${icons.form}</span><span class="cell__t">Conduct rules<small>The ladder, points, appeals</small></span>${chev}</a>`,
+    scoring && !scoring.league && !scoring.admin ? `<a class="cell" href="/app/scoring"><span class="ico">${icons.ball}</span><span class="cell__t">Learn to score Papawis<small>A practice run and the guide</small></span>${chev}</a>` : '',
+  ].filter(Boolean);
+  // Tools: only for people who have them, last.
+  const tools = [
+    scoring && (scoring.league || scoring.admin) ? `<a class="cell" href="/app/scoring"><span class="ico ico--amber">${icons.ball}</span><span class="cell__t">Scoring<small>${scoring.games ? `${scoring.games} to score now` : 'Games to score, practice, guides'}</small></span>${scoring.games ? `<span class="count">${scoring.games}</span>` : ''}${chev}</a>` : '',
+    payments ? `<a class="cell" href="/app/admin/payments${payments.toConfirm ? '' : '?tab=owe'}"><span class="ico${payments.toConfirm ? ' ico--amber' : ''}">${icons.wallet || icons.megaphone}</span><span class="cell__t">Payments<small>${esc(payments.toConfirm ? `${payments.toConfirm} to confirm` : 'Nothing to confirm')}</small></span>${payments.toConfirm ? `<span class="count">${payments.toConfirm}</span>` : ''}${chev}</a>` : '',
+    feedAdmin ? `<a class="cell" href="/app/admin/feed"><span class="ico">${icons.megaphone}</span><span class="cell__t">Feed posts<small>Highlights, photos, announcements</small></span>${chev}</a>` : '',
+  ].filter(Boolean);
   return `${lt('Me', `<a class="lt__icon" href="/app/settings" aria-label="Settings">${icons.gear}</a>`)}
   <div class="me-hi">
     <a class="me-hi__av" href="/app/players/${encodeURIComponent(me.playerId)}?from=me" aria-label="My profile">${appAvatar({ ...me, size: 'lg' })}</a>
-    <span class="me-hi__t"><b>Hey ${esc(first)}</b><small><span class="dot" style="--c:${esc(me.ring)}"></span>${esc([teamName || 'No team', me.number !== '' ? `#${me.number}` : '', things ? `${things} thing${things === 1 ? '' : 's'} for you` : 'All caught up'].filter(Boolean).join(' · '))}</small></span>
-    <a class="prof__edit" href="/app/setup/details">Edit</a>
+    <span class="me-hi__t"><b>Hey ${esc(first)}</b><small><span class="dot" style="--c:${esc(me.ring)}"></span>${esc([teamName || 'No team', me.number !== '' ? `#${me.number}` : '', positions].filter(Boolean).join(' · '))}</small></span>
+    <a class="prof__edit" href="/app/me/edit">Edit profile</a>
   </div>
   ${now ? `<section class="me-now${now.red ? ' me-now--red' : ''}" aria-label="${esc(now.kick)}">
     <span class="me-now__k">${esc(now.kick)}</span>
@@ -112,37 +133,56 @@ export function appMePage({ me, positions, todos = [], scoring = null, cover = n
     ${now.sub ? `<span class="me-now__s">${esc(now.sub)}</span>` : ''}
     <div class="me-now__b">${now.actions.map(a => `<a class="me-now__btn${a.ghost ? ' me-now__btn--ghost' : ''}" href="${esc(a.href)}">${esc(a.label)}</a>`).join('')}</div>
   </section>` : ''}
-  ${week.length ? `<div class="sec">This week</div>
-  <div class="me-week" role="list">${week.map(d => `<div class="me-day${d.today ? ' is-today' : ''}" role="listitem" aria-label="${esc(d.dow)} ${d.day}${d.game ? ', a game' : ''}${d.run ? ', a Papawis run' : ''}"><span>${esc(d.dow)}</span><b class="num">${d.day}</b><i class="${d.game ? 'is-game' : ''}${d.run ? ' is-run' : ''}"></i></div>`).join('')}</div>
-  <p class="foot-note me-legend"><i class="is-game"></i>Your games <i class="is-run"></i>Your Papawis runs</p>` : ''}
-  ${todos.length ? `<div class="sec">To do</div>${todoCard(todos)}` : ''}
+  ${weekHtml}
+  <div id="todo"></div>
+  ${todos.length ? `<div class="sec">To do<span class="sec__r">${todos.length + (nowIsTodo ? 1 : 0)} in all</span></div>${todoCard(todos)}` : ''}
+  ${waitlist ? `<div class="group group--icons me-info"><a class="cell" href="${esc(waitlist.href)}"><span class="ico">${icons.form}</span><span class="cell__t">${esc(waitlist.title)}<small>${esc(waitlist.sub)}</small></span>${chev}</a></div>` : ''}
   ${doing ? `<div class="sec">How you’re doing</div>
-  <div class="me-minis${doing.papawis ? '' : ' me-minis--one'}">${mini(doing.season.label, doing.season, 'var(--blue, #3b82f6)')}${mini('Papawis', doing.papawis, 'var(--amber)')}</div>` : ''}
+  <div class="me-minis${doing.papawis ? '' : ' me-minis--one'}">${mini(doing.season.label, doing.season, `${me.ring || '#3b82f6'}`)}${mini('Papawis', doing.papawis, 'var(--amber)')}</div>` : ''}
   ${coachCard(coach)}
   ${recent.length ? `<div class="sec">Recent</div>
   <div class="group">${recent.map(recentRow).join('')}</div>` : ''}
-  ${scoring ? `<div class="group group--icons me-scoring">
-    <a class="cell" href="/app/scoring"><span class="ico ico--amber">${icons.ball}</span><span class="cell__t">${scoring.league || scoring.admin ? 'Scoring' : 'Learn to score Papawis'}<small>${scoring.games ? `${scoring.games} to score now` : scoring.league || scoring.admin ? 'Games to score, practice, guides' : 'A practice run and the guide'}</small></span>${scoring.games ? `<span class="count">${scoring.games}</span>` : ''}${chev}</a>
-  </div>` : ''}
-  ${polls ? `<div class="group group--icons me-scoring">
-    <a class="cell" href="/app/polls"><span class="ico${polls.open ? ' ico--amber' : ''}">${icons.form}</span><span class="cell__t">Polls<small>${polls.open ? `${polls.open} to vote in` : 'Results of the latest polls'}</small></span>${polls.open ? `<span class="count">${polls.open}</span>` : ''}${chev}</a>
-  </div>` : ''}
-  ${payments ? `<div class="group group--icons me-scoring">
-    <a class="cell" href="/app/admin/payments${payments.toConfirm ? '' : '?tab=owe'}"><span class="ico${payments.toConfirm ? ' ico--amber' : ''}">${icons.wallet || icons.megaphone}</span><span class="cell__t">Payments<small>Admin: ${esc([payments.toConfirm ? `${payments.toConfirm} to confirm` : 'nothing to confirm', payments.owe ? `${payments.owe} owe ₱${Math.round(payments.owed).toLocaleString('en-PH')}` : ''].filter(Boolean).join(' · '))}</small></span>${payments.toConfirm ? `<span class="count">${payments.toConfirm}</span>` : ''}${chev}</a>
-  </div>` : ''}
-  ${feedAdmin ? `<div class="group group--icons me-scoring">
-    <a class="cell" href="/app/admin/feed"><span class="ico">${icons.megaphone}</span><span class="cell__t">Feed posts<small>Admin: highlights, photos, Facebook posts, announcements</small></span>${chev}</a>
-  </div>` : ''}
-  <div class="sec">Profile</div>
-  <div class="group group--icons">
-    <a class="cell" href="/app/players/${encodeURIComponent(me.playerId)}?from=me"><span class="ico">${icons.user}</span><span class="cell__t">View my profile<small>${esc([teamName, me.number !== '' ? `#${me.number}` : '', positions].filter(Boolean).join(' · ') || 'As other players see it')}</small></span>${chev}</a>
-    <a class="cell" href="/app/setup/photo"><span class="ico">${icons.camera}</span><span class="cell__t">Change photo</span>${chev}</a>
-    <a class="cell" href="/app/me/intro"><span class="ico">${icons.pen}</span><span class="cell__t">${me.player?.writeup ? 'Edit your intro' : 'Write your intro'}<small>${me.player?.writeup ? 'The “About” on your profile' : 'A few lines about your game, on your profile'}</small></span>${me.player?.writeup ? '' : '<span class="pill">Add</span>'}${chev}</a>
-    ${conduct ? `<a class="cell" href="/app/conduct"><span class="ico${conduct.alert ? ' ico--amber' : ''}">${icons.scale}</span><span class="cell__t">Conduct<small>${esc(conduct.sub)}</small></span>${chev}</a>` : ''}
-    ${cover ? `<button type="button" class="cell" data-cover-pick><span class="ico">${icons.image}</span><span class="cell__t">${cover.own ? 'Change cover photo' : 'Add a cover photo'}<small>${cover.own ? 'The wide photo at the top of your profile' : 'For now it’s your team’s colours'}</small></span>${chev}</button>
-    ${cover.own ? `<button type="button" class="cell" data-cover-remove><span class="ico">${icons.close}</span><span class="cell__t">Remove cover photo<small>Go back to your team’s colours</small></span></button>` : ''}
-    <input type="file" accept="image/*" data-cover-input hidden>` : ''}
+  <div class="sec">Money</div>
+  <div class="me-money" data-block-src="/app/me/money">${meMoneyBlock(money)}</div>
+  ${more.length ? `<div class="sec">More</div><div class="group group--icons">${more.join('')}</div>` : ''}
+  ${tools.length ? `<div class="sec">Tools</div><div class="group group--icons">${tools.join('')}</div>` : ''}
+  <div style="height:16px"></div>`;
+}
+
+// Me's Money (server.js appMeMoney; /app/me/money keeps it fresh): the whole amount with Pay,
+// then what makes it up. Nothing owed: "₱0 · all paid" (or the credit).
+// m: { owe, credit, lines: [{ label, sub, amount, late, credit }], note, late, planLine, pending }
+export function meMoneyBlock(m) {
+  if (!m) return '';
+  const lines = m.lines?.length ? `<div class="me-money__lines">${m.lines.map(l => `<div class="me-money__l${l.late ? ' is-late' : ''}"><span class="cell__t">${esc(l.label)}${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</span><b class="num${l.credit ? ' is-credit' : ''}">${esc(l.amount)}</b></div>`).join('')}</div>` : '';
+  const head = m.owe
+    ? `<div class="me-money__hd"><span class="cell__t">You owe<b class="num me-money__amt">${esc(m.owe)}</b>${m.note ? `<small class="${m.late ? 'is-late' : ''}">${esc(m.note)}</small>` : ''}</span><a class="btn me-money__pay" href="/app/settle?from=me">Pay</a></div>`
+    : `<div class="me-money__hd"><span class="cell__t">${m.credit ? 'Credit' : 'Balance'}<b class="num me-money__amt">${esc(m.credit || '₱0')}</b><small>${m.credit ? 'Goes to your next run' : 'All paid'}</small></span></div>`;
+  return `<div class="card me-money__card${m.late ? ' is-late' : ''}">${head}${lines}
+    ${m.planLine ? `<p class="me-money__plan">${esc(m.planLine)}</p>` : ''}
+    ${m.pending ? `<p class="me-money__plan">${esc(m.pending)} sent, waiting for an admin to confirm</p>` : ''}
+    <a class="me-money__hist" href="/app/settle?from=me#history">Payment history${chev}</a>
   </div>`;
+}
+
+// Edit profile (Fable nav audit, 2026-12-17): photo, cover, intro and details on one screen, in
+// place of Me's six profile rows. cover: { own } · saved: just back from saving details.
+export function appEditProfilePage({ me, cover, detailsDone = true, saved = false }) {
+  const intro = String(me.player?.writeup || '').trim();
+  return `<div class="navbar"><a class="navbar__back" href="/app/me" data-hist-back>${backChev}Me</a><span class="navbar__title">Edit profile</span><span></span></div>
+  ${saved ? '<div class="msg msg--ok" role="status">Details saved.</div>' : ''}
+  <div class="ep-top"><a href="/app/setup/photo?edit=1" aria-label="Change photo">${appAvatar({ ...me, size: 'xl' })}</a><a class="link" href="/app/setup/photo?edit=1">${me.hasPhoto ? 'Change photo' : 'Add a photo'}</a></div>
+  <div class="group group--icons">
+    <button type="button" class="cell" data-cover-pick><span class="ico">${icons.image}</span><span class="cell__t">${cover.own ? 'Change cover photo' : 'Add a cover photo'}<small>${cover.own ? 'The wide photo at the top of your profile' : 'For now it’s your team’s colours'}</small></span>${chev}</button>
+    ${cover.own ? `<button type="button" class="cell" data-cover-remove><span class="ico">${icons.close}</span><span class="cell__t">Remove cover photo<small>Go back to your team’s colours</small></span></button>` : ''}
+    <input type="file" accept="image/*" data-cover-input hidden>
+    <a class="cell" href="/app/me/intro?from=edit"><span class="ico">${icons.pen}</span><span class="cell__t">${intro ? 'Your intro' : 'Write your intro'}<small>${esc(intro ? (intro.length > 60 ? `${intro.slice(0, 60)}…` : intro) : 'A few lines about your game, on your profile')}</small></span>${chev}</a>
+    <a class="cell" href="/app/setup/details?edit=1"><span class="ico">${icons.user}</span><span class="cell__t">Your details<small>Positions, height, shooting hand, emergency contact</small></span>${detailsDone ? '' : '<span class="pill">Add</span>'}${chev}</a>
+  </div>
+  <div class="group group--icons" style="margin-top:12px">
+    <a class="cell" href="/app/players/${encodeURIComponent(me.playerId)}?from=me"><span class="ico">${icons.me || icons.user}</span><span class="cell__t">View my profile<small>As other players see it</small></span>${chev}</a>
+  </div>
+  <div style="height:16px"></div>`;
 }
 
 // Under Me (gear). rows: [{ icon, title, value, href, count, soon }] — a row without an
@@ -186,9 +226,10 @@ export function appSettingsPage({ me, rows, push = [], analytics = true, online 
 }
 
 // The screen is just the shell; the rows load through /app/notifications/items.
-export function appNotificationsPage() {
+// Back to the tab whose bell opened it (?from=, server.js appBack).
+export function appNotificationsPage(back = { href: '/app', label: 'Home' }) {
   return `
-  <div class="navbar"><a class="navbar__back" href="/app">${backChev}Home</a><span class="navbar__title">Notifications</span><span></span></div>
+  <div class="navbar"><a class="navbar__back" href="${esc(back.href)}" data-hist-back>${backChev}${esc(back.label)}</a><span class="navbar__title">Notifications</span><span></span></div>
   <div class="nf-list">${lazyList({ src: '/app/notifications/items', empty: 'Nothing yet.', plain: true })}</div>`;
 }
 

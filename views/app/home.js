@@ -37,6 +37,20 @@ export function todoCard(todos) {
   }).join('')}</div>`;
 }
 
+// Home's "For you" (Fable nav audit, 2026-12-17, mockup Main.dc.html): the first thing on the To
+// do list (server.js appTodos), one card, and "N more" to the rest on Me. Nothing to do: nothing
+// drawn. Red while it's late, like the To do card.
+export function forYouCard(todos) {
+  if (!todos.length) return '';
+  const t = todos[0], more = todos.length - 1;
+  const inApp = isAppHref(t.href);
+  const href = t.amount && inApp ? `${t.href}${t.href.includes('?') ? '&' : '?'}from=home` : t.href;
+  return `<section class="fy" aria-label="For you">
+    <div class="fy__hd"><span class="sec fy__sec">For you</span>${more ? `<a class="fy__more" href="/app/me#todo">${more} more ›</a>` : ''}</div>
+    ${todoCard([{ ...t, href }])}
+  </section>`;
+}
+
 export function setupCard(s) {
   if (!s || s.done >= s.total) return '';
   const pct = Math.round((s.done / s.total) * 100);

@@ -20,7 +20,7 @@ export function appSettlePage({ back, balance = 0, owed = [], pending = [], hist
           : `<div class="pv__line"><span>${esc(l.label)}</span><b>−${peso(-l.amount)}</b></div>`).join('')}
           <p class="st__hint">Paying for only some? Untick the rest.</p></div>` : ''}</div>`;
   // The statement: newest first, with what they owed (or had as credit) after each entry.
-  const hist = history.length ? `<div class="sec">History</div>
+  const hist = history.length ? `<div class="sec" id="history">History</div>
   <div class="card st__hist">${history.slice(0, 30).map(h => `<div class="pv__line st__hrow${h.pending ? ' is-pending' : ''}"><span>${esc(h.label)}<small>${esc(h.when)}${h.pending ? ' · being checked' : h.after > 0 ? ` · owe ${peso(h.after)}` : h.after < 0 ? ` · credit ${peso(-h.after)}` : ' · settled'}</small></span><b class="num${h.type === 'payment' ? ' st__in' : ''}">${h.type === 'payment' ? '−' : ''}${peso(h.amount)}</b></div>`).join('')}</div>` : '';
   const pend = pending.length ? `<div class="msg msg--info st__pending">⏳ ${pending.map(p => `${peso(p.amount)} sent ${esc(p.when)}`).join(' · ')} · waiting for an admin to confirm. Your balance updates once it's confirmed.</div>` : '';
   if (!owe && !deposit) {

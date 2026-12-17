@@ -6300,9 +6300,9 @@ app.get('/logout', (req, res) => {
 // screen (manifest below). Hidden while it's tried out: only player-admins and the players
 // listed in the app_beta setting (emails or registration ids) get in, until app_open = '1'.
 import { randomInt } from 'crypto';
-import { appPage } from './views/app/layout.js';
+import { appPage, BELL_SLOT, bellLink } from './views/app/layout.js';
 import { appLoginPage, appCodeRequestPage, appCodeVerifyPage, appNotPlayerPage, appNotYetPage, appOfflinePage } from './views/app/auth.js';
-import { homeHeader, barkadahanCard, setupCard, installCard } from './views/app/home.js';
+import { homeHeader, installCard } from './views/app/home.js';
 import { appFeedRows, appHomeFeedPage, appGamePage, appGamePreviewPage, appPostPage, appRail, ytId, appLiveParts, appLiveNow } from './views/app/feed.js';
 import { appScorerListPage, appScorerPage } from './views/app/score.js';
 import { appPracticePage, appPwPracticePage } from './views/app/practice.js';
@@ -6322,7 +6322,7 @@ import { appThreadPanel, appThreadList, appSocialBar } from './views/app/comment
 import { appSharePage } from './views/app/share.js';
 import { appSetupPhotoPage, appSetupDetailsPage, appSetupSeasonPage, appSetupDonePage, SETUP_STEPS, POSITIONS as APP_POSITIONS, HANDS as APP_HANDS } from './views/app/setup.js';
 import { appPicksPage, pickWhoHtml } from './views/app/picks.js';
-import { appTeamPage, appMePage, appScoringPage, appFeedAdminPage, appSettingsPage, appNotificationsPage, appNotificationRows } from './views/app/tabs.js';
+import { appTeamPage, appMePage, meMoneyBlock, appEditProfilePage, appScoringPage, appFeedAdminPage, appSettingsPage, appNotificationsPage, appNotificationRows } from './views/app/tabs.js';
 import { appPlayerPage, appPlayerMissing, appSeasonPage } from './views/app/season.js';
 import { appRacePage } from './views/app/race.js';
 import { appPapawisPage, appLockedBar, appPapawisRunPage, appPapawisPastRows, appPapawisUpcomingPage, appPapawisRunsPage } from './views/app/papawis.js';
@@ -6335,11 +6335,14 @@ import { appRetrackComparePage } from './views/app/retrack.js';
 import { appSettlePage } from './views/app/settle.js';
 import { appRatePage } from './views/app/rate.js';
 import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
+import { appRulesPage } from './views/app/rules.js';
+import { kickoffPage, preseasonBlock, revealPage, recapPage } from './views/app/kickoff.js';
+import { STANDARD_POINTS } from './views/season-signup-flow.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover, appPollsPage } from './views/app/poll.js';
 import { newFacesBar } from './views/app/new-faces.js';
 import { addNewFaceWelcome, getNewFaceWelcomesFrom, countNewFaceWelcomes, getLastTeamsBefore } from './lib/portal-db.js';
-import { appJerseyPage, appJerseyBar, appJerseyCard } from './views/app/jersey.js';
+import { appJerseyPage } from './views/app/jersey.js';
 import { appIntroPage } from './views/app/intro.js';
 import { appComparePage, appComparePickPage } from './views/app/compare.js';
 import { FEAT_BY, HIGHS, careerFeats, nightFeats, seasonFeats, nightLine, nightScore } from './lib/feats.js';
@@ -6364,7 +6367,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -6881,20 +6884,39 @@ function appReviewTodosHeld(me) {
     .map(x => { const g = getGameById(x.id); return g ? { icon: 'ball', review: true, title: `Continue reviewing ${titleCase(g.team_a_name)} vs ${titleCase(g.team_b_name)}`, sub: x.review.kind === 'video' ? 'Re-tracking it from the video' : 'Checking the plays', pill: 'Continue', href: `/app/games/${encodeURIComponent(g.id)}`, solid: true } : null; })
     .filter(Boolean);
 }
-// Tab badges (layout.js appPage): one signal per fact — picks on Picks, money on Me,
-// notifications on Home's bell.
-const appBadges = me => ({ picks: appOpenPicks(me).length, me: appAccountTodos(me).length });
+// The one To do list (Fable nav audit, 2026-12-17): Home's "For you" shows its first item and
+// "N more", Me's Right now is the first and its To do the rest, and the Me badge is its length.
+// Money, season and review rows (appAccountTodos), games to score, and a profile that isn't
+// finished. Late ones first, then money, scoring, the jersey, the season, the profile. Open
+// picks stay on the Picks tab's own badge, not here (one signal per fact).
+const TODO_ORDER = { wallet: 1, ball: 2, shirt: 3, form: 4, camera: 5, scale: 6, user: 7 };
+function appTodos(me) {
+  const list = appAccountTodos(me);
+  try {
+    const toScore = scorableGameIds(me.playerId).length + pwScorableRuns(me.playerId).length;
+    if (toScore) {
+      const p = getPlayerById(me.playerId);
+      list.push({ icon: 'ball', title: toScore === 1 ? '1 game to score' : `${toScore} games to score`, sub: p?.is_scorer || p?.is_pw_scorer ? 'You’re a scorer' : 'You’re picked to score', pill: 'Score', href: '/app/score', solid: true });
+    }
+  } catch (e) { console.error('[app todos score]', e.message); }
+  // Photo or details missing: one row to Edit profile, in place of Home's old "Finish setting up".
+  const missing = [!me.hasPhoto && 'your photo', !appDetailsDone(me.reg) && 'your details'].filter(Boolean);
+  if (missing.length) list.push({ icon: 'user', title: 'Finish your profile', sub: `Add ${missing.join(' and ')}`, pill: 'Finish', href: '/app/me/edit' });
+  return list.map((t, i) => ({ t, i })).sort((a, b) => (b.t.late ? 1 : 0) - (a.t.late ? 1 : 0) || (TODO_ORDER[a.t.icon] || 9) - (TODO_ORDER[b.t.icon] || 9) || a.i - b.i).map(x => x.t);
+}
+// Tab badges (layout.js appPage): picks on Picks, the To do list on Me (red once something on it
+// is late), notifications on the bell in every tab's header.
+const appBadges = me => { const todos = appTodos(me); return { picks: appOpenPicks(me).length, me: todos.length, meLate: todos.some(t => t.late) }; };
 // Every screen with the tab bar goes through this, so the badges are always current.
 const appWho = me => createHash('sha256').update(`wknd-app:${me.reg.id}`).digest('hex').slice(0, 12);
 // Every tab screen but the full-screen ones (bare) opens with the red "You're locked in" bar
 // while the player holds a slot whose free cancelling has closed (late drops).
-// While their jersey is due, an amber bar too (not on the jersey screen itself).
-const appJerseyBarFor = me => {
-  const signup = appJerseySignup(me);
-  const ph = signup ? jerseyPhaseFor(signup) : null;
-  return ph?.due ? appJerseyBar({ deadline: jerseyDayLabel(ph.deadline) }) : '';
+// A jersey that's due is a To do item (plus the last days' full-screen ask, requireApp), not a bar
+// on every screen (Paolo, 2026-12-17). The tab's header gets the bell (layout.js BELL_SLOT).
+const sendTab = (res, me, opts) => {
+  const body = String(opts.body || '').replace(BELL_SLOT, () => bellLink(me?.unread || 0, opts.tab || ''));
+  return sendApp(res, { ...opts, body: (opts.bare || !me?.playerId ? '' : appSuspendedBar(suspensionStanding(me.playerId)) + appLockedBar(pwLockedSlotFor(me.playerId))) + body, badges: { ...appBadges(me), unread: me.unread }, who: appWho(me) });
 };
-const sendTab = (res, me, opts) => sendApp(res, { ...opts, body: (opts.bare || !me?.playerId ? '' : appSuspendedBar(suspensionStanding(me.playerId)) + appLockedBar(pwLockedSlotFor(me.playerId)) + (opts.tab === 'me' && /^Jersey/.test(opts.title || '') ? '' : appJerseyBarFor(me))) + (opts.body || ''), badges: { ...appBadges(me), unread: me.unread }, who: appWho(me) });
 const closeLabel = ms => manilaFormat(ms, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 // ── New faces: Home's stories bar (mockup claude.ai/artifact/FTHLgWh45251xVPWDLNWhM, A) ──
@@ -6965,6 +6987,127 @@ function appNewFacesFor(me) {
   return newFacesBar({ faces: nf.faces, meId: me.playerId, welcomed: me.playerId ? getNewFaceWelcomesFrom(nf.season, me.playerId) : new Set(),
     addPhoto: nf.noPhoto.has(me.playerId), season: nf.season });
 }
+// ── New season (app nav plan steps 6-9, views/app/kickoff.js; Paolo picked (a) 2026-12-17) ──
+// Pre-season: the sign-up season is ahead of the live one (before Start Season) and this player is
+// confirmed in it. Teams are revealed once its roster is published (season_roster_published).
+// Opening Sunday: the first scheduled regular-season game of that season, when there is one.
+const normTeam = n => String(n || '').trim().toUpperCase();
+function appPreseason(me) {
+  if (!me?.reg) return null;
+  const season = getSetting('signup_target_season', '');
+  const cur = Number(getPortalCurrentSeason()) || 0;
+  if (!season || !(Number(season) > cur)) return null;
+  const signup = getSeasonSignup(me.reg.id, season);
+  if (signup?.status !== 'confirmed') return null;
+  const t = getSetting('season_roster_published', '') === season ? jerseyTeamFor(signup) : null;
+  const games = getAllGames().filter(g => String(g.season) === season && g.game_type !== 'playoff' && g.date).sort((a, b) => gameYmd(a.date).localeCompare(gameYmd(b.date)));
+  const opening = games[0] ? gameYmd(games[0].date) : '';
+  const mine = t?.team ? games.filter(g => [g.team_a_name, g.team_b_name].some(n => normTeam(n) === normTeam(t.team.name))) : [];
+  return { season, prev: String(cur), signup, reserve: isReserveSignup(signup), team: t?.team || null, roster: t?.roster || [], me: t?.me || null,
+    opening, openingTips: [...new Set(games.filter(g => gameYmd(g.date) === opening).map(g => gameTipLabel(g)).filter(Boolean))], firstGame: mine[0] || null };
+}
+// The four things before tip-off (kick-off screen 4 and Home): the standard, the game face, the
+// jersey (once teams are out and sizes are asked for), the first payment.
+function appKickoffSteps(me, ps) {
+  const s = ps.signup, season = ps.season;
+  const steps = [{ key: 'standard', title: `Read the Season ${season} standard`, done: !!getSeasonStandardRead(season, me.reg.id), href: '/app/kickoff/standard', pill: 'Read' }];
+  const face = signupNeedsPhoto(me.reg.id, season);
+  steps.push({ key: 'face', title: face ? 'Add your game face' : 'Game face added', done: !face, href: '/app/signup/photo', pill: 'Add' });
+  const ph = s.jersey_requested_at ? jerseyPhaseFor(s) : null;
+  const jDone = !!ph && (ph.confirmed || ph.locked);
+  steps.push({ key: 'jersey', title: jDone ? 'Jersey confirmed' : 'Confirm your jersey', done: jDone,
+    sub: jDone ? [s.jersey_number && `#${s.jersey_number}`, s.jersey_name].filter(Boolean).join(' · ') : !ps.team ? 'Opens on team reveal' : !ph ? 'Opens once sizes are asked for' : ph.deadline ? `Number, name and size · by ${jerseyDayLabel(ph.deadline)}` : 'Number, name and size',
+    href: ps.team && ph ? '/app/jersey?from=home' : '', pill: 'Confirm' });
+  const plan = seasonPaymentsFor(s), first = plan?.rows?.[0];
+  if (first) steps.push({ key: 'pay', title: `First payment · ₱${Number(first.amount).toLocaleString('en-PH')}`, done: !!first.paid,
+    sub: first.paid ? 'Paid' : `${first.late ? 'Was due' : 'By'} ${payDayLabel(first.due)}`, href: '/app/signup', pill: 'Pay' });
+  return steps;
+}
+// The kick-off is due once per season, for the player themselves (never "View as").
+const kickoffDue = (req, me, ps) => !!ps && !req.session?.impersonating && !hasAppEvent(me.reg.id, `kickoff_${ps.season}`);
+function appKickoffData(me, ps) {
+  const words = String(me.name || '').split(' ').filter(Boolean);
+  const confirmed = getSeasonRoster(ps.season).filter(r => r.status === 'confirmed' && r.role !== 'reserve').length;
+  const teams = getSeasonTeams(ps.season).length;
+  const perTeam = ps.team ? getAllGames().filter(g => String(g.season) === ps.season && g.game_type !== 'playoff' && [g.team_a_name, g.team_b_name].some(n => normTeam(n) === normTeam(ps.team.name))).length : 0;
+  return { season: ps.season, first: (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there', players: confirmed || 0, teams: teams || 0, games: perTeam || 0,
+    reserve: ps.reserve, standard: STANDARD_POINTS, steps: appKickoffSteps(me, ps) };
+}
+const sendKickoff = (res, me, step, ps) => { res.set('X-App-No-Copy', '1'); return sendApp(res, { title: `Season ${ps.season} · WKND`, bare: true, body: kickoffPage(step, appKickoffData(me, ps)) }); };
+app.get(['/app/kickoff', '/app/kickoff/:step'], requireApp, (req, res) => {
+  const me = appMe(req), ps = appPreseason(me);
+  if (!ps) return res.redirect('/app');
+  const step = { 2: 'new', standard: 'standard', ready: 'ready' }[req.params.step] || 'welcome';
+  sendKickoff(res, me, step, ps);
+});
+// Got it: the standard is read (the same record as the sign-up's "Got it", so its To do clears too).
+app.post('/app/kickoff/standard', requireApp, (req, res) => {
+  const me = appMe(req), ps = appPreseason(me);
+  if (ps && !req.session.impersonating) markSeasonStandardRead(ps.season, me.reg.id, me.playerId);
+  res.redirect(ps ? '/app/kickoff/ready' : '/app');
+});
+app.post('/app/kickoff/done', requireApp, (req, res) => {
+  const me = appMe(req), ps = appPreseason(me);
+  if (ps) logApp(req, `kickoff_${ps.season}`);
+  res.redirect('/app');
+});
+// Home before opening Sunday: the countdown, the checklist, the Season N-1 card.
+function appPreseasonHome(req, me, ps) {
+  const today = manilaTodayStr();
+  const days = ps.opening ? Math.round((Date.parse(`${ps.opening}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5) : null;
+  const countdown = ps.opening && days >= 0 ? { days, date: manilaDayLabel(ps.opening), tips: ps.openingTips.join(' and ') } : null;
+  const recap = appRecapData(me, ps.prev) && !hasAppEvent(me.reg.id, `recap_${ps.prev}`) ? { season: ps.prev } : null;
+  return preseasonBlock({ season: ps.season, countdown, steps: appKickoffSteps(me, ps), recap });
+}
+// The team reveal: the one-time screen, then the jersey (option a). Its bell is sent when an admin
+// publishes the roster (/admin/season/teams/publish).
+const revealSeen = (me, ps) => hasAppEvent(me.reg.id, `reveal_${ps.season}`);
+app.get('/app/reveal', requireApp, (req, res) => {
+  const me = appMe(req), ps = appPreseason(me);
+  if (!ps?.team) return res.redirect('/app');
+  logApp(req, `reveal_${ps.season}`);
+  const s = ps.signup, ph = s.jersey_requested_at ? jerseyPhaseFor(s) : null;
+  const mates = ps.roster.filter(p => p.playerId && p.playerId !== me.playerId).map(p => { const f = appFaceOf(p.playerId); return f ? { ...f, name: p.name } : null; }).filter(Boolean);
+  const head = ps.roster.find(p => p.isHead && p.playerId !== me.playerId);
+  const g = ps.firstGame;
+  const words = String(me.name || '').split(' ').filter(Boolean);
+  res.set('X-App-No-Copy', '1');
+  sendTab(res, me, { title: `You’re on ${titleCase(ps.team.name)} · WKND`, tab: 'home', body: revealPage({
+    season: ps.season, team: { name: ps.team.name, color: ps.team.color || teamColor(ps.team.name) },
+    name: s.jersey_name || words[words.length - 1] || '', number: ph?.confirmed || ph?.locked ? s.jersey_number : '',
+    jerseyDue: !!ph && !ph.confirmed && !ph.locked, deadline: ph?.deadline ? jerseyDayLabel(ph.deadline) : '',
+    mates, head: head ? head.name : '',
+    firstGame: g ? { when: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), opp: normTeam(g.team_a_name) === normTeam(ps.team.name) ? g.team_b_name : g.team_a_name } : null,
+  }) });
+});
+// Your Season N in numbers (step 9): league games that season, regular and playoffs; POTGs; picks.
+function appRecapData(me, season) {
+  if (!me?.playerId || !season) return null;
+  const log = getPlayerGameLog(me.playerId).filter(g => g.status === 'played' && String(g.season) === String(season));
+  if (!log.length) return null;
+  const pts = log.reduce((s, g) => s + (Number(g.pts) || 0), 0);
+  const best = log.slice().sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0];
+  const oppOf = g => (g.team_a_id === g.player_team_id ? g.team_b_name : g.team_a_name);
+  const potgGames = log.filter(g => { const game = getGameById(g.game_id || g.id); return game && potgIdsFor(game, getGameStats(game.id)).includes(me.playerId); });
+  let picks = null;
+  try {
+    const sp = seasonPicks(buildPicksContext(byDate(getAllGames())), String(season)), r = sp.records[me.playerId];
+    const row = sp.board.rows.find(x => x.playerId === me.playerId);
+    if (r) picks = { wl: `${r.correct}–${r.wrong}`, rank: row?.rank ? `${row.rank}${['th', 'st', 'nd', 'rd'][(row.rank % 100 > 10 && row.rank % 100 < 14) ? 0 : (row.rank % 10 < 4 ? row.rank % 10 : 0)]}` : '' };
+  } catch (e) { console.error('[recap picks]', e.message); }
+  const teamName = titleCase(best.player_team_id ? (getAllTeams().find(t => t.id === best.player_team_id)?.name || '') : '');
+  return { season: String(season), gp: log.length, pts, ppg: (pts / log.length).toFixed(1), line: [teamName, me.number !== '' ? `#${me.number}` : ''].filter(Boolean).join(' · ') || 'WKND Basketball',
+    best: best ? { pts: Number(best.pts) || 0, opp: oppOf(best), date: shortDate(best.date) } : null,
+    potg: { n: potgGames.length, last: potgGames[0] ? `vs ${titleCase(oppOf(potgGames[0]))} · ${shortDate(potgGames[0].date)}` : '' }, picks,
+    photo: { playerId: me.playerId, initials: me.initials, ring: me.ring, photoUrl: me.photoUrl } };
+}
+app.get('/app/recap/:season', requireApp, (req, res) => {
+  const me = appMe(req), x = appRecapData(me, req.params.season);
+  if (!x) return res.redirect('/app');
+  logApp(req, `recap_${x.season}`);
+  sendTab(res, me, { title: `Your Season ${x.season} · WKND`, tab: 'home', body: recapPage(x) });
+});
+
 // Welcome (the story's button; site route, so the site can use it too). One per pair a season;
 // the bell (and push) groups them: "Carl and 2 others welcomed you".
 app.post('/new-faces/:pid/welcome', express.json(), (req, res) => {
@@ -6990,18 +7133,26 @@ app.post('/new-faces/:pid/welcome', express.json(), (req, res) => {
 // ── Home: the feed ──
 app.get('/app', requireApp, (req, res) => {
   const me = appMe(req);
+  // A new season: the kick-off first, once (views/app/kickoff.js), then Home with the countdown.
+  const ps = appPreseason(me);
+  if (kickoffDue(req, me, ps)) return sendKickoff(res, me, 'welcome', ps);
   const setup = appSetupState(me);
   if (setup.done === setup.total && !hasAppEvent(me.reg.id, 'setup_done')) logApp(req, 'setup_done');
-  // The To do card, Me's look: only things with a deadline (money, an open sign-up), gone
-  // once done. Open picks are on the rail (the next game day's cards), so they're not here too.
+  // For you (Fable nav audit, 2026-12-17): the first item of the one To do list (appTodos, the
+  // same list and count as Me), in place of the setup, jersey, sign-up and To do cards.
   const rail = picksEnabled() && getUpcomingGames(getAllGames()).length > 0 ? appRailHtml(me) : '';
   // The season sign-up, promoted (signupPromo): a card at the top in place of its To do row, and
   // the full-screen popup now and then. A poll's popup sits on top of it; voting or putting the
   // poll off uncovers it, so only one shows at a time.
   const promo = signupPromo(req);
-  const todos = appAccountTodos(me).filter(t => t.icon === 'wallet' || t.icon === 'form' || t.icon === 'camera' || t.icon === 'scale' || t.review)
-    .filter(t => !(promo && t.href === '/app/signup' && t.pill === 'Sign up'))
-    .map(t => t.icon === 'wallet' ? { ...t, href: `${t.href}?from=home` } : t);
+  // Before opening Sunday the season's own asks sit in "Ready for Season N" (appKickoffSteps), so
+  // For you leaves them out; the reveal leads it until it's been seen.
+  const preseason = ps ? appPreseasonHome(req, me, ps) : '';
+  const inChecklist = t => t.icon === 'scale' || t.icon === 'camera' || t.icon === 'shirt' || (t.icon === 'wallet' && t.href === '/app/signup');
+  const todos = [
+    ...(ps?.team && !revealSeen(me, ps) ? [{ icon: 'team', title: `You’re on ${titleCase(ps.team.name)}`, sub: `Season ${ps.season} teams are out`, pill: 'See', href: '/app/reveal' }] : []),
+    ...appTodos(me).filter(t => !(ps && inChecklist(t))),
+  ];
   const pin = getAppAnnouncements().find(a => a.pinned_until > Date.now() && !a.hidden_at);
   // The site's poll popup, full screen over Home (views/app/poll.js); a poll notification's
   // ?poll= brings up that poll (appPollFor).
@@ -7014,8 +7165,8 @@ app.get('/app', requireApp, (req, res) => {
       latest: last ? { name: bkPerson(last.player_id).name.split(' ')[0], body: !last.body && last.card ? (last.card.startsWith('pw:') ? 'shared a Papawis run' : 'shared a Who wins? game') : last.body.length > 80 ? `${last.body.slice(0, 80)}…` : last.body } : null };
   }
   sendTab(res, me, { title: 'WKND', tab: 'home', body: (promo?.popup ? appSignupPopup({ ...promo, ...signupPromoDetail(req, promo) }) : '') + (poll ? appPollTakeover({ poll, total: getLeaguePollVotes(poll.id).length, asked: pollPick.asked }) : '') + appHomeFeedPage({
-    header: homeHeader({ phase: appPhase(), unread: me.unread, bk }) + appNewFacesFor(me) + barkadahanCard(bk),
-    setupHtml: setupCard(setup), installHtml: installCard, promoHtml: appJerseyCardFor(me) + (promo ? appSignupCard({ ...promo, resume: signupResume(req, promo.season) }) : ''),
+    header: homeHeader({ phase: ps ? `season:${ps.season}` : appPhase(), unread: me.unread, bk }) + appNewFacesFor(me),
+    installHtml: installCard, preseason,
     todos, pinned: !pin ? null : /^gf:/.test(pin.ref || '') ? { ...gameFaceFeedItem(pin.ref.slice(3), me, true), social: appSocialFor([pin.ref], me.playerId)?.[pin.ref] || null }
       : { ...appAnnItem(pin, true), social: appSocialFor([`ann:${pin.id}`], me.playerId)?.[`ann:${pin.id}`] || null }, rail,
     live: appLiveNowHtml(req, me),
@@ -7369,7 +7520,7 @@ app.post('/app/thread/:key/comments/:id/delete', requireAppData, requireThread, 
 
 // Where a game or post screen's back button goes: the screen it was opened from.
 // The third item: the tab it lives under, when that isn't the key itself.
-const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'My Team'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'], leaders: ['/app/season/leaders', 'Leaders', 'team'], season: ['/app/season', 'Season', 'team'] };
+const APP_BACK = { home: ['/app', 'Home'], team: ['/app/team', 'League'], papawis: ['/app/papawis', 'Papawis'], me: ['/app/me', 'Me'], picks: ['/app/picks', 'Picks'], leaders: ['/app/season/leaders', 'Leaders', 'team'], season: ['/app/season', 'Standings', 'team'] };
 const appBack = req => { const [href, label, tab] = APP_BACK[req.query.from] || APP_BACK.home; return { href, label, tab: tab || (APP_BACK[req.query.from] ? req.query.from : 'home') }; };
 
 // A finished game: video, score, recap, players of the game, both box scores, comments.
@@ -10094,13 +10245,16 @@ app.get('/app/setup', requireApp, (req, res) => res.redirect(appSetupState(appMe
 
 app.get('/app/setup/photo', requireApp, (req, res) => {
   const me = appMe(req);
+  const edit = req.query.edit === '1';
+  if (edit) return sendTab(res, me, { title: 'Your photo · WKND', tab: 'me', body: appSetupPhotoPage({ me, hasPhoto: me.hasPhoto, edit }) });
   sendApp(res, { title: 'Your photo · WKND', bare: true, body: appSetupPhotoPage({ me, hasPhoto: me.hasPhoto }) });
 });
 
 app.get('/app/setup/details', requireApp, (req, res) => {
   const me = appMe(req);
   const positions = parsePositions(me.reg.positions).length ? parsePositions(me.reg.positions) : parsePositions(me.player.positions);
-  sendApp(res, { title: 'Your details · WKND', bare: true, body: appSetupDetailsPage({
+  const edit = req.query.edit === '1';
+  (edit ? sendTab : sendApp)(res, ...(edit ? [me] : []), { title: 'Your details · WKND', tab: 'me', bare: !edit, body: appSetupDetailsPage({ edit,
     reg: { ...me.reg, height: me.reg.height || me.player.height || '', dominant_hand: me.reg.dominant_hand || String(me.player.dominant_hand || '').toLowerCase(), motto: me.player.writeup || me.reg.motto || '' }, // the profile's intro, which the site's /me edit also writes
     positions, number: me.number, teamName: me.teamName,
   }) });
@@ -10113,8 +10267,10 @@ app.post('/app/setup/details', requireApp, (req, res) => {
   const validPos = new Set(APP_POSITIONS.map(p => p[0]));
   const positions = [].concat(b.positions || []).map(String).filter(p => validPos.has(p));
   const hand = APP_HANDS.some(h => h[0] === b.dominant_hand) ? b.dominant_hand : '';
+  // From Edit profile (?edit=1) there's no intro field (the intro has its own screen): keep it.
+  const edit = req.query.edit === '1', hasMotto = Object.prototype.hasOwnProperty.call(b, 'motto');
   const fields = {
-    positions, height: clip(b.height, 12), dominant_hand: hand, motto: clip(b.motto, 500),
+    positions, height: clip(b.height, 12), dominant_hand: hand, motto: hasMotto ? clip(b.motto, 500) : String(me.reg.motto || ''),
     social_handle: clip(b.social_handle, 40).replace(/^@?/, '@').replace(/^@$/, ''),
     emergency_name: clip(b.emergency_name, 60), emergency_phone: clip(b.emergency_phone, 30),
   };
@@ -10123,6 +10279,7 @@ app.post('/app/setup/details', requireApp, (req, res) => {
     !(fields.emergency_name && fields.emergency_phone) && 'an emergency contact name and phone'].filter(Boolean);
   if (missing.length) {
     const list = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}` : missing[0];
+    if (edit) { res.status(400); return sendTab(res, me, { title: 'Your details · WKND', tab: 'me', body: appSetupDetailsPage({ edit, reg: { ...me.reg, ...fields }, positions, number: me.number, teamName: me.teamName, error: `Add ${list}.` }) }); }
     return res.status(400).send(appPage({ ver: APP_VER, installWall: appInstallRequired(), title: 'Your details · WKND', bare: true, body: appSetupDetailsPage({
       reg: { ...me.reg, ...fields }, positions, number: me.number, teamName: me.teamName, error: `Add ${list}.`,
     }) }));
@@ -10132,10 +10289,10 @@ app.post('/app/setup/details', requireApp, (req, res) => {
   // "sync" merge (it skips blanks and keeps the player's other details) — never the whole
   // registration, whose name and birthday an admin may have corrected on the player since.
   mergeRegistrationIntoPlayer(me.playerId, { positions: JSON.stringify(positions), height: fields.height, dominant_hand: fields.dominant_hand });
-  updatePlayerWriteup(me.playerId, fields.motto);
+  if (hasMotto) updatePlayerWriteup(me.playerId, fields.motto);
   insertAdminLog({ actor: me.reg.full_name || me.reg.email, actorType: 'player', method: 'POST', path: '/app/setup/details', details: { event: 'profile_edit', fields: Object.keys(fields) } });
   logApp(req, 'setup_details');
-  res.redirect('/app/setup/season');
+  res.redirect(edit ? '/app/me/edit?saved=1' : '/app/setup/season');
 });
 
 app.get('/app/setup/season', requireApp, (req, res) => {
@@ -10243,7 +10400,11 @@ function appTeamView(me, team, mine) {
 }
 app.get('/app/team', requireApp, (req, res) => {
   const me = appMe(req);
-  if (!me.team) return sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage({ me }) });
+  // No team yet: the League tab opens on Standings, with a line saying why there's no My Team.
+  if (!me.team) {
+    const d = appSeasonData(me);
+    return sendTab(res, me, { title: `Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ ...d, tab: 'standings', hasTeam: false, note: 'You’re not on a team yet. My Team shows up here once rosters are out.' }) });
+  }
   sendTab(res, me, { title: 'My Team · WKND', tab: 'team', body: appTeamPage(appTeamView(me, me.team, true)) });
 });
 // Another team's page (Season standings, a game's opponent): My Team's layout.
@@ -10251,7 +10412,7 @@ app.get('/app/teams/:id', requireApp, (req, res) => {
   const me = appMe(req);
   const team = getAllTeams().find(t => String(t.id) === String(req.params.id));
   if (team && team.id === me.team?.id) return res.redirect('/app/team');
-  const back = { href: '/app/season', label: 'Season' };
+  const back = { href: '/app/season', label: 'Standings' };
   if (!team) return sendTab(res, me, { title: 'Team · WKND', tab: 'team', body: appTeamPage({ me, other: { back }, missing: true }) });
   sendTab(res, me, { title: `${titleCase(team.name)} · WKND`, tab: 'team', body: appTeamPage({ ...appTeamView(me, team, false), other: { back } }) });
 });
@@ -10910,14 +11071,14 @@ app.get(['/app/season', '/app/season/:tab'], requireApp, async (req, res) => {
   if (req.params.tab === 'leaders') {
     const d = appLeadersData(me, String(req.query.board || ''));
     d.feats = appSeasonFeats(me, d.season);
-    return sendTab(res, me, { title: `Leaders · Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ tab: 'leaders', season: d.season, leaders: d, back: { href: '/app/team', label: 'My Team' } }) });
+    return sendTab(res, me, { title: `Leaders · Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ tab: 'leaders', season: d.season, leaders: d, hasTeam: !!me.team }) });
   }
   const tab = ['bracket', 'games'].includes(req.params.tab) ? req.params.tab : 'standings';
   if (req.params.tab && tab === 'standings' && req.params.tab !== 'standings') return res.redirect('/app/season');
   const d = appSeasonData(me);
   const mineOnly = tab === 'games' && req.query.team === 'mine' && !!d.myTeamId;
   const days = mineOnly ? d.days.map(x => ({ ...x, games: x.games.filter(g => g.teams.includes(d.myTeamId)) })).filter(x => x.games.length) : d.days;
-  sendTab(res, me, { title: `Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ ...d, tab, days, mineOnly, back: { href: '/app/team', label: 'My Team' } }) });
+  sendTab(res, me, { title: `Season ${d.season} · WKND`, tab: 'team', body: appSeasonPage({ ...d, tab, days, mineOnly, hasTeam: !!me.team }) });
 });
 
 // Me: profile, To do (money and season, plus a line to Picks), season averages, games.
@@ -10950,24 +11111,20 @@ app.get('/app/me', requireApp, (req, res) => {
     return { date: shortDate(g.date), opp: mine === 'a' ? g.team_b_name : g.team_a_name, won: my > opp, my, oppScore: opp,
       line: `${g.pts || 0}·${g.reb || 0}·${g.ast || 0}`, href: `/app/games/${encodeURIComponent(g.game_id || g.id)}?from=me` };
   });
-  // Picks are counted on the Picks tab; here they're one line pointing there, not a list.
-  const todos = appAccountTodos(me);
-  const open = appOpenPicks(me);
-  if (open.length) todos.unshift({ icon: 'picks', title: open.length === 1 ? '1 game to pick' : `${open.length} games to pick`, sub: 'Who wins?', pill: 'Pick', href: '/app/picks', solid: true });
+  // The one To do list (appTodos): the same items and count as Home's For you and the Me badge.
+  // Picks live on the Picks tab (its own badge), so they're not here too.
+  const todos = appTodos(me);
   // Signed up and still waiting to be picked, sign-ups open: the way back to it (to change it or
-  // pick who you click with). Here only, not on the badge.
+  // pick who you click with). Information, not a to-do: not counted.
+  let waitlist = null;
   {
     const season = getSetting('signup_target_season', ''), mine = season ? getSeasonSignup(me.reg.id, season) : null;
     if (mine?.status === 'waitlisted' && signupAccess(me.reg).open) {
       const by = getSetting('season_signup_deadline', '');
-      todos.push({ icon: 'form', title: `You’re signed up for Season ${season}`, sub: by ? `Change it until ${by}` : 'You can still change it', pill: 'View', href: '/app/signup' });
+      waitlist = { title: `You’re signed up for Season ${season}`, sub: by ? `Change it until ${by}` : 'You can still change it', href: '/app/signup' };
     }
   }
-  // Picked by an admin to score a game (the scorer: /app/score).
-  const toScore = scorableGameIds(me.playerId).length + pwScorableRuns(me.playerId).length;
-  const meP = getPlayerById(me.playerId);
-  if (toScore) todos.unshift({ icon: 'ball', title: toScore === 1 ? '1 game to score' : `${toScore} games to score`, sub: meP?.is_scorer || meP?.is_pw_scorer ? 'You’re a scorer' : 'You’re picked to score', pill: 'Score', href: '/app/score', solid: true });
-  const scoring = appScoringMenu(req, me, toScore);
+  const scoring = appScoringMenu(req, me);
   // Me, today first (Paolo, 2026-11-01, mockup claude.ai/artifact/79gtR9oxJh42xnh29PLn7d, B):
   // the one thing that needs you now, your week, how you're doing, recent games and runs.
   const pwOn = getSetting('papawis_enabled', '0') === '1';
@@ -10976,10 +11133,23 @@ app.get('/app/me', requireApp, (req, res) => {
   const teamId = me.player.team_id;
   const upcoming = teamId ? getAllGames().filter(g => (g.team_a_id === teamId || g.team_b_id === teamId) && !gameFinalSet(g) && gameYmd(g.date) >= today)
     .sort((x, y) => gameYmd(x.date).localeCompare(gameYmd(y.date))) : [];
-  const week = Array.from({ length: 7 }, (_, i) => addDaysYmd(today, i)).map(d => ({
-    dow: manilaFormat(Date.parse(`${d}T12:00:00+08:00`), { weekday: 'short' }), day: Number(d.slice(8)), today: d === today,
-    game: upcoming.some(g => gameYmd(g.date) === d), run: myRuns.some(r => r.date === d),
-  }));
+  // This week: the strip, plus a row for each thing on (your games with your Can you play?
+  // answer and the picks cut-off, your runs, a season payment due).
+  const answers = upcoming.length ? getMyAvailability(me.playerId, upcoming.slice(0, 4).map(g => g.id)) : {};
+  const ANSWER = { in: 'you said In', maybe: 'you said Maybe', out: 'you said Out' };
+  const pickOpen = new Set(appOpenPicks(me).map(x => String(x.game.id)));
+  const plan = (() => { const st = appSeasonState(me); return st.signup?.status === 'confirmed' ? seasonPaymentsFor(st.signup) : null; })();
+  const week = Array.from({ length: 7 }, (_, i) => addDaysYmd(today, i)).map(d => {
+    const items = [
+      ...myRuns.filter(r => r.date === d).map(r => ({ kind: 'run', title: `${r.title}${r.startClock ? `, ${r.startClock}` : ''}`, sub: r.state.kind === 'in' ? `You’re in · ${r.place}` : `On the waitlist · ${r.place}`, href: `/app/papawis/${encodeURIComponent(r.id)}?from=me` })),
+      ...upcoming.filter(g => gameYmd(g.date) === d).map(g => ({ kind: 'game', title: `${titleCase(g.team_a_name)} vs ${titleCase(g.team_b_name)}${gameTipLabel(g) ? `, ${gameTipLabel(g)}` : ''}`,
+        sub: [ANSWER[answers[g.id]] || '', pickOpen.has(String(g.id)) ? `picks close ${fmtCloseTime(picksCloseTime())}` : ''].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()),
+        href: pickOpen.has(String(g.id)) ? '/app/picks' : '/app/team' })),
+      ...(plan?.next && plan.next.due === d ? [{ kind: 'pay', title: `Season payment, ₱${Number(plan.next.amount).toLocaleString('en-PH')}`, sub: 'Due today', href: '/app/signup' }] : []),
+    ];
+    return { dow: manilaFormat(Date.parse(`${d}T12:00:00+08:00`), { weekday: 'short' }), day: Number(d.slice(8)), today: d === today,
+      game: items.some(x => x.kind === 'game'), run: items.some(x => x.kind === 'run'), pay: items.some(x => x.kind === 'pay'), items };
+  });
   // Right now: a locked-in run first; else the first to-do (taken out of the list below); else
   // what's coming (your next run, then your team's next game).
   let now = null;
@@ -10987,7 +11157,8 @@ app.get('/app/me', requireApp, (req, res) => {
   if (lk) now = { kick: 'Right now · locked in', title: `${lk.title.charAt(0).toUpperCase() + lk.title.slice(1)}${lk.clock ? ` at ${lk.clock}` : ''}${lk.waiting ? `: ${lk.waiting} waiting for your slot` : ''}.`,
     sub: lk.price ? `${lk.price} is yours to pay unless someone takes it.` : '', red: true,
     actions: [{ label: 'See the run', href: `/app/papawis/${encodeURIComponent(lk.id)}?from=home` }, { label: 'Can’t make it', href: `/app/papawis/${encodeURIComponent(lk.id)}?from=home&giveback=${encodeURIComponent(lk.id)}`, ghost: true }] };
-  else if (todos.length) { const t = todos.shift(); now = { kick: 'Right now', title: t.amount ? `${t.amount} due` : t.title, sub: t.sub || '', actions: [{ label: t.pill || 'Open', href: t.href }] }; }
+  let nowIsTodo = false;
+  if (lk) {} else if (todos.length) { nowIsTodo = true; const t = todos.shift(); now = { kick: 'Right now', title: t.amount ? `${t.amount} due` : t.title, sub: t.sub || '', actions: [{ label: t.pill || 'Open', href: t.href }] }; }
   else if (myRuns[0]) { const r = myRuns[0]; now = { kick: 'Coming up', title: `${r.title} · ${r.today ? 'today' : r.day}${r.startClock ? ` at ${r.startClock}` : ''}`, sub: r.state.kind === 'in' ? `You’re in · ${r.place}` : `On the waitlist · ${r.place}`, actions: [{ label: 'See the run', href: `/app/papawis/${encodeURIComponent(r.id)}?from=home` }] }; }
   else if (upcoming[0]) { const g = upcoming[0]; now = { kick: 'Coming up', title: `${titleCase(g.team_a_name)} vs ${titleCase(g.team_b_name)}`, sub: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), actions: [{ label: 'See the game', href: `/app/games/${encodeURIComponent(g.id)}?from=me` }] }; }
   // How you're doing: this season (regular season, as before) and Papawis, each with a line of
@@ -11009,7 +11180,6 @@ app.get('/app/me', requireApp, (req, res) => {
     ...(pw ? pw.runs.slice(0, 5).map(r => ({ ymd: r.date, date: shortDate(r.date), title: 'Papawis', sub: r.side === 'dark' ? 'Dark' : 'Light', res: r.result.replace(/^(Won|Lost|Split|Tied)/, m => m.toUpperCase()), won: r.won, even: r.w === r.l, line: `${r.pts}·${r.reb}·${r.ast}`,
       href: `/app/papawis/${encodeURIComponent(r.id)}?from=me`, share: `/app/papawis/${encodeURIComponent(r.id)}/share?from=me` })) : []),
   ].sort((x, y) => String(y.ymd).localeCompare(String(x.ymd))).slice(0, 4);
-  const things = todos.length + (now ? 1 : 0);
   // The coach's note (mockup Coach.dc.html): the one the site's own profile wrote and stored
   // (getOrGenerateCoachNote, lib/player-analysis.js; also written when a game's stats go public,
   // refreshCoachNotes). Read only: an app GET never writes one,
@@ -11021,8 +11191,11 @@ app.get('/app/me', requireApp, (req, res) => {
   } : null;
   const pl = appPollsFor(req);
   const polls = pl.length ? { open: pl.filter(p => p.open && p.canVote && !p.voted).length } : null;
-  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, cover: { own: !!getPlayerCoverAt(me.playerId) }, coach, polls,
-    me, positions: parsePositions(me.player.positions).join(' · '), todos, now, week, doing, recent, things, feedAdmin: appFeedAdmin(req),
+  // The Game Face contest, while it's taking entries or votes.
+  const gfs = gfSeason(), gf = gfs ? gameFaceData(gfs) : null;
+  const gameFace = gf && gf.phase !== 'over' && gf.entries.length ? (gf.phase === 'voting' ? 'Voting is open' : 'Entries are open') : '';
+  sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, coach, polls, gameFace, waitlist, money: appMeMoney(me),
+    me, positions: parsePositions(me.player.positions).join(' · '), todos, nowIsTodo, now, week, doing, recent, feedAdmin: appFeedAdmin(req),
     conduct: appConductRow(me.playerId), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
 });
@@ -11243,7 +11416,7 @@ app.get('/app/rail', requireAppData, (req, res) => res.json({ html: appRailHtml(
 // pick — stays in one place.
 app.get('/app/picks', requireApp, (req, res) => {
   const me = appMe(req);
-  if (!picksEnabled()) return sendTab(res, me, { title: 'Who wins? · WKND', tab: 'picks', body: appPicksPage({ off: true }) });
+  if (!picksEnabled()) return sendTab(res, me, { title: 'Picks · WKND', tab: 'picks', body: appPicksPage({ off: true }) });
   const all = byDate(getAllGames());
   const pctx = buildPicksContext(all);
   const open = openPicks(all, pctx, me.playerId);
@@ -11268,7 +11441,7 @@ app.get('/app/picks', requireApp, (req, res) => {
     const pick = x.side === 'a' ? g.team_a_name : g.team_b_name;
     return { date: shortDate(g.date), matchup: `${g.team_a_name} vs ${g.team_b_name}`, pick, color: colorOf(pick), correct: !!x.correct };
   }).filter(Boolean);
-  sendTab(res, me, { title: 'Who wins? · WKND', tab: 'picks', body: appPicksPage({ record, games, board, past, podium: appPodiumRow(me.playerId) }) });
+  sendTab(res, me, { title: 'Picks · WKND', tab: 'picks', body: appPicksPage({ record, games, board, past, podium: appPodiumRow(me.playerId) }) });
 });
 // The MVP podium ballot while it's open: a row on Picks to the ballot (/app/season/mvp, the
 // race screen; the "Call the MVP podium" bell opens it too, appLinkFor). done: your three are in.
@@ -11473,6 +11646,44 @@ app.get('/app/settle', requireApp, (req, res) => {
   }) });
 });
 
+// Me's Money (Fable nav audit, Paolo 2026-12-17 "show them full, then a breakdown"): the whole
+// amount owed with Pay, then what makes it up (lib/money-view.js openCharges, the same lines as
+// Settle): Papawis runs together, the season fee and jersey together with the payment plan's next
+// step, fines and anything else one by one. Always loaded fresh (/app/me/money), never from the
+// copy of Me kept on the phone.
+function appMeMoney(me) {
+  const { balance, owed, pending } = playerMoneyView(me.playerId);
+  const peso = n => `₱${Number(Math.abs(n)).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
+  const st = appSeasonState(me);
+  const plan = st.signup?.status === 'confirmed' ? seasonPaymentsFor(st.signup) : null;
+  const sum = list => list.reduce((s, l) => s + l.amount, 0);
+  const lines = [];
+  const runs = owed.filter(l => l.kind === 'run');
+  if (runs.length) lines.push({ label: 'Papawis', sub: runs.length === 1 ? runs[0].label.replace(/^Papawis · /, '') : `${runs.length} runs`, amount: peso(sum(runs)) });
+  const seasonOf = l => (l.kind === 'fee' || l.category === 'Equipment') && (!st.signup || String(l.season) === String(st.signup.season));
+  const season = owed.filter(seasonOf);
+  if (season.length) {
+    const n = plan ? plan.rows.indexOf(plan.next) + 1 : 0;
+    lines.push({ label: `Season ${st.signup?.season || season[0].season || ''} fee${season.some(l => l.category === 'Equipment') ? ' and jersey' : ''}`.replace('  ', ' '),
+      sub: plan?.next ? `Payment ${n} of ${plan.rows.length} · ${peso(plan.next.amount)} ${plan.next.late ? 'was due' : 'due'} ${payDayLabel(plan.next.due)}` : '', late: !!plan?.next?.late, amount: peso(sum(season)) });
+  }
+  for (const l of owed.filter(l => l.kind !== 'run' && !seasonOf(l))) lines.push({ label: l.label, sub: l.kind === 'fine' && l.dueAt ? `Due ${shortDate(String(l.dueAt).slice(0, 10))}` : '', amount: l.amount < 0 ? `−${peso(l.amount)}` : peso(l.amount), credit: l.amount < 0 });
+  let note = '';
+  if (balance > 0) {
+    const s = balanceStanding(getPlayerBalanceRow(me.playerId), getLastBalanceReminderFor(me.playerId));
+    note = s.deadline && !s.deadlinePassed ? `Pay by ${shortDate(s.deadline)} to avoid a suspension` : s.overdue ? `Unpaid for ${s.quietDays} days` : '';
+  }
+  // The season's plan, paid up so far: one quiet line so it's clear where it stands.
+  const planLine = plan && !season.length ? (plan.next ? `Season ${st.signup.season}: next payment ${peso(plan.next.amount)} on ${payDayLabel(plan.next.due)}` : `Season ${st.signup.season} fee and jersey: paid`) : '';
+  const late = (balance > 0 && !!note && /suspension|Unpaid/.test(note)) || lines.some(l => l.late);
+  return { owe: balance > 0.005 ? peso(balance) : '', credit: balance < -0.005 ? peso(balance) : '', lines, note, late, planLine,
+    pending: pending.length ? peso(pending.reduce((s, p) => s + p.amount, 0)) : '' };
+}
+app.get('/app/me/money', requireAppData, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ html: meMoneyBlock(appMeMoney(appMe(req))) });
+});
+
 // My conduct in the app: the site's /me/conduct (views/app/conduct.js). The Me row's line.
 function appConductRow(playerId) {
   const r = conductRecord(playerId);
@@ -11485,8 +11696,16 @@ function appConductRow(playerId) {
 }
 app.get('/app/conduct', requireApp, (req, res) => {
   const me = appMe(req);
-  const back = req.query.from === 'notifications' ? { href: '/app/notifications', label: 'Notifications' } : { href: '/app/me', label: 'Me' };
-  sendTab(res, me, { title: 'Conduct · WKND', tab: 'me', body: appConductPage({ back, r: conductRecord(me.playerId) }) });
+  const back = req.query.from === 'notifications' ? { href: '/app/notifications', label: 'Notifications' } : req.query.from === 'rules' ? { href: '/app/rules/conduct', label: 'Rules' } : { href: '/app/me', label: 'Me' };
+  sendTab(res, me, { title: 'My conduct · WKND', tab: 'me', body: appConductPage({ back, r: conductRecord(me.playerId) }) });
+});
+// The conduct rules, in the app (views/app/rules.js): the site's words and numbers, so a player
+// reading them never leaves the app.
+const CONDUCT_N = () => ({ respondHours: RESPOND_HOURS, decideDays: DECIDE_DAYS, appealDays: APPEAL_DAYS, appealHeads: APPEAL_HEADS, payDays: PAY_DAYS, reportDays: REPORT_DAYS, reportDaysOnline: REPORT_DAYS_ONLINE, warningsForL1: WARNINGS_FOR_L1, reviewPoints: REVIEW_POINTS, removalPoints: REMOVAL_POINTS });
+app.get('/app/rules/conduct', requireApp, (req, res) => {
+  const me = appMe(req);
+  const from = { conduct: ['/app/conduct', 'My conduct'], notifications: ['/app/notifications', 'Notifications'], home: ['/app', 'Home'], kickoff: ['/app/kickoff/standard', 'Back'] }[req.query.from] || ['/app/me', 'Me'];
+  sendTab(res, me, { title: 'Conduct rules · WKND', tab: req.query.from === 'home' ? 'home' : 'me', body: appRulesPage({ back: { href: from[0], label: from[1] }, categories: getActiveFineCategories(), counts: seasonConductCounts(), n: CONDUCT_N() }) });
 });
 
 // The jersey (views/app/jersey.js): the signed-in player's this-season sign-up, once an admin has
@@ -11497,20 +11716,8 @@ function appJerseySignup(me) {
   const signup = season && me?.reg ? getSeasonSignup(me.reg.id, season) : null;
   return signup && signup.status === 'confirmed' && signup.jersey_requested_at ? signup : null;
 }
-// Home's jersey card: the ask while it's due, a slim "confirmed" row until the order goes in.
-function appJerseyCardFor(me) {
-  const signup = appJerseySignup(me);
-  if (!signup) return '';
-  const ph = jerseyPhaseFor(signup);
-  if (ph.locked) return '';
-  const { team, roster } = jerseyTeamFor(signup);
-  const deadline = jerseyDayLabel(ph.deadline);
-  if (ph.confirmed) return appJerseyCard({ due: false, team: team?.name, number: signup.jersey_number, name: signup.jersey_name, deadline });
-  return appJerseyCard({ due: true, team: team?.name || '', number: jerseyKeepNumber(roster, signup.id), name: signup.jersey_name || '',
-    deadline, daysLeft: ph.daysLeft, inCount: roster.filter(p => p.jerseySubmittedAt).length, teamCount: roster.length });
-}
 function appJerseyScreen(req, me, { error = '', field = '', prefill = null } = {}) {
-  const back = req.query.from === 'home' ? { href: '/app', label: 'Home' } : { href: '/app/me', label: 'Me' };
+  const back = req.query.from === 'home' ? { href: '/app', label: 'Home' } : req.query.from === 'reveal' ? { href: '/app/reveal', label: 'Your team' } : { href: '/app/me', label: 'Me' };
   const signup = appJerseySignup(me);
   if (!signup) return appJerseyPage({ back, state: 'none' });
   const ph = jerseyPhaseFor(signup), v = jerseyView(signup);
@@ -11530,25 +11737,17 @@ app.post('/app/jersey', requireApp, express.urlencoded({ extended: false }), (re
   res.redirect('/app/jersey');
 });
 
+// Edit profile (views/app/tabs.js appEditProfilePage): Me's "Edit profile".
+app.get('/app/me/edit', requireApp, (req, res) => {
+  const me = appMe(req);
+  sendTab(res, me, { title: 'Edit profile · WKND', tab: 'me', body: appEditProfilePage({ me, cover: { own: !!getPlayerCoverAt(me.playerId) }, detailsDone: appDetailsDone(me.reg), saved: req.query.saved === '1' }) });
+});
 // Your intro (views/app/intro.js): the profile's About. Saved by the site's own POST /me/writeup.
 app.get('/app/me/intro', requireApp, (req, res) => {
   const me = appMe(req);
-  const back = req.query.from === 'profile' ? { href: `/app/players/${encodeURIComponent(me.playerId)}?from=me`, label: 'Profile' } : { href: '/app/me', label: 'Me' };
+  const back = req.query.from === 'profile' ? { href: `/app/players/${encodeURIComponent(me.playerId)}?from=me`, label: 'Profile' } : { href: '/app/me/edit', label: 'Edit profile' };
   sendTab(res, me, { title: 'Your intro · WKND', tab: 'me', body: appIntroPage({ back, text: String(me.player.writeup || '').trim() }) });
 });
-app.get('/app/jersey', requireApp, (req, res) => {
-  const me = appMe(req);
-  sendTab(res, me, { title: 'Jersey · WKND', tab: 'me', body: appJerseyScreen(req, me) });
-});
-app.post('/app/jersey', requireApp, express.urlencoded({ extended: false }), (req, res) => {
-  const me = appMe(req);
-  const { state, signup } = appJerseyRequest(me);
-  if (state !== 'open') return res.redirect('/app/jersey');
-  const r = saveJerseyRequest(signup, req.body);
-  if (r.error) { res.status(400); return sendTab(res, me, { title: 'Jersey · WKND', tab: 'me', body: appJerseyScreen(req, me, r) }); }
-  res.redirect('/app/jersey');
-});
-
 // Rate your game in the app: where a "Rate …" notification opens. Same data as the site's
 // /rate/:kind/:ref (rateScreenData); saving posts to that route (public/app.js initRate).
 app.get('/app/rate/:kind/:ref', requireApp, (req, res) => {
@@ -11866,7 +12065,8 @@ app.post('/app/analytics', requireAppData, express.json(), (req, res) => {
 });
 
 app.get('/app/notifications', requireApp, (req, res) => {
-  sendTab(res, appMe(req), { title: 'Notifications · WKND', tab: 'home', body: appNotificationsPage() });
+  const back = appBack(req);
+  sendTab(res, appMe(req), { title: 'Notifications · WKND', tab: back.tab, body: appNotificationsPage(back) });
 });
 
 // Pages for lazy lists (views/app/layout.js lazyList): JSON { html, next }. Signed-out or
@@ -11967,11 +12167,16 @@ function appLinkFor(link = '') {
   if (pm) return `/app/posts/${pm[1]}`;
   if (path === '/' || path === '') return '/app';
   // Can you play? (#play-<gameId>): that game's Who's playing, where the answer sits on top.
+  if (/^\/my-team\/?$/.test(path) && /#reveal$/.test(link)) return '/app/reveal';
   if (/^\/my-team\/?$/.test(path)) { const pg = /#play-([A-Za-z0-9_-]+)$/.exec(link); return pg ? `/app/team/play/${pg[1]}` : '/app/team'; }
   // A player's page (the New faces welcome bell): their app profile.
   const pl = /^\/players\/([A-Za-z0-9_-]+)\/?$/.exec(path);
   if (pl) return `/app/players/${pl[1]}`;
   if (/^\/me\/conduct\b/.test(path)) return '/app/conduct';
+  if (/^\/rules\/conduct\/?$/.test(path)) return '/app/rules/conduct';
+  // A Papawis admin bell (the run is short): the app's own Manage run screen.
+  const ap = /^\/admin\/papawis\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  if (ap) return `/app/admin/papawis/${ap[1]}`;
   if (/^\/me\b/.test(path)) return '/app/me';
   if (/^\/settle-balance/.test(path)) return '/app/settle';
   if (/^\/admin\/ledger\/?$/.test(path)) return '/app/admin/payments';
@@ -13040,7 +13245,7 @@ const ANALYTICS_PATHS = {
   '/': 'Homepage', '/players/:ref': 'Player pages', '/courts/:slug': 'Court pages', '/courts': 'Courts list',
   '/games/:ref': 'Game pages', '/games': 'Games', '/standings': 'Standings', '/playoffs': 'Playoffs', '/leaders': 'Leaders',
   '/players': 'Players list', '/teams/:ref': 'Team pages', '/teams': 'Teams', '/papawis': 'Papawis', '/register': 'Register',
-  '/mvp': 'MVP race', '/dpoy': 'Best Defender race', '/picks': 'Who wins? picks', '/awards': 'Awards', '/roast': 'The Roast',
+  '/mvp': 'MVP race', '/dpoy': 'Best Defender race', '/picks': 'Picks', '/awards': 'Awards', '/roast': 'The Roast',
   '/login': 'Log in', '/picks/rules': 'Pickmaster rules', '/picks/players/:id': 'Pickmaster player pages', '/highlights': 'Highlights', '/badges': 'Badges',
 };
 // days: 7 | 30 | 90. summary: just the four numbers the admin home shows.
@@ -19929,7 +20134,7 @@ app.get('/picks', (req, res) => {
   const openSummary = openW?.mode === 'open' ? homeSummaryBlock('picks', { picksW: openW }) : null;
 
   res.send(renderPage(req, {
-    title: `Who wins? picks · Season ${season} — WKND Basketball`,
+    title: `Picks · Season ${season} — WKND Basketball`,
     currentPath: '/picks',
     body: picksPage({
       ...pd, seasons,
@@ -25107,7 +25312,7 @@ app.get('/rules/conduct', (req, res) => {
     currentPath: '/rules/conduct',
     body: conductRulesPage({
       categories: getActiveFineCategories(), counts: seasonConductCounts(),
-      n: { respondHours: RESPOND_HOURS, decideDays: DECIDE_DAYS, appealDays: APPEAL_DAYS, appealHeads: APPEAL_HEADS, payDays: PAY_DAYS, reportDays: REPORT_DAYS, reportDaysOnline: REPORT_DAYS_ONLINE, warningsForL1: WARNINGS_FOR_L1, reviewPoints: REVIEW_POINTS, removalPoints: REMOVAL_POINTS },
+      n: CONDUCT_N(),
     }),
   }));
 });
@@ -25269,7 +25474,7 @@ app.post('/register', (req, res) => {
 // routes serve the site (/season-signup) and the app (/app/signup); only the wrapper differs.
 // The rules live in lib/season-signup.js, the screens in views/season-signup-flow.js.
 import { signupStartScreen, signupStepScreen, signupSentScreen, signupClickScreen, signupNoticeScreen, signupHowScreen, paymentsCard, signupAppOnlyScreen, signupPhotoScreen } from './views/season-signup-flow.js';
-import { appSignupPopup, appSignupCard, siteSignupPopup } from './views/signup-promo.js';
+import { appSignupPopup, siteSignupPopup } from './views/signup-promo.js';
 import { SIZES as JERSEY_SIZES, SIZE_CHART, sizeSurcharge, computeJerseyTotal, computeJerseyBreakdown } from './lib/season-pricing.js';
 import { STEPS as SIGNUP_STEPS, LAST_STEP as SIGNUP_LAST, EXPECTATIONS_VERSION, PLAN_KEYS, MAX_CLICK_WITH, ratherNotMax, readStep, checkStep, checkAll, resumeStep, reviewLines, pickPose, poseByKey } from './lib/season-signup.js';
 import { playerRecord } from './lib/season-candidates.js';
@@ -27156,6 +27361,16 @@ app.post('/admin/season/teams/publish', requireAuth, express.json(), (req, res) 
   const { season, published } = req.body || {};
   if (!season) return res.status(400).json({ error: 'season required' });
   setSetting('season_roster_published', published ? String(season) : '');
+  // Team reveal (app nav plan step 8): every confirmed player hears which team they're on, once a
+  // season. The bell opens the site's /my-team, the app's reveal screen (appLinkFor #reveal).
+  if (published && String(season) !== 'sandbox' && getSetting('team_reveal_notified', '') !== String(season)) {
+    setSetting('team_reveal_notified', String(season));
+    const teams = new Map(getSeasonTeams(season).map(t => [t.id, t]));
+    for (const r of getSeasonRoster(season).filter(r => r.status === 'confirmed' && r.player_id && teams.has(r.team_id))) {
+      try { createNotification({ playerId: r.player_id, type: 'team_reveal', title: `You’re on ${titleCase(teams.get(r.team_id).name)}`, body: `Season ${season} teams are out. Meet your teammates and pick your number.`, link: '/my-team#reveal' }); }
+      catch (e) { console.error('[team reveal]', e.message); }
+    }
+  }
   res.json({ ok: true });
 });
 

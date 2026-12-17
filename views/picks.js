@@ -164,7 +164,7 @@ export function picksPage({ season, seasons, days, board, oddsBoard = [], caller
   const panel = key => sectionPanel(sections[key] || null, `picks_${key}:${season}`, isAdmin);
   return `<div class="page-content pkp-page">
 ${pageHeader({
-    title: 'Who wins? picks',
+    title: 'Picks',
     description: `${open.length ? `Make this week's picks, then follow every call and the Pickmaster race${oddsOn ? ' — and how the odds are doing' : ''}.` : `Every call, the Pickmaster race${oddsOn ? ', and how the odds are doing' : ''}.`} <a href="/picks/rules" class="pkp-rules-link">How scoring works →</a>`,
     actions: seasonTabs(seasons, season, '/picks'),
   })}

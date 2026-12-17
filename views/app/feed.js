@@ -6,7 +6,7 @@ import { esc, appAvatar, icons, backChev, chev, soonTag, lazyList } from './layo
 import { pickOption, pickCard, mgAttrs, marginLine } from './picks.js';
 import { appSocialBar, appThreadPanel } from './comments.js';
 import { papawisAction } from './papawis.js';
-import { todoCard } from './home.js';
+import { todoCard, forYouCard } from './home.js';
 import { lineScore, gameRecapSections, boxCard, jumpBar } from './game.js';
 import { liveWhen } from '../../lib/live-score.js';
 import { liveExtrasHtml } from '../live-extras.js';
@@ -220,10 +220,13 @@ export function appFeedRows(items, prevDay = '', { eager = 0 } = {}) {
 // feed: the feed's first page ({ html, next }, server.js appFeedPage), in the screen itself so
 // the cards come with Home instead of one request later (Fable speed audit, 2026-10-28).
 // promoHtml: the season sign-up card (views/signup-promo.js), at the top while it shows.
-export function appHomeFeedPage({ header, setupHtml = '', installHtml = '', promoHtml = '', todos = [], pinned = null, rail = '', live = '', feed = null }) {
-  const strip = todoCard(todos);
+// Order (Fable nav audit, 2026-12-17): For you (the first To do), the two asks only the phone can
+// decide (install, notifications), live games, the picks rail, the pinned post, the feed.
+export function appHomeFeedPage({ header, setupHtml = '', installHtml = '', promoHtml = '', todos = [], pinned = null, rail = '', live = '', feed = null, preseason = '' }) {
   return `${header}
   ${promoHtml}
+  ${forYouCard(todos)}
+  ${preseason}
   ${setupHtml}
   ${installHtml}
   <div class="card glow push-ask" data-push-ask hidden>
@@ -231,10 +234,9 @@ export function appHomeFeedPage({ header, setupHtml = '', installHtml = '', prom
     <p>Picks closing, new Papawis runs, your stat card after a game. You choose which in Settings.</p>
     <div class="push-ask__btns"><button type="button" class="btn" data-push-ask-on>Turn on notifications</button><button type="button" class="btn btn--plain" data-push-ask-off>Not now</button></div>
   </div><script>(function(){try{if('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&Notification.permission==='default'&&Date.now()>Number(localStorage.getItem('wknd-push-ask')||0))document.currentScript.previousElementSibling.hidden=false;}catch(e){}})();</script>
-  ${strip}
-  ${pinned ? `<div class="feed feed--pinned">${pinned.kind === 'gf' ? gfCard(pinned) : annCard(pinned)}</div>` : ''}
   <div class="live-now" data-block-src="/app/live-now" data-block-every="15000" data-block-idle="60000" data-block-have${live ? '' : ' hidden'}>${live}</div>
   ${rail ? `<div class="rail-block" data-block-src="/app/rail" data-block-have>${rail}</div>` : ''}
+  ${pinned ? `<div class="feed feed--pinned">${pinned.kind === 'gf' ? gfCard(pinned) : annCard(pinned)}</div>` : ''}
   ${lazyList({ src: '/app/feed/items', cards: true, first: feed, empty: 'Nothing here yet. Results, news and announcements show up here.' })}`;
 }
 

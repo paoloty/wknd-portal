@@ -44,11 +44,11 @@ export function appSuspendedBar(s) {
 // back: { href, label } · r: lib/conduct.js conductRecord()
 export function appConductPage({ back, r }) {
   const s = r.suspension;
-  return `<div class="navbar"><a class="navbar__back" href="${esc(back.href)}">${backChev}${esc(back.label)}</a><span class="navbar__title">Conduct</span><span></span></div>
+  return `<div class="navbar"><a class="navbar__back" href="${esc(back.href)}">${backChev}${esc(back.label)}</a><span class="navbar__title">My conduct</span><span></span></div>
   <div class="cnd-stats">${standingSummary(r).map(x => `<div class="card cnd-stat"><b class="num">${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join('')}</div>
   <div class="sec">Cases</div>
   ${r.cases.length ? r.cases.map(caseCard).join('<div style="height:10px"></div>') : '<div class="card"><p class="cnd__line">Nothing on your record. Keep it that way.</p></div>'}
   ${r.owed > 0 ? '<p class="foot-note"><a class="link" href="/app/settle?from=conduct">Settle your balance</a> to pay a fine.</p>' : ''}
-  <p class="foot-note">How it works: <a class="link" href="/rules/conduct">the conduct rules</a>.</p>
+  <p class="foot-note">How it works: <a class="link" href="/app/rules/conduct?from=conduct">the conduct rules</a>.</p>
   <div style="height:16px"></div>`;
 }
