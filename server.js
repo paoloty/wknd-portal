@@ -11245,7 +11245,7 @@ app.get('/app/me', requireApp, (req, res) => {
   const gameFace = gf && gf.phase !== 'over' && gf.entries.length ? (gf.phase === 'voting' ? 'Voting is open' : 'Entries are open') : '';
   sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, coach, polls, gameFace, waitlist, money: appMeMoney(me),
     me, positions: parsePositions(me.player.positions).join(' · '), todos, nowIsTodo, now, week, doing, recent, feedAdmin: appFeedAdmin(req),
-    conduct: appConductRow(me.playerId), jersey: appJerseyRow(me), shorts: appShortsRow(me), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
+    conduct: appConductRow(me.playerId), ...(k => k ? { kit: k } : { jersey: appJerseyRow(me), shorts: appShortsRow(me) })(appKitCard(me)), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
 });
 
@@ -11818,6 +11818,43 @@ function appShortsRow(me) {
   const until = jerseyDayLabel(ph.deadline);
   if (!ph.answered) return { due: true, title: 'Pick your shorts', sub: until ? `Or say no shorts · by ${until}` : 'Or say no shorts' };
   return { title: ph.none ? 'No shorts' : `Your shorts · ${signup.jersey_shorts}`, sub: ph.locked ? 'Ordered, can’t change now' : !ph.open ? 'Can’t change now' : until ? `You can change them until ${until}` : 'You can change them until the order goes in' };
+}
+// Me › "Your Season N kit" (Paolo 2026-12-18, canvas board "Me · Your Season 5 kit"): the jersey
+// and the shorts as they'll be made, right under the avatar, so a pick that's still due is the first
+// thing on Me. Amber border, "N to do" and one button while something's due; a quiet "All set" card
+// while either can still change; gone once both are ordered (the Me › More rows take over then).
+function appKitCard(me) {
+  const signup = appJerseySignup(me);
+  if (!signup) return null;
+  const jp = jerseyPhaseFor(signup), sp = shortsPhaseFor(signup);
+  const shortsShown = sp.eligible && (sp.open || sp.answered);
+  if (jp.locked && !(shortsShown && sp.open)) return null;
+  const { seasonTeams, rosterRows } = resolveMyTeamContext(signup.season);
+  const row = rosterRows.find(r => r.signup_id === signup.id);
+  const teamKey = jerseyTeamKey(seasonTeams.find(t => t.id === row?.team_id)?.name || me.teamName || '');
+  const number = normalizeJerseyNumber(signup.jersey_number) || '';
+  const jUntil = jerseyDayLabel(jerseyDeadline()), sUntil = jerseyDayLabel(sp.deadline);
+  const jDue = !jp.confirmed && !jp.locked;
+  const items = [{
+    kind: 'jersey', title: 'Jersey', href: '/app/jersey?from=me', teamKey, name: signup.jersey_name || '', number, due: jDue,
+    overlay: jDue ? 'Not confirmed yet' : '',
+    sub: jDue ? (jUntil ? `Confirm by ${jUntil}` : 'Confirm your number and size') : [number ? `#${number}` : '', signup.jersey_name || '', signup.jersey_top || '', jp.locked ? 'ordered' : ''].filter(Boolean).join(' · '),
+  }];
+  const sDue = shortsShown && sp.open && !sp.answered;
+  if (shortsShown) {
+    items.push({
+      kind: 'shorts', title: 'Shorts', href: '/app/shorts?from=me', number, showNumber: sp.answered && !sp.none ? !!signup.shorts_number : true, pockets: sp.answered && !sp.none && !!signup.pockets, due: sDue,
+      overlay: sDue ? 'Not picked yet' : sp.none ? 'No shorts' : '',
+      sub: sDue ? (sp.gate && sUntil ? `${sp.daysLeft <= 1 ? 'Last day' : `${sp.daysLeft} days left`} · by ${sUntil}` : sUntil ? `Pick by ${sUntil}` : 'Pick a size or skip them')
+        : sp.none ? (sp.open && sUntil ? `You can add them until ${sUntil}` : 'Not ordered')
+        : [signup.jersey_shorts, signup.pockets ? 'pockets' : '', signup.shorts_number && number ? `#${number}` : ''].filter(Boolean).join(' · '),
+    });
+  }
+  const due = items.filter(i => i.due).length;
+  const action = jDue ? { label: 'Confirm your jersey', href: '/app/jersey?from=me', note: jUntil ? `By ${jUntil}, so it’s on the order.` : '' }
+    : sDue ? { label: `Pick your shorts · ₱${shortsPricing().shortPrice.toLocaleString('en-US')}`, href: '/app/shorts?from=me', note: sp.gate && sUntil ? `The order goes in after ${sUntil}. No answer means no shorts.` : 'Or say no shorts. Pockets and your number are free.' }
+    : null;
+  return { season: signup.season, due, items, action };
 }
 app.get('/app/shorts', requireApp, (req, res) => {
   const me = appMe(req);

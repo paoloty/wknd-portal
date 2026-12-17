@@ -5,6 +5,8 @@ import { esc, appAvatar, chev, icons, backChev, isAppHref, soonTag, lazyList, ba
 import { upNextCard, todoCard } from './home.js';
 import { availAsk, availChip } from './availability.js';
 import { leagueHead } from './season.js';
+import { jerseyBack } from '../jersey-back.js';
+import { shortsArt } from '../shorts-art.js';
 
 // Large title; right: optional HTML on the right (Me's gear).
 // Every tab's title row ends with the bell (server.js sendTab fills BELL_SLOT).
@@ -88,7 +90,20 @@ function coachCard(c) {
   </section>
   <p class="foot-note">Written by the coach AI from your career stats. Only you see it.</p>`;
 }
-export function appMePage({ me, positions, todos = [], nowIsTodo = false, scoring = null, now = null, week = [], doing = null, recent = [], feedAdmin = false, conduct = null, jersey = null, shorts = null, payments = null, coach = null, polls = null, money = null, waitlist = null, gameFace = '' }) {
+// Me › "Your Season N kit" (server.js appKitCard): the jersey and the shorts as they'll be made,
+// under the avatar. Amber border, "N to do" and one button while something's due.
+function kitCard(kit) {
+  if (!kit) return '';
+  const pic = it => (it.kind === 'jersey' ? jerseyBack({ team: it.teamKey, name: it.name, number: it.number }) : shortsArt({ number: it.number, showNumber: it.showNumber, pockets: it.pockets }));
+  const tick = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+  return `<section class="me-kit${kit.due ? ' is-due' : ''}" aria-label="Your Season ${esc(kit.season)} kit">
+    <div class="me-kit__h"><span class="me-kit__k">Your Season ${esc(kit.season)} kit</span><span class="me-kit__pill">${kit.due ? `${kit.due} to do` : `${tick}All set`}</span></div>
+    <div class="me-kit__tiles${kit.items.length === 1 ? ' is-one' : ''}">${kit.items.map(it => `<a class="me-kit__tile" href="${esc(it.href)}"><span class="me-kit__pic me-kit__pic--${it.kind}">${pic(it)}${it.overlay ? `<span class="me-kit__over">${esc(it.overlay)}</span>` : ''}</span><span class="me-kit__t">${esc(it.title)}<small${it.due ? ' class="is-due"' : ''}>${esc(it.sub)}</small></span></a>`).join('')}</div>
+    ${kit.action ? `<a class="me-kit__btn" href="${esc(kit.action.href)}">${esc(kit.action.label)}</a>${kit.action.note ? `<p class="me-kit__note">${esc(kit.action.note)}</p>` : ''}` : ''}
+  </section>`;
+}
+
+export function appMePage({ me, positions, todos = [], nowIsTodo = false, scoring = null, now = null, week = [], doing = null, recent = [], feedAdmin = false, conduct = null, jersey = null, shorts = null, kit = null, payments = null, coach = null, polls = null, money = null, waitlist = null, gameFace = '' }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -130,6 +145,7 @@ export function appMePage({ me, positions, todos = [], nowIsTodo = false, scorin
     <span class="me-hi__t"><b>Hey ${esc(first)}</b><small><span class="dot" style="--c:${esc(me.ring)}"></span>${esc([teamName || 'No team', me.number !== '' ? `#${me.number}` : '', positions].filter(Boolean).join(' · '))}</small></span>
     <a class="prof__edit" href="/app/me/edit">Edit profile</a>
   </div>
+  ${kitCard(kit)}
   ${now ? `<section class="me-now${now.red ? ' me-now--red' : ''}" aria-label="${esc(now.kick)}">
     <span class="me-now__k">${esc(now.kick)}</span>
     <b class="me-now__t">${esc(now.title)}</b>

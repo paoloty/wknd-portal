@@ -4067,3 +4067,28 @@ html.nwf-lock { overflow: hidden; }
 .ko-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px; }
 .ko-tile b { font-size: 30px; line-height: 1; }
 .ko-tiles .card:last-child:nth-child(odd) { grid-column: span 2; }
+
+/* Me › Your Season kit (2026-12-18, server.js appKitCard): jersey + shorts under the avatar. The
+   pictures are the garments in their own colours (CLAUDE.md "Jersey picture"); the card is amber. */
+.me-kit { margin: 16px 16px 0; padding: 14px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+.me-kit.is-due { border-color: var(--amber); }
+.me-kit__h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.me-kit__k { font-family: var(--font-num); font-weight: 600; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); line-height: 1; }
+.me-kit__pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 600; line-height: 1; }
+.me-kit.is-due .me-kit__pill { background: rgba(245,147,50,.15); color: var(--amber-text); }
+.me-kit__tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.me-kit__tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: inherit; text-decoration: none; }
+.me-kit__pic { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; padding: 8px; box-sizing: border-box; border-radius: var(--r-in); overflow: hidden; background: var(--surface-2); }
+.me-kit__pic--shorts { background: #aab0ba; }
+.me-kit__pic > .sa, .me-kit__pic > svg { display: block; width: 100%; height: 100%; }
+.me-kit__pic .sa svg, .me-kit__pic > svg { display: block; width: 100%; height: 100%; aspect-ratio: auto; }
+.me-kit__pic--jersey > svg { padding: 0; }
+.me-kit__over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; background: rgba(10,14,22,.55); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.me-kit__t { display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.me-kit__t small { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.4; }
+.me-kit__t small.is-due { color: var(--amber-text); }
+.me-kit__tiles.is-one { grid-template-columns: 1fr; }
+.me-kit__tiles.is-one .me-kit__tile { flex-direction: row; align-items: center; gap: 14px; }
+.me-kit__tiles.is-one .me-kit__pic { width: 96px; flex: none; }
+.me-kit__btn { display: flex; align-items: center; justify-content: center; height: 48px; margin-top: 14px; border-radius: var(--r-in); background: var(--amber); color: #111; font-size: 15px; font-weight: 600; line-height: 1; text-decoration: none; }
+.me-kit__note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); text-align: center; }

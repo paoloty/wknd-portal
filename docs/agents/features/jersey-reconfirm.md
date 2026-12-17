@@ -71,4 +71,7 @@ Talpulano's shorts design arrived after the tops were locked, so shorts are thei
   the summary, admin grid + drawer, shorts CSV.
 - Admin page is its own address `/admin/season/jerseys/shorts` (a Season tab next to Jerseys).
 - Drawing redrawn by Fable 2026-12-18: real Talpulano logo, the jersey's pattern image on the side panels.
+- Me › "Your Season N kit" card (server.js appKitCard, views/app/tabs.js kitCard): jersey + shorts
+  pictures under the avatar; amber + one button while due, "All set" while changeable, gone once both
+  are ordered (the Me › More rows show only when the card doesn't).
 - Open: where the pockets go (ask Talpulano).
