@@ -30,7 +30,7 @@
   /* dark (default) */
   --bg: #0a0e16; --surface: #10141d; --surface-2: #161c29; --border: rgba(255,255,255,0.06); --hair: rgba(255,255,255,0.08);
   --text: #e7eaf0; --muted: #8a93a4; --subtle: #76808f; --amber-text: #f59332; --shadow: none; --edge-shadow: rgba(0,0,0,.75); --card-solid: color-mix(in srgb, var(--surface) 98.5%, #fff);
-  --tabbar: rgba(16,20,29,0.82); --field: #0d1119; --field-border: rgba(255,255,255,0.10);
+  --tabbar: rgba(16,20,29,0.92); --tabbar-shadow: 0 -8px 24px rgba(0,0,0,0.45); --field: #0d1119; --field-border: rgba(255,255,255,0.10);
   --win: #34d399; --loss: #f87171; --danger: #f87171;
   --team-white: #d7dce5; --team-blue: #4a90e2; --team-maroon: #b0455a; --team-black: #6b7486;
   --pick-white: #d7dce5; --pick-black: #8a94a6; /* pick bar edges: Black runs lighter so it shows on the row */
@@ -44,7 +44,7 @@
   --bg: #f3f4f7; --surface: #ffffff; --surface-2: #eceef3; --border: rgba(10,14,22,0.05); --hair: rgba(10,14,22,0.08);
   --text: #111827; --muted: #5b6475; --subtle: #6b7484; --amber-text: #a3560a;
   --shadow: 0 1px 2px rgba(10,14,22,.04), 0 6px 16px rgba(10,14,22,.05); --edge-shadow: rgba(10,14,22,.22); --card-solid: var(--surface); --card-bg: var(--surface); --card-hi: 0 0 #0000;
-  --tabbar: rgba(255,255,255,0.86); --field: #ffffff; --field-border: rgba(10,14,22,0.14); --toast-bg: rgba(255,255,255,0.94);
+  --tabbar: rgba(255,255,255,0.95); --tabbar-shadow: 0 -6px 20px rgba(10,14,22,0.08); --field: #ffffff; --field-border: rgba(10,14,22,0.14); --toast-bg: rgba(255,255,255,0.94);
   --win: #047857; --loss: #dc2626; --danger: #dc2626;
   --team-white: #8d97a8; --team-black: #4a5263; --pick-white: #79839a; --pick-black: #4a5263; --shirt-light: #ffffff; --shirt-dark: #2a3140; --shirt-edge: #8a93a4;
   --sc-card: #dde1e9; --sc-light-edge: #8a93a4; --sc-num: #111827; --sc-num-shadow: 0 1px 0 rgba(255,255,255,.6);
@@ -56,7 +56,7 @@
     --bg: #f3f4f7; --surface: #ffffff; --surface-2: #eceef3; --border: rgba(10,14,22,0.05); --hair: rgba(10,14,22,0.08);
     --text: #111827; --muted: #5b6475; --subtle: #6b7484; --amber-text: #a3560a;
     --shadow: 0 1px 2px rgba(10,14,22,.04), 0 6px 16px rgba(10,14,22,.05); --edge-shadow: rgba(10,14,22,.22); --card-solid: var(--surface); --card-bg: var(--surface); --card-hi: 0 0 #0000;
-    --tabbar: rgba(255,255,255,0.86); --field: #ffffff; --field-border: rgba(10,14,22,0.14); --toast-bg: rgba(255,255,255,0.94);
+    --tabbar: rgba(255,255,255,0.95); --tabbar-shadow: 0 -6px 20px rgba(10,14,22,0.08); --field: #ffffff; --field-border: rgba(10,14,22,0.14); --toast-bg: rgba(255,255,255,0.94);
     --win: #047857; --loss: #dc2626; --danger: #dc2626;
     --team-white: #8d97a8; --team-black: #4a5263; --pick-white: #79839a; --pick-black: #4a5263; --shirt-light: #ffffff; --shirt-dark: #2a3140; --shirt-edge: #8a93a4;
     --sc-card: #dde1e9; --sc-light-edge: #8a93a4; --sc-num: #111827; --sc-num-shadow: 0 1px 0 rgba(255,255,255,.6);
@@ -270,7 +270,7 @@ button.cell { width: 100%; text-align: left; }
 .step-actions { position: sticky; bottom: 0; padding: 16px 16px calc(12px + var(--safe-b)); background: linear-gradient(transparent, var(--bg) 24%); }
 
 /* ── Tab bar ── */
-.tabbar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 6px 4px calc(4px + var(--safe-b)); background: var(--tabbar); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); border-top: 1px solid var(--hair); }
+.tabbar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 6px 4px calc(4px + var(--safe-b)); background: var(--tabbar); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); border-top: 1px solid var(--hair); box-shadow: var(--tabbar-shadow); }
 .tab { flex: 1; max-width: 96px; height: calc(var(--tabbar-h) - 10px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; color: var(--muted); }
 .tab svg { width: 25px; height: 25px; }
 .tab.is-on { color: var(--amber-text); }

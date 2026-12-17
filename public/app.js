@@ -3472,7 +3472,7 @@
       var t = document.startViewTransition(swap);
       var done = function () { if (pendingSwap === p) pendingSwap = null; };
       var p = pendingSwap = t.updateCallbackDone.then(done, done);
-      t.finished.then(function () { root.removeAttribute('data-nav'); }, function () { root.removeAttribute('data-nav'); });
+      t.finished.then(function () { root.removeAttribute('data-nav'); redrawBar(); }, function () { root.removeAttribute('data-nav'); redrawBar(); });
     } else {
       // Older phones: animate the new screen in with CSS.
       swap();
@@ -3480,6 +3480,16 @@
       m.addEventListener('animationend', function () { m.classList.remove('enter-' + dir); }, { once: true });
     }
   }
+
+  // iPhone sometimes leaves the fixed tab bar drawn where it was mid-slide (halfway up the screen,
+  // content scrolling under it; Paolo 2026-12-17, after moving between screens). Taking it out of
+  // layout and back in the same frame makes the phone place it again; nothing visible happens.
+  function redrawBar() {
+    var n = $('nav.tabbar'); if (!n) return;
+    n.style.display = 'none'; void n.offsetHeight; n.style.display = '';
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') redrawBar(); });
+  window.addEventListener('pageshow', redrawBar);
 
   // keep: stay where the player is scrolled (a chip that swaps one board on the same screen,
   // data-keep-scroll: Leaders' points / rebounds / assists jumped back to the top, Paolo 2026-12-15).
