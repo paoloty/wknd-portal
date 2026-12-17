@@ -26,8 +26,8 @@ const VOL_ICON = { stats: ic.chart, videos: ic.video, photos: ic.image, editing:
 
 // Where things live on each side.
 const LINKS = {
-  site: { home: '/me', homeLabel: 'Profile', conduct: '/rules/conduct', settle: '/settle-balance' },
-  app: { home: '/app', homeLabel: 'Home', conduct: '/app/conduct', settle: '/app/settle' },
+  site: { home: '/me', homeLabel: 'Profile', conduct: '/rules/conduct', settle: '/settle-balance', papawis: '/papawis' },
+  app: { home: '/app', homeLabel: 'Home', conduct: '/app/conduct', settle: '/app/settle', papawis: '/app/papawis' },
 };
 const first = s => String(s || '').split(' ')[0];
 const nameOf = p => p.display || `${p.first_name || ''} ${p.last_name || ''}`.trim();
@@ -160,7 +160,8 @@ function commitStep(x) {
   const jerseyLabel = 'Jersey';
   const plan = k => {
     const steps = planSteps(k, { fee: x.prices.fee, jerseyLabel }).map(s => s.replace(/^(Jersey \+ ₱[\d,]+|₱[\d,]+)/, '<b>$1</b>'));
-    const perk = k === 'full' ? `<div class="sgn-perk"><span>${ic.star}Pick your jersey number before installment payers</span><span>${ic.star}A free Papawis run</span><span>${ic.star}Done. No reminders all season</span></div>` : '';
+    // Made to pay in full (x.payFirst): no perks shown, the free run isn't theirs.
+    const perk = k === 'full' && !x.payFirst ? `<div class="sgn-perk"><span>${ic.star}Pick your jersey number before installment payers</span><span>${ic.star}A free Papawis run if you pay by your due date</span><span>${ic.star}Done. No reminders all season</span></div>` : '';
     return `<label class="sgn-plan"><input type="radio" name="payment_plan" value="${k}"${checked(d.payment_plan === k)}>
       <span class="sgn-plan__h"><span class="sgn-rad"></span><span class="sgn-plan__t">${esc(PLAN_LABEL[k])}</span><span class="sgn-plan__a">${k === 'full' ? `${peso(x.prices.fee)} + jersey` : `${k === 'dp1' ? 2 : 3} payments`}</span></span>
       <span class="sgn-plan__steps">${steps.map(s => `<span>${s}</span>`).join('')}</span>${perk}</label>`;
@@ -631,13 +632,23 @@ export function signupHowScreen(kind, { base, season, prevSeason }) {
 
 // The "Your payments" card (Sent screen once confirmed, and Me): dates, paid, next, Settle.
 // pay: { rows: [{ due, amount, what, paid: bool, late: bool }], paidSoFar, total, next }
-export function paymentsCard(kind, pay) {
+// run: the pay-in-full free Papawis run (server.js fullPayRunStatus): { state, due, pending }
+export function paymentsCard(kind, pay, run = null) {
   if (!pay?.rows?.length) return '';
   const L = LINKS[kind];
   return `<div><div class="sgn-lbl sgn-sec">Your payments</div><div class="sgn-card sgn-pay">
     ${pay.rows.map(r => `<div class="sgn-pay__row${r.paid ? ' is-paid' : r.late ? ' is-late' : ''}"><span class="sgn-pay__d">${esc(fmtDay(r.due))}</span><span class="sgn-ct">${esc(r.what)}<small>${r.paid ? 'Paid' : r.late ? 'Late' : 'Due'}</small></span><b class="sgn-num">${peso(r.amount)}</b></div>`).join('')}
     <div class="sgn-pay__sum"><span>Paid so far</span><b class="sgn-num">${peso(pay.paidSoFar)} of ${peso(pay.total)}</b></div>
+    ${runLine(L, run)}
     ${pay.next ? `<a class="sgn-btn" href="${esc(L.settle)}">Pay ${peso(pay.next.amount)}</a>` : ''}
   </div></div>`;
+}
+function runLine(L, run) {
+  const st = run?.state;
+  if (st === 'got') return `<p class="sgn-msg sgn-msg--ok sgn-run">${ic.check}<span>You got a free Papawis run. <a href="${esc(L.papawis)}">See runs</a></span></p>`;
+  if (st === 'missed') return `<p class="sgn-msg sgn-msg--info sgn-run">${ic.info}<span>Your due date passed, so the free Papawis run isn’t yours this time.</span></p>`;
+  if (st !== 'open' || !run.due) return '';
+  if (run.pending) return `<p class="sgn-msg sgn-msg--info sgn-run">${ic.clock}<span>Payment sent. Your free Papawis run comes once an admin confirms it.</span></p>`;
+  return `<p class="sgn-msg sgn-msg--warn sgn-run">${ic.star}<span>Pay in full by ${esc(fmtDay(run.due))} and get a free Papawis run.</span></p>`;
 }
 export { first as firstName };

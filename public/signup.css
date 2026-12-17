@@ -359,6 +359,9 @@ textarea.sgn-input { resize: vertical; min-height: 88px; line-height: 1.4; }
 .sgn-pay__row.is-paid .sgn-ct small { color: var(--sgn-win); }
 .sgn-pay__row.is-late .sgn-ct small { color: var(--sgn-danger); }
 .sgn-pay__sum { display: flex; justify-content: space-between; padding: 10px 0 12px; border-top: 1px solid var(--sgn-hair); color: var(--sgn-muted); }
+.sgn-run { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+.sgn-run svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.sgn-run a { color: inherit; font-weight: 600; text-decoration: underline; display: inline-block; padding: 12px 0; margin: -12px 0; }
 
 /* The Game Face contest: two photos a row (four on a wide screen); the photo opens the viewer,
    Vote under it saves in place */

@@ -25775,7 +25775,7 @@ function signupSentData(st, kind, signup) {
     // Still owing: the Sent screen says so (they can't be picked until it's paid), with Settle.
     owing: st.playerId ? Math.max(0, Math.round(Number(getPlayerFinancials(st.playerId)?.current_balance || 0))) : 0,
     clickWith: ids.map(id => players[id]).filter(Boolean),
-    payments: signup.status === 'confirmed' ? paymentsCard(kind, seasonPaymentsFor(signup)) : '',
+    payments: signup.status === 'confirmed' ? paymentsCard(kind, seasonPaymentsFor(signup), fullPayRunStatus(signup)) : '',
     contest: signup.contest_opt_in ? { href: GF_BASE[kind], sub: { entries: 'See every entry', voting: 'Voting is open', over: 'See the winners' }[contestPhase(gameFaceTimes(st.season))] } : null,
     standard: ['rejected', 'withdrawn'].includes(signup.status) ? { show: false, read: 0 } : signupStandard(st),
   };
@@ -25925,7 +25925,7 @@ function signupPostStep(req, res) {
     updateRegBirthday(st.regId, d.birthday, reg.player_id || null);
     if (!reg.waiver_agreed_at && String(d.waiver_signature || '').trim()) setWaiverAgreement(st.regId, d.waiver_signature);
     saveSeasonSignupFromDraft({
-      regId: st.regId, playerId: st.playerId, season: st.season, d, hasBalance: ctx.owing > 0, balanceAmt: ctx.owing,
+      regId: st.regId, playerId: st.playerId, season: st.season, d, hasBalance: ctx.owing > 0, balanceAmt: ctx.owing, payFirst: ctx.payFirst,
       teamPref: ctx.returning ? d.team_pref : '', contactChangeNote: changes.join('; '), pose: d.pose,
     });
     // Untick the contest or retake the photo, and the entry's feed post comes down.
@@ -26030,8 +26030,9 @@ function liveReserveIds() {
   const season = getSetting('season_draft_status', '') === 'started' ? getSetting('signup_target_season', '') : getPortalCurrentSeason();
   return season ? getSeasonReservePlayerIds(season) : new Set();
 }
-import { setSignupConfirmation, setSignupChargeIds, addPayReminderKey, setPaymentOverdue, getSignupsOnPlan, paidTowardSeasonSince } from './lib/portal-db.js';
-import { grantVoucher } from './lib/raffle.js';
+import { setSignupConfirmation, setSignupChargeIds, addPayReminderKey, setPaymentOverdue, getSignupsOnPlan, paidTowardSeasonSince, onPlayerMoneyChange, setSignupPayFirst, getSeasonSignupsRaw } from './lib/portal-db.js';
+import { PAID_TOLERANCE } from './lib/season-signup.js';
+import { grantVoucher, voucherForReason, revokeVoucher, countVouchersForReason } from './lib/raffle.js';
 
 // While shorts are off (jerseyShortsOn), they're not charged: sizes from the sign-up stay on file.
 const signupKit = s => ({ jersey_top: s.jersey_top, jersey_cut: jerseyCutOf(s.jersey_cut), jersey_shorts: jerseyShortsOn() ? s.jersey_shorts : '', pockets: jerseyShortsOn() && s.pockets ? '1' : '' });
@@ -26112,6 +26113,7 @@ app.post('/admin/season/signups/:id/replace', requireAuth, express.json(), (req,
   let ids = [];
   try { ids = JSON.parse(out.charge_tx_ids || '[]'); } catch {}
   for (const id of ids) voidTransaction(id, { reason: 'Missed the first payment: the spot went to the next player', by: currentAdminActor(req).name });
+  revokeFullPayRun(out);
   updateSeasonSignupStatus(out.id, 'withdrawn', out.notes);
   removeFromSeasonRoster(out.id);
   const outReg = getRegistration(out.reg_id);
@@ -26140,7 +26142,9 @@ function seasonPaymentsAdmin(season) {
     const ranked = loadSeasonCandidates().candidates.filter(c => c.eligible && waiting.has(c.id));
     overdue.forEach((o, i) => { const c = ranked[i]; if (c) o.suggest = { signupId: waiting.get(c.id).id, name: c.name }; });
   }
-  return { toConfirm, onPlan: onPlan.length, overdue, late };
+  // Pay-in-full free Papawis runs given this season (the full list: /admin/raffle).
+  const freeRuns = countVouchersForReason(`signup:${season}:`);
+  return { toConfirm, onPlan: onPlan.length, overdue, late, freeRuns };
 }
 
 // Hourly; sends once a day per payment stage, from 9 AM Manila, production only.
@@ -26152,8 +26156,9 @@ function runSeasonPaymentJobs() {
   for (const s of getSignupsOnPlan(season)) {
     const st = seasonPaymentsFor(s);
     if (!st) continue;
-    // Pay-in-full perk: a free Papawis run once it's all paid.
-    if (s.payment_plan === 'full' && !st.next) grantVoucher(s.player_id, `Free Papawis run: paid Season ${season} in full`, String(Number(season) + 1), `signup:${season}:${s.id}`);
+    // Pay-in-full perk: normally given the moment an admin confirms (the money hook below); this
+    // catches anything the hook missed.
+    grantFullPayRun(s);
     if (st.firstLate && !s.payment_overdue_at) { setPaymentOverdue(s.id, Date.now()); logSystem('season_payment_overdue', { signup_id: s.id, player_id: s.player_id }); }
     const r = reminderDue(st, today);
     let sent = [];
@@ -26172,6 +26177,89 @@ function runSeasonPaymentJobs() {
 }
 setTimeout(runSeasonPaymentJobs, 3 * 60 * 1000);
 setInterval(runSeasonPaymentJobs, 60 * 60 * 1000);
+
+// ── Pay-in-full free Papawis run (Paolo, 2026-12-17) ─────────────────────────────────────────
+// A member on Pay in full gets one free Papawis run, good through next season, when:
+//  - the form didn't make them pay in full (pay_first: paid late last season / owed ₱100+),
+//  - their ADMIN-CONFIRMED money dated on or before their due date covers the whole amount
+//    (within ₱100). A GCash screenshot waiting for review counts for nothing yet; once confirmed,
+//    the day they paid is what counts, not the day it was confirmed.
+// Given once (round_id signup:<season>:<id>), with a bell and an email, the moment it's earned:
+// every confirmed-money change runs the hook. Taken back on withdraw, replace or a switch to team
+// reserve; never given again after that. Season 5 has no cap; a cap of 10 (by when they sent the
+// payment, never refilled) is for the Season 6 sign-up copy.
+const fullPayRunReason = s => `signup:${s.season}:${s.id}`;
+// Where a sign-up stands for the run. → { state, due } with state:
+//   'none' not on offer · 'got' given · 'gone' taken back · 'missed' due date passed unpaid ·
+//   'open' still to earn (pending: a payment is waiting for an admin)
+function fullPayRunStatus(s) {
+  if (!s || s.payment_plan !== 'full' || isReserveSignup(s) || Number(s.pay_first)) return { state: 'none' };
+  const playerId = s.player_id || getRegistration(s.reg_id)?.player_id;
+  if (!playerId) return { state: 'none' };
+  const v = voucherForReason(playerId, fullPayRunReason(s));
+  if (v) return { state: v.status === 'revoked' ? 'gone' : 'got', due: '' };
+  if (s.status !== 'confirmed' || !s.confirmed_at) return { state: 'open', due: '' };
+  let sched = [];
+  try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
+  const due = sched[sched.length - 1]?.due || '';
+  if (!due) return { state: 'none' };
+  const pending = getPlayerTransactions(playerId).some(t => t.type === 'payment' && t.status === 'pending' && String(t.date || '') <= due);
+  if (due < manilaTodayStr() && !pending) return { state: 'missed', due };
+  return { state: 'open', due, pending };
+}
+// Gives the run if it's earned and not given yet. → true when given now.
+function grantFullPayRun(s) {
+  if (!s || s.payment_plan !== 'full' || isReserveSignup(s) || Number(s.pay_first) || s.status !== 'confirmed' || !s.confirmed_at) return false;
+  const playerId = s.player_id || getRegistration(s.reg_id)?.player_id;
+  if (!playerId || voucherForReason(playerId, fullPayRunReason(s))) return false;
+  let sched = [], chargeIds = [];
+  try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
+  try { chargeIds = JSON.parse(s.charge_tx_ids || '[]'); } catch {}
+  if (!sched.length) return false;
+  const due = sched[sched.length - 1].due;
+  const total = sched.reduce((n, r) => n + Number(r.amount || 0), 0);
+  if (paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds, due) < total - PAID_TOLERANCE) return false;
+  const next = String(Number(s.season) + 1);
+  grantVoucher(playerId, `Free Papawis run: paid Season ${s.season} in full on time`, next, fullPayRunReason(s));
+  logSystem('full_pay_free_run', { signup_id: s.id, player_id: playerId, season: s.season });
+  const title = 'You got a free Papawis run';
+  const body = `We confirmed your Season ${s.season} payment. You paid in full on time, so one Papawis run is on us. Use it on any run through Season ${next}.`;
+  createNotification({ playerId, type: 'free_run', title, body, link: '/papawis' });
+  const reg = getRegistration(s.reg_id);
+  if (reg?.email) sendMail({ to: reg.email, ref: s.id, ...leagueNudgeEmail({ name: reg.full_name, subject: title, heading: title, label: `Season ${s.season}`,
+    lines: [`We confirmed your Season ${s.season} payment. You paid in full by your due date, so one Papawis run is on us. Salamat!`, `It's good through the end of Season ${next}. Join any run and tap "Use my free run here". You won't be charged for that run.`],
+    cta: 'See Papawis runs', url: `${liveUrl()}/papawis` }), kind: 'full_pay_free_run' })
+    .catch(e => console.error('[free run] email failed:', e.message));
+  return true;
+}
+// Takes the run back (withdrawn, replaced, made a reserve). → true if one was.
+function revokeFullPayRun(s) {
+  const playerId = s?.player_id || getRegistration(s?.reg_id)?.player_id;
+  if (!playerId) return false;
+  const gone = revokeVoucher(playerId, fullPayRunReason(s));
+  if (gone) logSystem('full_pay_free_run_revoked', { signup_id: s.id, player_id: playerId, season: s.season });
+  return gone;
+}
+// Every confirmed-money change (an admin confirms or adds a payment, a void, a jersey reprice).
+onPlayerMoneyChange(playerId => {
+  const season = getSetting('signup_target_season', '');
+  if (!season) return;
+  for (const s of getSignupsOnPlan(season)) if (s.player_id === playerId) grantFullPayRun(s);
+});
+// Season 5 was sent before pay_first was saved: work it out once from what the form used
+// (paid late last season, or owed ₱100+ at send, kept in balance_amt).
+(() => {
+  const season = getSetting('signup_target_season', '');
+  if (!season || getSetting('pay_first_backfilled', '') === season) return;
+  let n = 0;
+  for (const s of getSeasonSignupsRaw(season)) {
+    const reg = getRegistration(s.reg_id);
+    const forced = Number(s.balance_amt || 0) >= 100 || (reg?.player_id && !!playerRecord(reg.player_id)?.payFirst);
+    if (forced) { setSignupPayFirst(s.id, 1); n++; }
+  }
+  setSetting('pay_first_backfilled', season);
+  console.log(`[free run] pay_first backfilled for Season ${season}: ${n} sign-up${n === 1 ? '' : 's'}`);
+})();
 
 // ── The Game Face contest (spec: "Game Face contest") ────────────────────────────────
 // Entries are sign-ups that ticked the contest on Step 6. An admin approves or hides each
@@ -27275,6 +27363,8 @@ app.post('/admin/season/signups/:id/role', requireAuth, express.json(), (req, re
   const name = displayPlayerName(reg?.full_name || '') || 'They';
   if ((s.role || 'member') === role) return res.json({ ok: true, message: `${name} is already a ${role === 'reserve' ? 'reserve' : 'member'}.` });
   setSignupRole(s.id, role);
+  // A reserve pays no fee, so no pay-in-full run; a run already given is taken back.
+  if (role === 'reserve') revokeFullPayRun(s);
   if (s.confirmed_at && reg?.player_id) {
     const by = currentAdminActor(req).name;
     const fee = signupPrices().fee;
@@ -27307,8 +27397,10 @@ app.post('/admin/season/signups/:id/role', requireAuth, express.json(), (req, re
 // self-service and doesn't touch the ledger. Atomically flips to 'withdrawn' and promotes
 // the earliest waitlisted signup for the same season, if one exists.
 app.post('/admin/season/signups/:id/withdraw', requireAuth, express.json(), (req, res) => {
+  const before = getSeasonSignupById(req.params.id);
   const result = withdrawSeasonSignup(req.params.id);
   if (result.error) return res.status(400).json({ error: 'Only a confirmed signup can be withdrawn.' });
+  revokeFullPayRun(before);
   res.json({ ok: true, promotedId: result.promoted?.id || null });
 });
 
