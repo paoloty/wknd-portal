@@ -32,8 +32,8 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
   const takenList = taken.filter(t => t.number !== '').sort((a, b) => Number(a.number) - Number(b.number));
   const keep = held && !d.jersey_number && !takenList.some(t => t.number === held) ? held : '';
   const lede = gate
-    ? `<div class="sgn-head"><h1>Confirm your jersey first</h1></div><p class="sgn-hint">Jerseys are ordered after ${esc(deadline || 'the deadline')}. The rest of the app opens again once yours is in.</p>`
-    : `<div class="sgn-head"><h1>${editing ? 'Change your jersey' : 'Confirm your jersey'}</h1></div><p class="sgn-hint">${team ? `You’re on <b>${esc(team)}</b>. ` : ''}${deadline ? `By <b>${esc(deadline)}</b>, so it’s on the order.` : 'So it’s on the order.'}</p>`;
+    ? `<div class="jf-intro"><div class="sgn-head"><h1>Confirm your jersey first</h1></div><p class="sgn-hint">Jerseys are ordered after ${esc(deadline || 'the deadline')}. The rest of the app opens again once yours is in.</p></div>`
+    : `<div class="jf-intro"><div class="sgn-head"><h1>${editing ? 'Change your jersey' : 'Confirm your jersey'}</h1></div><p class="sgn-hint">${team ? `You’re on <b>${esc(team)}</b>. ` : ''}${deadline ? `By <b>${esc(deadline)}</b>, so it’s on the order.` : 'So it’s on the order.'}</p></div>`;
   const costLine = charged
     ? `<span data-jf-cost-note>Part of your ${firstPay ? `${peso(firstPay.amount)} first payment, due ${esc(firstPay.dueLabel || '')}` : 'season payments'}.</span>`
     : '<span>Part of your first payment.</span>';
@@ -50,6 +50,8 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
       <label class="sgn-field"><span>Name on the back <small>Up to ${JERSEY_NAME_MAX} letters</small></span>
         <input class="sgn-input" type="text" name="jersey_name" maxlength="${JERSEY_NAME_MAX}" placeholder="e.g. TY" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" value="${esc(d.jersey_name || '')}" data-jf-name${bad('jersey_name')}></label>
       ${err('jersey_name')}
+    </section>
+    <section class="sgn-q">
       <label class="sgn-field"><span>Number <small>0 to 99, not one a teammate has</small></span>
         <input class="sgn-input" type="text" name="jersey_number" maxlength="2" placeholder="0–99" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="${esc(d.jersey_number ?? '')}" data-jf-num${bad('jersey_number')}></label>
       <p class="sgn-err" data-jf-clash role="alert"${field === 'jersey_number' && error ? '' : ' hidden'}>${field === 'jersey_number' ? esc(error) : ''}</p>
@@ -61,14 +63,16 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
       <div class="sgn-sz">${SIZES.map(s => `<label class="sgn-s"><input type="radio" name="jersey_top" value="${s}"${checked(top === s)}><span><b>${s}</b><small>${SIZE_CHART.top[s][0]} / ${SIZE_CHART.top[s][1]}</small></span></label>`).join('')}</div>
       ${err('jersey_top')}
       ${pricing.cutChoice === false ? '<input type="hidden" name="jersey_cut" value="nba">' : `<div class="sgn-cut">${[['', 'Regular cut'], ['nba', 'NBA cut']].map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked(cut === v)}><span><b>${l}</b><small>${v === 'nba' ? `+${peso(pricing.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>`}
-      <p class="sgn-axis">${pricing.cutChoice === false ? 'Every top is NBA cut. ' : ''}${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} per size.` : ''} Shorts come later, once the design is ready.</p>
+      <p class="sgn-axis">${pricing.cutChoice === false ? 'Every top is NBA cut. ' : ''}${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} per size.` : ''}</p>
+    </section>
+    <div class="jf-confirm">
       <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-jf-sizeok>${top ? `${esc(top)}, ${cut === 'nba' ? 'NBA' : 'regular'} cut, is my size` : 'This is my size'}</span></label>
       ${err('size_ok')}
-    </section>
-    <div class="sgn-card jf-cost" aria-live="polite">
-      <div class="jf-cost__row"><span>Jersey</span><b class="sgn-num" data-jf-price>${peso(price)}</b></div>
-      <p class="sgn-msg sgn-msg--warn" data-jf-diff hidden></p>
-      <p class="jf-cost__note">${costLine}</p>
+      <div class="sgn-card jf-cost" aria-live="polite">
+        <div class="jf-cost__row"><span>Jersey</span><b class="sgn-num" data-jf-price>${peso(price)}</b></div>
+        <p class="sgn-msg sgn-msg--warn" data-jf-diff hidden></p>
+        <p class="jf-cost__note">${costLine}</p>
+      </div>
     </div>
   </div>
   <div class="sgn-actions"><button class="sgn-btn" type="submit" data-jf-go>${label}</button></div>
