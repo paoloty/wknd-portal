@@ -26099,6 +26099,7 @@ function sendSignupConfirmation(signupId) {
 
 app.post('/admin/season/confirmations/send', requireAuth, express.json(), (req, res) => {
   const season = getSetting('signup_target_season', '');
+  if (getSetting('season_draft_status', '') === 'started') return res.status(400).json({ error: 'This season was started with Start Season, which already charged everyone. Sending confirmations now would charge them again.' });
   let sent = 0;
   for (const s of getSeasonSignups(season).filter(s => s.status === 'confirmed' && !s.confirmed_at)) if (sendSignupConfirmation(s.id)) sent++;
   res.json({ ok: true, message: `${sent} confirmation${sent === 1 ? '' : 's'} sent.` });
@@ -26126,7 +26127,9 @@ app.post('/admin/season/signups/:id/replace', requireAuth, express.json(), (req,
 // The admin Season page's Payments section.
 function seasonPaymentsAdmin(season) {
   const signups = season ? getSeasonSignups(season) : [];
-  const toConfirm = signups.filter(s => s.status === 'confirmed' && !s.confirmed_at).length;
+  // Once Start Season ran, everyone was charged there: no confirmations to send (they'd charge again).
+  const started = getSetting('season_draft_status', '') === 'started';
+  const toConfirm = started ? 0 : signups.filter(s => s.status === 'confirmed' && !s.confirmed_at).length;
   const onPlan = signups.filter(s => s.status === 'confirmed' && s.confirmed_at);
   const overdue = [], late = [];
   for (const s of onPlan) {
@@ -26206,6 +26209,27 @@ function fullPayRunRecordBlock(playerId) {
   if (c.marks.includes('attendance') || (c.playedLast && share != null && share < 0.5)) return 'attendance';
   return '';
 }
+// The amount, pay-by day and what's been paid, for a sign-up on a plan (its locked schedule) or
+// for a season started with Start Season (no plan: its season charges, pay-by = the first payday
+// at least 5 days after they were posted, e.g. Dec 30 for Season 5 started Dec 16). → null if
+// there's nothing to pay yet.
+function fullPayRunTerms(s, playerId) {
+  let sched = [], chargeIds = [];
+  try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
+  try { chargeIds = JSON.parse(s.charge_tx_ids || '[]'); } catch {}
+  let since, due, total;
+  if (sched.length && s.confirmed_at) {
+    since = confirmDayOf(s); due = sched[sched.length - 1].due; total = sched.reduce((n, r) => n + Number(r.amount || 0), 0);
+  } else {
+    const charges = getPlayerTransactions(playerId).filter(t => t.type === 'charge' && t.status === 'confirmed' && String(t.season) === String(s.season) && ['Season Fee', 'Equipment'].includes(t.category));
+    if (!charges.length) return null;
+    chargeIds = charges.map(t => t.id);
+    total = charges.reduce((n, t) => n + Number(t.amount || 0), 0);
+    due = firstPayday(charges.map(t => String(t.date)).sort()[0]);
+    since = new Date(Number(s.created_at || 0) + 8 * 3600000).toISOString().slice(0, 10);
+  }
+  return { due, total, paidByDue: paidTowardSeasonSince(playerId, since, chargeIds, due), paidAll: paidTowardSeasonSince(playerId, since, chargeIds) };
+}
 // Where a sign-up stands for the run. → { state, due } with state:
 //   'none' not on offer · 'got' given · 'gone' taken back · 'owed' lost to another balance ·
 //   'missed' due date passed unpaid · 'open' still to earn (pending: a payment waits for an admin)
@@ -26216,34 +26240,27 @@ function fullPayRunStatus(s) {
   const v = voucherForReason(playerId, fullPayRunReason(s));
   if (v) return { state: v.status !== 'revoked' ? 'got' : String(v.label || '').startsWith('Not given') ? 'owed' : 'gone', due: '' };
   if (fullPayRunRecordBlock(playerId)) return { state: 'none' };
-  if (s.status !== 'confirmed' || !s.confirmed_at) return { state: 'open', due: '' };
-  let sched = [];
-  try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
-  const due = sched[sched.length - 1]?.due || '';
-  if (!due) return { state: 'none' };
+  if (s.status !== 'confirmed') return { state: 'open', due: '' };
+  const terms = fullPayRunTerms(s, playerId);
+  if (!terms) return { state: 'open', due: '' };
+  const { due } = terms;
   const pending = getPlayerTransactions(playerId).some(t => t.type === 'payment' && t.status === 'pending' && String(t.date || '') <= due);
   if (due < manilaTodayStr() && !pending) return { state: 'missed', due };
   return { state: 'open', due, pending };
 }
 // Gives the run if it's earned and not given yet. → true when given now.
 function grantFullPayRun(s) {
-  if (!s || s.payment_plan !== 'full' || isReserveSignup(s) || Number(s.pay_first) || s.status !== 'confirmed' || !s.confirmed_at) return false;
+  if (!s || s.payment_plan !== 'full' || isReserveSignup(s) || Number(s.pay_first) || s.status !== 'confirmed') return false;
   const playerId = s.player_id || getRegistration(s.reg_id)?.player_id;
   if (!playerId || voucherForReason(playerId, fullPayRunReason(s))) return false;
-  let sched = [], chargeIds = [];
-  try { sched = JSON.parse(s.pay_dates || '[]'); } catch {}
-  try { chargeIds = JSON.parse(s.charge_tx_ids || '[]'); } catch {}
-  if (!sched.length) return false;
-  const due = sched[sched.length - 1].due;
-  const total = sched.reduce((n, r) => n + Number(r.amount || 0), 0);
-  const paid = paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds, due);
-  if (paid < total - PAID_TOLERANCE) return false;
+  const terms = fullPayRunTerms(s, playerId);
+  if (!terms || terms.paidByDue < terms.total - PAID_TOLERANCE) return false;
   const block = fullPayRunRecordBlock(playerId);
   if (block) { logSystem('full_pay_free_run_blocked', { signup_id: s.id, player_id: playerId, reason: block }); return false; }
   const next = String(Number(s.season) + 1);
   // Owes ₱100+ for something else right now (the season's own leftover, up to the ₱100
   // tolerance, aside): the run is lost for good.
-  const seasonLeft = Math.max(0, total - paidTowardSeasonSince(playerId, confirmDayOf(s), chargeIds));
+  const seasonLeft = Math.max(0, terms.total - terms.paidAll);
   const other = Math.round(Number(getPlayerFinancials(playerId)?.current_balance || 0) - seasonLeft);
   if (other >= 100) {
     grantVoucher(playerId, `Not given: owed ₱${other.toLocaleString('en-PH')} for other things when the Season ${s.season} payment was confirmed`, next, fullPayRunReason(s));
@@ -26275,8 +26292,18 @@ function revokeFullPayRun(s) {
 onPlayerMoneyChange(playerId => {
   const season = getSetting('signup_target_season', '');
   if (!season) return;
-  for (const s of getSignupsOnPlan(season)) if (s.player_id === playerId) grantFullPayRun(s);
+  for (const s of getSeasonSignups(season)) if (s.player_id === playerId && s.payment_plan === 'full' && s.status === 'confirmed') grantFullPayRun(s);
 });
+// Catch-up, production only: on start and hourly, every confirmed Pay in full sign-up (a season
+// started with Start Season has no plan rows, so runSeasonPaymentJobs never sees it).
+function sweepFullPayRuns() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const season = getSetting('signup_target_season', '');
+  if (!season) return;
+  for (const s of getSeasonSignups(season)) if (s.payment_plan === 'full' && s.status === 'confirmed') { try { grantFullPayRun(s); } catch (e) { console.error('[free run]', e.message); } }
+}
+setTimeout(sweepFullPayRuns, 2 * 60 * 1000);
+setInterval(sweepFullPayRuns, 60 * 60 * 1000);
 // Season 5 was sent before pay_first was saved: work it out once from what the form used
 // (paid late last season, or owed ₱100+ at send, kept in balance_amt).
 (() => {

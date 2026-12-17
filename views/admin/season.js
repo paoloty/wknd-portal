@@ -186,7 +186,7 @@ const fmtDay = d => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', 
 // the top waitlisted player from Candidates suggested; 14+ days late is for an admin.
 // payments: { toConfirm, onPlan, overdue: [{ signupId, name, due, amount, suggest }], late: [{ name, due, amount, daysLate }] }
 function paymentsBlock(p) {
-  if (!p || (!p.toConfirm && !p.onPlan)) return '';
+  if (!p || (!p.toConfirm && !p.onPlan && !p.freeRuns)) return '';
   const send = p.toConfirm ? `<form class="aui-panel aset-next" data-json-action="/admin/season/confirmations/send" data-confirm data-confirm-title="Send ${p.toConfirm} confirmation${p.toConfirm === 1 ? '' : 's'}?" data-confirm-body="Each confirmed player's payment dates are set from today, their jersey and season fee are charged, and they're told by bell, push and email." data-confirm-send="Send">
       <div class="aset-next__text"><div class="aui-cell__title">${p.toConfirm} confirmed, not told yet</div><div class="aui-cell__sub">Sends their payment dates and starts the clock: first payment on the first 15th or 30th at least 5 days from today.</div></div>
       <div class="aset-next__go">${button('Send confirmations', { kind: 'primary', type: 'submit' })}</div>
@@ -197,7 +197,7 @@ function paymentsBlock(p) {
     o.suggest ? `<form data-json-action="/admin/season/signups/${attr(o.signupId)}/replace" data-confirm data-confirm-title="Give the spot to ${attr(o.suggest.name)}?" data-confirm-body="${attr(o.name)} is withdrawn. ${attr(o.suggest.name)} is confirmed and told their payment dates straight away." data-confirm-send="Give the spot"><input type="hidden" name="to" value="${attr(o.suggest.signupId)}">${button('Give the spot', { kind: 'primary', type: 'submit' })}</form>` : '')).join('');
   const late = p.late.map(l => row(`${escHtml(l.name)} ${badge(`${l.daysLate} days late`, 'amber')}`, `${peso(l.amount)} was due ${fmtDay(l.due)}. Reminders have gone out; this one needs you.`)).join('');
   return section({
-    id: 'season-payments', title: 'Payments', note: p.onPlan ? `· ${p.onPlan} on a plan${p.freeRuns ? ` · ${p.freeRuns} free Papawis run${p.freeRuns === 1 ? '' : 's'} given` : ''}` : '',
+    id: 'season-payments', title: 'Payments', note: [p.onPlan ? `· ${p.onPlan} on a plan` : '', p.freeRuns ? `· ${p.freeRuns} free Papawis run${p.freeRuns === 1 ? '' : 's'} given` : ''].filter(Boolean).join(' '),
     bodyHtml: `${send}${overdue || late ? `<div class="aui-panel">${overdue}${late}</div>` : (p.onPlan ? '<div class="aui-panel"><div class="aui-cell__sub">Everyone on a plan is up to date.</div></div>' : '')}`,
   });
 }
