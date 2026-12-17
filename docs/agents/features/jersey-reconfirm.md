@@ -67,4 +67,8 @@ Talpulano's shorts design arrived after the tops were locked, so shorts are thei
   with token), shorts CSV (`/admin/season/jerseys/export-shorts`), Lock / Unlock, grid and
   Edit drawer (`/admin/season-signups/:id/shorts-details`, sends the player a bell). The
   jersey CSV is tops only.
-- Open: where the pockets go (ask Talpulano); design pass (two tab bars on the admin page).
+- Note for the maker: optional, 200 max, stored in `jersey_shorts_notes` (cleared on No shorts); shown on
+  the summary, admin grid + drawer, shorts CSV.
+- Admin page is its own address `/admin/season/jerseys/shorts` (a Season tab next to Jerseys).
+- Drawing redrawn by Fable 2026-12-18: real Talpulano logo, the jersey's pattern image on the side panels.
+- Open: where the pockets go (ask Talpulano).
