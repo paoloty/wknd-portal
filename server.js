@@ -236,7 +236,7 @@ import { buildSeoReport, checkPageHtml, SEO_PAGES } from './lib/seo-report.js';
 import { getSeoTargets, getAllSeoTargets, getSeoTarget, addSeoTarget, retireSeoTarget, setSeoTargetGoal } from './lib/seo-targets.js';
 import { planRotation, checkReviewActions, copyProblems, judgeChange, judgeWindows, buildReviewPrompt, REVIEW_SYSTEM, REVIEW_TOOL, CHANGE_LOCK_DAYS, LIVE_STATES, addSeoAction, getSeoActions, getSeoAction, setSeoActionState, lastSeoActionAt } from './lib/seo-strategy.js';
 import { seoNearWins, seoLatestRun, outreachCaption, getSeoQueryPages } from './lib/seo-insights.js';
-import { saveSeoDaily, getSeoLatestDate, getSeoTotals, addSeoCheck, getLatestSeoChecks, addSeoChange, getSeoChanges, addSeoRun, getSeoRuns } from './lib/portal-db.js';
+import { saveSeoDaily, saveSeoDailyPhm, getSeoPhmLatestDate, getSeoEarliestDate, getSeoLatestDate, getSeoTotals, addSeoCheck, getLatestSeoChecks, addSeoChange, getSeoChanges, addSeoRun, getSeoRuns } from './lib/portal-db.js';
 import { adminSeoReportBody } from './views/admin/seo-report.js';
 import { getBroadcastByDedupe, setLeagueEmailOptout } from './lib/portal-db.js';
 import { setPapawisGameMinPlayers, markPapawisRunOn, markPapawisShortNotice } from './lib/portal-db.js';
@@ -32482,7 +32482,13 @@ async function seoPullGsc(today) {
       ...byPage.map(r => ({ date: r.keys[0], page: r.keys[1], query: '', clicks: r.clicks, impressions: r.impressions, position: r.position })),
     ];
     saveSeoDaily(rows);
-    addSeoRun({ kind: 'gsc', summary: `${start} to ${end}: ${byQuery.length} search rows, ${byPage.length} page rows.` });
+    // The same for phones in the Philippines (2026-12-17), which the target positions read.
+    // The first run fills it back to the oldest day we hold for all searches.
+    const lastPhm = getSeoPhmLatestDate();
+    const startPhm = lastPhm ? addDaysYmd(lastPhm, -2) : (getSeoEarliestDate() || start);
+    const phm = startPhm > end ? [] : await gscSearchAnalytics({ startDate: startPhm, endDate: end, dimensions: ['date', 'page', 'query'], filters: { country: 'phl', device: 'MOBILE' } });
+    saveSeoDailyPhm(phm.map(r => ({ date: r.keys[0], page: r.keys[1], query: String(r.keys[2] || '').toLowerCase(), clicks: r.clicks, impressions: r.impressions, position: r.position })));
+    addSeoRun({ kind: 'gsc', summary: `${start} to ${end}: ${byQuery.length} search rows, ${byPage.length} page rows; ${phm.length} phone-in-PH rows from ${startPhm}.` });
   } catch (e) {
     addSeoRun({ kind: 'gsc', ok: false, summary: e.message });
   }
@@ -32924,7 +32930,7 @@ function seoStrategyPacket(today, report, rules) {
     ctxPages,
     packet: {
       today, through: report.through, clicks: report.clicks, webSearches: getSetting('seo_strategy_web', '1') === '1' ? STRATEGY_WEB_SEARCHES : 0, rules, pages,
-      targets: report.targets.map(t => ({ ...t, status: t.status.label })),
+      segment: report.segment, targets: report.targets.map(t => ({ ...t, status: t.status.label })),
       past: getSeoActions({ limit: 20 }).map(a => ({ day: day(a.at), page: a.page, kind: a.kind, after: a.after, state: a.state, outcome: a.outcome })),
       changes: getSeoChanges({ since: Date.now() - 90 * 864e5, limit: 60 }).filter(c => !/^SEO (strategy|rules)/.test(c.by) && !/as served|weekly note|checked/.test(c.field)).slice(0, 30).map(c => ({ day: day(c.at), page: c.page, field: c.field, by: c.by })),
     },

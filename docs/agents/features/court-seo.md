@@ -50,6 +50,10 @@ What changed:
 
 **2026-12-10, after the first email:** the target tables (email and admin) show the last 28 days, not 7. A week is 2-9 views a search, so the weekly position jumped (the brand search read 14.3 on 3 views) and disagreed with the status beside it. Admin keeps the week as one small column with its views. Status changes: "Just set" for a target under 14 days old, "Too few views" under 10 views in 28 days, and "Slipping" / "No movement" need 20+ views in both 28-day windows.
 
+## Target positions read on phones in the Philippines (2026-12-17)
+
+Paolo saw the positions swing from day to day and not match his own searches. Positions are Google's average over everyone's searches (overseas, desktop, personalised), only counting searches where we appeared, on 9-40 views a search. The daily pull now also fetches date x page x query filtered to `country = phl`, `device = MOBILE` into `seo_daily_phm` (backfilled to the oldest `seo_daily` day on its first run). The target table, its 12-week trend, the status and the monthly rules/review read that table (`report.segment = 'phm'`) once it holds data from the last week; before that they fall back to all searches. Clicks (the headline goal), page totals, near wins and the auto-revert check stay on all searches. Fewer views per search is the cost: more rows go grey (under 10 views).
+
 ## Monthly review: rules, then Claude (2026-12-08)
 
 The strategy adjusts itself once a month, on the first SEO run of the month (`seoStrategyDue`, setting `seo_strategy_last_month`), or from "Run the review now" on `/admin/seo/report`. Switches: `seo_strategy_enabled` (default on) and `seo_strategy_web` (web search during the review). While it is on, the older monthly title suggestions (`seoSuggestTitles`) don't run.
