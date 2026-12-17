@@ -6973,7 +6973,7 @@ app.post('/new-faces/:pid/welcome', express.json(), (req, res) => {
   if (req.session.impersonating) return res.status(403).json({ error: 'Viewing as a player: nothing is sent.' });
   const nf = newFacesData();
   const face = nf?.faces.find(f => f.pid === req.params.pid);
-  if (!face) return res.status(404).json({ error: 'They’re not in New faces any more.' });
+  if (!face) return res.status(404).json({ error: 'They’re not in Who’s new any more.' });
   if (face.pid === from) return res.status(400).json({ error: 'That’s you.' });
   if (addNewFaceWelcome(nf.season, face.pid, from)) {
     const by = getPlayerById(from), name = displayPlayerName(by?.name || '').split(' ')[0] || 'Someone';
@@ -14512,7 +14512,7 @@ app.get('/admin/site', requireAuth, (req, res) => {
     { type: 'toggle', key: 'game_ratings_enabled', value: flag('game_ratings_enabled'), label: 'Rate your game', sub: `After each Papawis run and league game, players rate the court and the players they played with: "Would you play with them again?" plus tags. Bell for everyone who played. See Ratings in this menu.` },
     { type: 'toggle', key: 'game_rate_email_enabled', value: flag('game_rate_email_enabled', '1'), label: 'Rate your game email', sub: 'One email per game with one-tap links (inside the Papawis tab email for players who owe). Players can unsubscribe from just this email.' },
     { type: 'text', key: 'game_rate_court_reask_days', value: getSetting('game_rate_court_reask_days', '30'), placeholder: '30', label: 'Ask about a court again after (days)', sub: 'A player who rated a court is not asked about it again until this many days later.' },
-    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players and players who moved team (their jersey stands in without a photo), from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
+    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: Who’s new', sub: `The stories bar on the app's Home: first-season players and players who moved team (their jersey stands in without a photo), from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
     { type: 'toggle', key: 'reg_open', value: flag('reg_open'), label: 'Join banner', sub: 'The "Join the community" registration band for logged-out visitors: on the homepage and as a small banner on other pages.' },
   ], { title: 'Site-wide' }) + settingsPanel([
     { type: 'toggle', key: 'mega_menu_enabled', value: flag('mega_menu_enabled'), label: 'Mega menu', sub: 'Desktop header: Stats and Awards open as full-width panels instead of small dropdowns. Phones always use the side drawer.' },

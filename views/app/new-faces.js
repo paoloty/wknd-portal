@@ -14,7 +14,7 @@ const ARROW = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" strok
 const SEEN_SCRIPT = `<script>(function(){try{var s=JSON.parse(localStorage.getItem('wknd-nwf-seen')||'[]'),r=document.currentScript.previousElementSibling,b=[].slice.call(r.querySelectorAll('[data-nwf-pid]'));b.forEach(function(x){if(s.indexOf(x.getAttribute('data-nwf-pid'))>=0){x.classList.add('is-seen');r.appendChild(x);}});}catch(e){}})();</script>`;
 
 export function newFacesBar({ faces = [], meId = '', welcomed = new Set(), addPhoto = false, season = '' }) {
-  const add = addPhoto && meId ? `<a class="nwf__b nwf__b--add" href="/app/players/${encodeURIComponent(meId)}" aria-label="Add a photo to show up in New faces">
+  const add = addPhoto && meId ? `<a class="nwf__b nwf__b--add" href="/app/players/${encodeURIComponent(meId)}" aria-label="Add a photo to show up in Who&#39;s new">
       <span class="nwf__ring">${icons.camera}<span class="nwf__plus">${icons.plus}</span></span><span class="nwf__name">Add photo</span></a>` : '';
   const bubbles = faces.map((f, i) => `<button type="button" class="nwf__b" data-nwf-open="${i}" data-nwf-pid="${esc(f.pid)}" aria-label="${esc(`${f.first} ${f.last}, ${f.kind === 'moved' ? `new on ${f.team}` : `first season, ${f.team}`}`)}">
       <span class="nwf__ring${f.from ? ' nwf__ring--moved' : ''}" style="--c1:${esc(teamVar(f.team, f.ring))};--c0:${esc(f.from ? teamVar(f.from.team, f.from.ring) : teamVar(f.team, f.ring))}"><img src="${esc(f.thumb)}" alt="" width="58" height="58" decoding="async"${i > 5 ? ' loading="lazy"' : ''}></span><span class="nwf__name">${esc(f.first)}</span></button>`).join('');
@@ -34,18 +34,18 @@ export function newFacesBar({ faces = [], meId = '', welcomed = new Set(), addPh
       </div>
     </article>`;
   }).join('');
-  const viewer = faces.length ? `<div class="nwf-view" data-nwf-view role="dialog" aria-modal="true" aria-label="New faces" hidden>
+  const viewer = faces.length ? `<div class="nwf-view" data-nwf-view role="dialog" aria-modal="true" aria-label="Who&#39;s new" hidden>
       <div class="nwf-view__top">
         <div class="nwf-view__bars" style="--n:${faces.length}">${bars}</div>
-        <div class="nwf-view__head"><span class="nwf-view__t">New faces</span><span class="nwf-view__n" data-nwf-count></span>
+        <div class="nwf-view__head"><span class="nwf-view__t">Who&#39;s new</span><span class="nwf-view__n" data-nwf-count></span>
           <button type="button" class="sc-x nwf-view__x" data-nwf-close aria-label="Close">${icons.close}</button></div>
       </div>
       ${slides}
       <button type="button" class="nwf-view__tap nwf-view__tap--prev" data-nwf-prev aria-label="Previous"></button>
       <button type="button" class="nwf-view__tap nwf-view__tap--next" data-nwf-next aria-label="Next"></button>
     </div>` : '';
-  return `<section class="nwf" data-nwf aria-label="New faces">
-    <div class="nwf__head"><span class="sec nwf__title">New faces${season ? ` · Season ${esc(season)}` : ''}</span>${faces.length ? '<button type="button" class="nwf__all" data-nwf-all>Play all</button>' : ''}</div>
+  return `<section class="nwf" data-nwf aria-label="Who&#39;s new">
+    <div class="nwf__head"><span class="sec nwf__title">Who&#39;s new${season ? ` · Season ${esc(season)}` : ''}</span>${faces.length ? '<button type="button" class="nwf__all" data-nwf-all>Play all</button>' : ''}</div>
     <div class="nwf__row">${add}${bubbles}</div>${SEEN_SCRIPT}
     ${viewer}
   </section>`;
