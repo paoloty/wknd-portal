@@ -47,7 +47,7 @@ test('copy launches and network launches stay on separate lines, biggest first',
 });
 
 test('no timings is an empty summary', () => {
-  assert.deepEqual(summarizeTimings([]), { total: 0, groups: [], colos: [] });
+  assert.deepEqual(summarizeTimings([]), { total: 0, srv: { typical: null, slow: null }, groups: [], colos: [] });
 });
 
 test('the app no longer loads Google Analytics in the head', () => {

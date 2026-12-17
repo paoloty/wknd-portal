@@ -22,12 +22,13 @@ function speedSection(speed, query) {
       { key: 'kind', label: 'Launch', primary: true, cell: g => `<span class="aui-cell__stack"><span class="aui-cell__title">${g.fromCopy ? 'From the phone\'s copy' : 'From the server'}</span><span class="aui-cell__sub">${escHtml(PLATFORM[g.platform] || 'Unknown')}</span></span>` },
       { key: 'count', label: 'Launches', num: true, phone: true, cell: g => String(g.count) },
       { key: 'fcp', label: 'Screen appears', num: true, phone: true, cell: g => both(g.fcp) },
-      { key: 'fresh', label: 'Fresh screen', num: true, phone: true, cell: g => (g.fromCopy ? both(g.fresh) : '—') },
+      { key: 'fresh', label: 'Fresh screen', num: true, phone: true, cell: g => (!g.fromCopy ? '—' : g.missed ? `${secs(g.fresh.typical)} <span class="aui-cell__sub">${g.missed}% never came</span>` : both(g.fresh)) },
       { key: 'ttfb', label: 'Server replies', num: true, phone: true, cell: g => both(g.ttfb) },
     ],
   }) : emptyState({ title: 'Nothing yet', sub: 'Launch speeds show here as players open the app.' });
   const where = speed.colos.length ? `<p class="aui-section__note">Reaches Cloudflare through ${speed.colos.map(c => `${escHtml(c.colo)} ${Math.round(c.count / speed.colos.reduce((n, x) => n + x.count, 0) * 100)}%`).join(', ')}.</p>` : '';
-  return section({ title: 'App speed', note: '· real launches, last 14 days', bodyHtml: `${body}${where}` });
+  const srv = speed.srv && speed.srv.typical != null ? `<p class="aui-section__note">The server builds a fresh screen in ${speed.srv.typical} ms (slow ${speed.srv.slow} ms); the rest is the trip.</p>` : '';
+  return section({ title: 'App speed', note: '· real launches, last 14 days', bodyHtml: `${body}${where}${srv}` });
 }
 
 const EVENT = {

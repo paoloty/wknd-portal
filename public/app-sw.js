@@ -20,7 +20,10 @@
 const VER = '__VER__';
 const SHELL_CACHE = 'wknd-app-' + VER;
 const PAGES = 'wknd-pages', DATA = 'wknd-data', IMG = 'wknd-img', FONTS = 'wknd-fonts';
-const SHELL = ['/app/offline', '/app.css?v=' + VER, '/app.js?v=' + VER, '/fonts/fonts.css', '/app-icon-180.png?v=2', '/app-icon-192.png', '/favicon-32.png'];
+// Every script appPage (views/app/layout.js) loads, not just app.js: deferred scripts run in
+// order, so one that has to come from the network holds app.js back on every launch.
+const SHELL = ['/app/offline', '/app.css?v=' + VER, '/app.js?v=' + VER, '/table-scroll.js?v=' + VER, '/player-cards.js?v=' + VER,
+  '/signup.js?v=' + VER, '/jersey-form.js?v=' + VER, '/fonts/fonts.css', '/app-icon-180.png?v=2', '/app-icon-192.png', '/favicon-32.png'];
 const PAGES_MAX = 40, DATA_MAX = 30, IMG_MAX = 300;
 const NET_WAIT = 4000; // in-app navigation: use the phone's copy if the network takes longer
 
@@ -34,17 +37,21 @@ self.addEventListener('activate', (e) => {
     // Settle copies kept before it stopped being stored.
     .then(() => caches.open(PAGES)).then((c) => c.keys().then((keys) => Promise.all(keys
       .filter((r) => new URL(r.url).pathname.startsWith('/app/settle')).map((r) => c.delete(r)))))
+    // Navigation preload: the phone asks the server for the screen while this worker is still
+    // starting up (155-220 ms typical on a cold launch, app_timings 2026-12), not after.
+    .then(() => self.registration.navigationPreload && self.registration.navigationPreload.enable().catch(() => {}))
     .then(() => self.clients.claim()));
 });
 
 // app.js asks for a wipe on log out (and when a different player signs in on this phone).
 self.addEventListener('message', (e) => {
   if (e.data === 'wipe') e.waitUntil(wipe().then(() => e.source && e.source.postMessage('wiped')));
+  else if (e.data && e.data.type === 'fresh?') answerFresh(e);
 });
 const wipe = () => Promise.all([PAGES, DATA].map((k) => caches.delete(k)));
 
 const isShellAsset = (url) => url.origin === location.origin
-  && (/^\/(app\.css|app\.js|table-scroll\.js|player-cards\.js|table-link\.js|table\/table\.js|table\/vendor\/(qrcode|jsqr)\.js|share-cards\.js|scorer\.js|score-engine\.js|live-score\.js|live-chat\.js|barkadahan\.js|app-icon-[\w-]+\.png|favicon-\d+\.png)$/.test(url.pathname) || url.pathname.startsWith('/fonts/'));
+  && (/^\/(app\/manifest\.webmanifest|app\.css|app\.js|signup\.js|jersey-form\.js|table-scroll\.js|player-cards\.js|table-link\.js|table\/table\.js|table\/vendor\/(qrcode|jsqr)\.js|share-cards\.js|scorer\.js|score-engine\.js|live-score\.js|live-chat\.js|barkadahan\.js|app-icon-[\w-]+\.png|favicon-\d+\.png)$/.test(url.pathname) || url.pathname.startsWith('/fonts/'));
 // Screens worth keeping: the tabs, settings, notifications, games, news posts, profiles and the
 // Season screen. Not
 // sign-in, setup, Face ID, Settle (money), forms (sign-up, jersey details) or anything that posts.
@@ -69,23 +76,53 @@ async function keepPage(key, res) {
   trim(PAGES, PAGES_MAX);
 }
 
+// A navigation's response from the network: the preload started before this worker woke
+// (activate), else a fetch now. Same request either way, redirects left to the browser.
+const navFetch = (e) => Promise.resolve(e.preloadResponse).then((res) => res || fetch(e.request));
+
+// The server's own time for a screen (server.js sendApp, Server-Timing: app;dur=N), or null.
+const srvMs = (res) => { const m = /app;dur=([\d.]+)/.exec(res.headers.get('Server-Timing') || ''); return m ? Math.round(Number(m[1])) : null; };
+
+// Fresh screens fetched behind a launch's copy, by URL, until the page has them. The page asks
+// for its own ('fresh?', app.js launchFresh) and the worker also posts it to the page it found:
+// on Android the posting alone failed on 89% of launches (Fable speed audit, 2026-12-17), so
+// players saw the old Home for 8 s. Whichever lands first wins; the page ignores the other.
+const handovers = new Map();
+
 async function launch(e, url) {
-  const key = keyOf(url);
-  const copy = await caches.match(key, { cacheName: PAGES });
-  const fresh = fetch(e.request).then(async (res) => { await keepPage(key, res); return res; });
-  if (copy) { e.waitUntil(fresh.then((res) => handOver(e, key, res)).catch(() => {})); return copy; }
+  const key = keyOf(url), t0 = Date.now();
+  const fresh = navFetch(e).then(async (res) => { await keepPage(key, res); return res; });
+  const copy = await caches.match(key, { cacheName: PAGES }); // after: the network is already on its way
+  if (copy) {
+    // html null: not a plain screen (signed out, redirected) or no network, so the page asks the
+    // server itself. net: how long the worker's fetch took; srv: the server's share of it.
+    const h = { msg: fresh.then(async (res) => ({ type: 'fresh', url: key, html: res.ok && res.type === 'basic' && !res.redirected ? await res.text() : null, net: Date.now() - t0, srv: srvMs(res) }))
+      .catch(() => ({ type: 'fresh', url: key, html: null, failed: true })) };
+    handovers.set(key, h);
+    e.waitUntil(handOver(e, h).finally(() => setTimeout(() => { if (handovers.get(key) === h) handovers.delete(key); }, 5000)));
+    return copy;
+  }
   return fresh.catch(async () => (await caches.match('/app/offline')) || Response.error());
 }
-// The fresh screen fetched behind a launch's copy goes to the page (app.js launchFresh), which
-// swaps it in: the page used to fetch it again. html null: not a plain screen (signed out,
-// redirected), so the page asks the server itself. The page may not be there yet: tried for 5 s.
-async function handOver(e, key, res) {
-  const html = res.ok && res.type === 'basic' && !res.redirected ? await res.text() : null;
+// Posted to the launched page once it's there (tried for 5 s), then kept 5 s more for its ask.
+async function handOver(e, h) {
+  const msg = await h.msg;
   for (let i = 0; i < 20; i++) {
     const c = e.resultingClientId ? await self.clients.get(e.resultingClientId) : null;
-    if (c) { c.postMessage({ type: 'fresh', url: key, html }); return; }
+    if (c) { c.postMessage({ ...msg, how: 'push' }); break; }
     await new Promise((ok) => setTimeout(ok, 250));
   }
+  await new Promise((ok) => setTimeout(ok, 5000));
+}
+// The page's ask, over its own channel: 'wait' at once while the fetch is still out, then the
+// screen; 'none' when this worker has nothing for it (restarted since, or a different screen).
+function answerFresh(e) {
+  const port = e.ports && e.ports[0], url = e.data.url;
+  if (!port) return;
+  const h = handovers.get(url);
+  if (!h) { port.postMessage({ type: 'fresh', url, none: true }); return; }
+  port.postMessage({ type: 'wait' });
+  e.waitUntil(h.msg.then((msg) => port.postMessage({ ...msg, how: 'pull' })));
 }
 
 async function inAppNav(e, url) {
@@ -138,17 +175,20 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.mode === 'navigate') {
     if (isScreen(url)) return e.respondWith(launch(e, url));
-    e.respondWith(fetch(req).then((res) => {
+    e.respondWith(navFetch(e).then((res) => {
       if (url.origin === location.origin && /^\/app\/login/.test(new URL(res.url).pathname)) e.waitUntil(wipe());
       return res;
     }).catch(() => caches.match('/app/offline')));
     return;
   }
   if (isShellAsset(url)) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(/\.woff2$/.test(url.pathname) ? FONTS : SHELL_CACHE).then((c) => c.put(req, copy)); }
+    // Looked up in its own cache only: caches.match() with no name opens every cache in turn
+    // (pages, data, up to 300 pictures) for each script, sheet and font of a launch.
+    const name = /\.woff2$/.test(url.pathname) ? FONTS : SHELL_CACHE;
+    e.respondWith(caches.open(name).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); c.put(req, copy); }
       return res;
-    })));
+    }))));
     return;
   }
   if (req.headers.get('X-App-Nav') && isScreen(url)) return e.respondWith(inAppNav(e, url));

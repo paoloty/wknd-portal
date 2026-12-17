@@ -363,6 +363,9 @@ const MINIFIED_CSS = (() => {
     try {
       let raw = readFileSync(path.join(__dirname, 'public', file), 'utf8');
       if (file === 'app.css') raw += '\n' + readFileSync(path.join(__dirname, 'public', 'signup.css'), 'utf8');
+      // The app's fonts too (absolute url()s): one render-blocking stylesheet on launch, not two
+      // (Fable speed audit, 2026-12-17). The site, admin and /table still link fonts.css.
+      if (file === 'app.css') raw = readFileSync(path.join(__dirname, 'public', 'fonts', 'fonts.css'), 'utf8') + '\n' + raw;
       const out = new CleanCSS({}).minify(raw);
       cache[file] = out.errors.length ? null : out.styles;
     } catch { cache[file] = null; }
@@ -3184,6 +3187,9 @@ const app = express();
 // bytes (the feed's first page: 71 KB instead of 10). Pictures are already compressed and
 // are skipped by type (Fable speed audit, 2026-10-28).
 app.use(compression({ threshold: 1024 }));
+// When an app request started: sendApp says how long the server took (Server-Timing), which the
+// service worker passes on to /admin/app's App speed (Fable speed audit, 2026-12-17).
+app.use('/app', (req, res, next) => { res.locals.appT0 = performance.now(); next(); });
 
 // One URL per page for search engines: www. goes to the bare domain and a trailing slash
 // is dropped (/games/ → /games), both permanently. GET/HEAD only, so webhooks and form
@@ -6368,7 +6374,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/fonts/fonts.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -6386,7 +6392,11 @@ const appInstallRequired = () => getSetting('app_require_install', '1') === '1';
 // app. (Pushes there only reach the developer: lib/push.js.)
 const GIT_BRANCH = (() => { try { return execSync('git rev-parse --abbrev-ref HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } })();
 const appTestLabel = req => (req && !isProdHost(req) ? `Test server${GIT_BRANCH && GIT_BRANCH !== 'HEAD' ? ` · ${GIT_BRANCH}` : ''}` : '');
-const sendApp = (res, opts) => res.send(appPage({ ver: APP_VER, installWall: appInstallRequired(), test: appTestLabel(res.req), ga: buildAppGaSnippet(res.req), bk: barkadahanOn() && res.req.session?.playerPlayerId && !res.req.session?.impersonating ? res.req.session.playerPlayerId : '', ...opts }));
+const sendApp = (res, opts) => {
+  const html = appPage({ ver: APP_VER, installWall: appInstallRequired(), test: appTestLabel(res.req), ga: buildAppGaSnippet(res.req), bk: barkadahanOn() && res.req.session?.playerPlayerId && !res.req.session?.impersonating ? res.req.session.playerPlayerId : '', ...opts });
+  if (res.locals.appT0 != null) res.set('Server-Timing', `app;dur=${(performance.now() - res.locals.appT0).toFixed(1)}`);
+  return res.send(html);
+};
 
 // 'anon' | 'admin' (super-admin login, no player) | 'no-player' | 'not-yet' | 'ok'
 const appBetaList = () => String(getSetting('app_beta', '')).toLowerCase().split(/[\s,]+/).filter(Boolean);

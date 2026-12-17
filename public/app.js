@@ -462,7 +462,31 @@
     if (set) { img.setAttribute('srcset', set); img.removeAttribute('data-srcset'); }
     img.setAttribute('src', img.getAttribute('data-src')); img.removeAttribute('data-src');
   };
+  // A game card the player lingers on (mostly in view for 0.6 s) has its screen fetched ahead,
+  // so the tap opens at once: up to 6 a visit, not on data saver or a 2G-slow signal (Fable
+  // speed audit, 2026-12-17). The feed's top two come anyway (feedAhead). Wired wherever
+  // pictures are (wakeImgs): every screen and every page a list adds.
+  var lingerObserver = null, lingered = 0;
+  function lingerGames(root) {
+    var c = navigator.connection;
+    if (!navOn || lingered >= 6 || !('IntersectionObserver' in window) || (c && (c.saveData || /2g/.test(c.effectiveType || '')))) return;
+    if (!lingerObserver) lingerObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        var a = en.target;
+        clearTimeout(a._linger);
+        if (!en.isIntersecting) return;
+        a._linger = setTimeout(function () {
+          lingerObserver.unobserve(a);
+          var u = urlOf(a.href);
+          if (!a.isConnected || lingered >= 6 || pages[u] || inflight[u] || !navigator.onLine) return;
+          lingered++; prefetch(u);
+        }, 600);
+      });
+    }, { threshold: 0.6 });
+    $$('a.gx__link[href^="/app/games/"]', root || document).forEach(function (a) { if (!a._lw) { a._lw = true; lingerObserver.observe(a); } });
+  }
   function wakeImgs(root) {
+    lingerGames(root);
     var imgs = $$('img[data-src]', root || document);
     if (!imgs.length) return;
     if (!('IntersectionObserver' in window)) return imgs.forEach(wakeImg);
@@ -548,7 +572,11 @@
     window.wkndAppSocket = { send: send };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { stopped = false; refused = 0; open(); } else if (ws) ws.close(); });
     window.addEventListener('online', open);
-    open();
+    // A launch from the copy: after its fresh screen (or 2.5 s), not alongside it.
+    if (document.querySelector('meta[name="app-time"]') && Date.now() - Number(document.querySelector('meta[name="app-time"]').content || 0) > 15000 && navigator.onLine) {
+      var first = function () { if (!first.done) { first.done = true; open(); } };
+      document.addEventListener('wknd:fresh', first, { once: true }); setTimeout(first, 2500);
+    } else open();
   })();
   function initBarkadahan() {
     if (window.wkndBarkadahan) return window.wkndBarkadahan.scan();
@@ -3211,8 +3239,12 @@
     p.then(clean, clean);
     return p;
   }
+  // Only those started before the app went away: a push tapped a moment ago may already have
+  // started its screen (Fable speed audit, 2026-12-17).
+  var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') Object.keys(inflight).forEach(function (u) { inflight[u].abort(); });
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    Object.keys(inflight).forEach(function (u) { if (inflight[u].started <= hiddenAt) inflight[u].abort(); });
   });
   // Re-fetch the current screen and swap it in quietly (after a save that changes it).
   // force: re-render even when nothing changed (pull to refresh reloads the lists that way).
@@ -3558,8 +3590,18 @@
     var warmed = false;
     // (Not the screen it opened on while the service worker is handing its fresh copy over:
     // that copy fills the same slot.)
+    // And not while a launch from the copy waits for its fresh screen: the tabs and links would
+    // share the line with it (Fable speed audit, 2026-12-17). After it lands, or 2.5 s at most.
+    var warmHeld = false;
     var warmTabs = function () {
-      if (warmed) return; warmed = true;
+      if (warmed) return;
+      if (launchWait && !warmHeld) {
+        warmHeld = true;
+        var later = function () { warmTabs(); };
+        document.addEventListener('wknd:fresh', later, { once: true }); setTimeout(later, 2500);
+        return;
+      }
+      warmed = true;
       var here = urlOf(location.href);
       [here].concat($$('.tabbar a.tab').map(function (a) { return urlOf(a.href); })).forEach(function (u) { if (u !== here || !launchWait) prefetch(u); });
       setTimeout(warmLinks, 2000);
@@ -3641,20 +3683,47 @@
   // it here ('fresh'): asking the server again sent and built every launch twice (Fable speed
   // audit, 2026-10-28). A worker that doesn't post (an older one, none, or its fetch failed)
   // and the page fetches it itself.
-  var launchWait = null;
+  // The page also asks the worker for it ('fresh?' over a MessageChannel): on Android the
+  // worker's own post failed on 89% of launches, which left the old screen up for 8 s (Fable
+  // speed audit, 2026-12-17). The worker says 'wait' while its fetch is out (then the wait can
+  // be long), or 'none' when it has nothing; no answer in 3 s and the page fetches it itself.
+  // freshHow, for /admin/app: push (the worker's post), pull (the ask), none, timer.
+  var launchWait = null, freshHow = '', freshNet = null, freshSrv = null;
+  var launchFallback = function (ms) {
+    clearTimeout(launchWait);
+    launchWait = setTimeout(function () { launchWait = null; freshHow = freshHow || 'timer'; refreshScreen(); document.dispatchEvent(new Event('wknd:fresh')); }, ms);
+  };
+  var swCtl = navigator.serviceWorker && navigator.serviceWorker.controller;
   if (navOn && builtAt && Date.now() - builtAt > 15000 && navigator.onLine) {
-    launchWait = setTimeout(function () { launchWait = null; refreshScreen(); }, navigator.serviceWorker && navigator.serviceWorker.controller ? 8000 : 0);
+    launchFallback(swCtl ? 3000 : 0);
+    if (swCtl && window.MessageChannel) {
+      var ask = new MessageChannel();
+      ask.port1.onmessage = function (m) {
+        var d = m.data || {};
+        if (d.type === 'wait') { if (launchWait) launchFallback(8000); return; }
+        if (d.type !== 'fresh') return;
+        if (d.none) { if (launchWait) { freshHow = 'none'; launchFallback(0); } return; }
+        launchFresh(d);
+      };
+      // The address the app opened on (initThreads may have tidied currentUrl since): the worker's key.
+      var opened = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      try { swCtl.postMessage({ type: 'fresh?', url: opened ? urlOf(opened.name) : currentUrl }, [ask.port2]); } catch (e) {}
+    }
   }
   var fromCopy = !!launchWait, freshAt = null;
   function launchFresh(d) {
     if (!launchWait) return;
-    freshAt = performance.now();
+    freshAt = performance.now(); freshHow = d.how || 'push'; freshNet = d.net == null ? null : d.net; freshSrv = d.srv == null ? null : d.srv;
     clearTimeout(launchWait); launchWait = null;
-    if (d.url !== currentUrl) return; // moved on meanwhile: that screen is fresh already
-    if (!d.html) { refreshScreen(); return; } // not a plain screen (signed out, redirected): as before
+    // The tabs' warm-up waits for this (warmTabs), told last: by then the screen is in pages (or
+    // being fetched), so the warm-up doesn't fetch it again.
+    var told = function () { document.dispatchEvent(new Event('wknd:fresh')); };
+    if (d.url !== currentUrl) return told(); // moved on meanwhile: that screen is fresh already
+    if (!d.html) { refreshScreen(); return told(); } // not a plain screen (signed out, redirected): as before
     var page = { html: d.html, url: d.url, at: Date.now() };
     pages[d.url] = page;
     if (!dirty()) swapIfChanged(page);
+    told();
   }
   // Log out: wipe the copies first, so the next person on this phone sees none of them.
   document.addEventListener('submit', function (e) {
@@ -3701,7 +3770,7 @@
     if (!nav || !paint || document.visibilityState !== 'visible') return; // opened in the background: not a wait anyone had
     colo().then(function (c) {
       var net = navigator.connection || {};
-      ping({ timing: { ttfb: nav.responseStart, fcp: paint.startTime, ready: nav.domContentLoadedEventEnd, fresh: freshAt, kb: nav.transferSize, copy: fromCopy, standalone: standalone, nav: nav.type, net: net.effectiveType, colo: c, ver: ver.slice(0, 20) } });
+      ping({ timing: { ttfb: nav.responseStart, fcp: paint.startTime, ready: nav.domContentLoadedEventEnd, fresh: freshAt, how: freshHow, swnet: freshNet, srv: freshSrv, kb: nav.transferSize, copy: fromCopy, standalone: standalone, nav: nav.type, net: net.effectiveType, colo: c, ver: ver.slice(0, 20) } });
     });
   };
   var settled = function () {
@@ -3747,12 +3816,13 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible' || checking || !navigator.onLine) return;
     checking = true;
+    // An old screen (30+ min) is brought up to date where it is, with no white flash and the
+    // scroll kept (Fable speed audit, 2026-11-05), at once rather than after the version check:
+    // that was two round trips in a row (2026-12-17). A new version shows up in the fresh
+    // screen's app-ver too (render reloads for it).
+    if (Date.now() - loadedAt > 30 * 60 * 1000) { pages = {}; if (!dirty()) refreshScreen(); }
     fetch('/app/version', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-      var stale = Date.now() - loadedAt > 30 * 60 * 1000;
-      if (j.ver && j.ver !== ver) { pages = {}; if (dirty()) showBar(); else location.reload(); return; }
-      // Same version, just an old screen: bring it up to date where it is, with no white flash
-      // and the scroll kept (Fable speed audit, 2026-11-05).
-      if (stale) { pages = {}; if (!dirty()) return refreshScreen(); }
+      if (j.ver && j.ver !== ver) { pages = {}; if (dirty()) showBar(); else location.reload(); }
     }).catch(function () {}).then(function () { checking = false; });
   });
 })();
