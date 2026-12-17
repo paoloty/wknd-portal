@@ -10,6 +10,7 @@
 import { esc, appAvatar, backChev, chev, icons, lazyList, BELL_SLOT } from './layout.js';
 import { papawisAdminStrip } from './admin-papawis.js';
 import { appSocialBar } from './comments.js';
+import { voucherSource } from '../utils.js';
 
 const lt = (title, right = '') => `<header class="lt"><h1>${esc(title)}</h1><span class="lt__icons">${right}${BELL_SLOT}</span></header>`;
 // "**Blue** is …" → bold names (the stored write-up marks them that way).
@@ -196,13 +197,15 @@ const tallyRow = t => (t && (t.played || t.paid || t.owing)
 // "Papawis this week" write-up ({ kicker, headline, body }) or null · past: the latest past
 // runs (appPapawisPast rows) · pastCount: how many in all
 // canCreate: an admin with the Papawis section: New run in the title row
-export function appPapawisPage({ off = false, runs = [], totals = null, summary = null, cutoffDays = 3, canCreate = false, past = [], pastCount = 0 }) {
+// freeRun: the player's unused free run (voucher row), shown as a line under the title.
+export function appPapawisPage({ off = false, runs = [], totals = null, summary = null, cutoffDays = 3, canCreate = false, past = [], pastCount = 0, freeRun = null }) {
   if (off) return `${lt('Papawis')}<div class="empty">Papawis is off right now.</div>`;
   const title = lt('Papawis', canCreate ? `<a class="lt__icon" href="/app/admin/papawis/new" aria-label="New run">${icons.plus}</a>` : '');
   // Your next run: the first one you're on (in, listed or waiting), else the first open one.
   const next = runs.find(r => IN_CARD.has(r.state.kind)) || runs.find(r => !r.scheduled) || runs[0];
   const rest = runs.filter(r => r !== next);
   return `${title}
+  ${freeRun ? `<p class="msg msg--ok pw-free" role="status">${icons.check}<span><b>You have a free Papawis run</b> · ${esc(voucherSource(freeRun))}${freeRun.expires_season ? ` · good through Season ${esc(freeRun.expires_season)}` : ''}. Join a run, then tap “Use my free run here”.</span></p>` : ''}
   ${next ? `<div class="sec">${IN_CARD.has(next.state.kind) ? 'Your next run' : 'Next run'}</div>${nextCard(next)}` : '<div class="empty pw-gap">No runs on the schedule. New ones show up here (and on Home) as soon as they\'re posted.</div>'}
   ${rest.length ? `<div class="sec">Coming up</div><div class="group">${rest.map(runRow).join('')}</div>` : ''}
   ${summary ? `<div class="sec">This week</div><div class="card pw-week"><span class="kick">${esc(summary.kicker || 'Papawis this week')}</span>${summary.headline ? `<p class="pw-week__h">${marked(summary.headline)}</p>` : ''}${summary.body ? `<p>${marked(summary.body)}</p>` : ''}</div>` : ''}

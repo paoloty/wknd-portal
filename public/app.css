@@ -189,6 +189,9 @@ button.cell { width: 100%; text-align: left; }
 .msg--err { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .msg--ok { background: color-mix(in srgb, var(--win) 12%, transparent); color: var(--win); }
 .msg--info { background: rgba(245,147,50,0.12); color: var(--amber-text); }
+.pw-free { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.pw-free svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.pw-free b { font-weight: 600; }
 .msg--warn { background: rgba(245,147,50,0.16); color: var(--amber-text); }
 
 /* ── Sign in ── */

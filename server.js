@@ -11853,6 +11853,7 @@ app.get('/app/papawis', requireApp, (req, res) => {
     summary: on ? storedTeamsSummary('papawis_summary', papawisSummaryFacts(getPapawisGames())) : null,
     ...(on ? (() => { const all = appPapawisPast(me); return { past: all.slice(0, 3), pastCount: all.length }; })() : {}),
     cutoffDays: PAPAWIS_CUTOFF_DAYS, canCreate: on && appPapawisAdmin(req),
+    freeRun: on ? getVouchersForPlayer(me.playerId).find(v => v.status === 'active') || null : null,
   }) });
 });
 

@@ -1,5 +1,5 @@
 import { escHtml } from './layout.js';
-import { playerLink, playerAvatar, avatarStack, teamColor, formatTimeRange, manilaTodayStr, papawisSignupOpensAtMs, isPapawisSignupOpenNow, papawisTeamsSent, papawisRunOn, papawisMinPlayers, initials, shareIcon, COMMUNITY_GC_URL } from './utils.js';
+import { playerLink, playerAvatar, avatarStack, teamColor, formatTimeRange, manilaTodayStr, papawisSignupOpensAtMs, isPapawisSignupOpenNow, papawisTeamsSent, papawisRunOn, papawisMinPlayers, initials, shareIcon, COMMUNITY_GC_URL, voucherSource } from './utils.js';
 
 // /papawis — rebuilt 2026-10-11 from the "WKND Marketplace + Papawis Redesign" canvas (variant J).
 // Every UPCOMING run gets the full block (countdown bar, photo banner, who's in, details +
@@ -348,7 +348,7 @@ function runBlock(g, signups, ctx, { first, summary, isAdmin }) {
     // Rate & Win free run: put it on this spot, or take it off again.
     const v = ctx.voucher;
     if (v?.applied.has(mySignup.id)) note += `<span class="pwx-note-line pwx-voucher">${ICON.check}<b>Free run applied</b> · this run is on us · <button type="button" class="pwx-linkbtn" data-pwx-act="voucher" data-use="0" data-game="${gid}">Undo</button></span>`;
-    else if (v?.free) note += `<span class="pwx-note-line pwx-voucher"><button type="button" class="pwx-linkbtn" data-pwx-act="voucher" data-use="1" data-game="${gid}">Use my free run here</button> · you won it in Rate &amp; Win</span>`;
+    else if (v?.free) note += `<span class="pwx-note-line pwx-voucher"><button type="button" class="pwx-linkbtn" data-pwx-act="voucher" data-use="1" data-game="${gid}">Use my free run here</button> · ${escHtml(voucherSource(v.free))}</span>`;
   } else if (mySignup?.status === 'pending') {
     btn = `<a class="pwx-btn" href="/settle-balance?category=${encodeURIComponent('Papawis Deposit')}">${lbl('Submit deposit &rarr;')}</a>
       <button class="pwx-btn pwx-btn--outline" type="button" data-pwx-act="cancel" data-game="${gid}">${lbl('Leave the list')}</button>`;
@@ -507,6 +507,7 @@ export function papawisPage({ games = [], signupsByGame = {}, viewerPlayerId = n
       ? `Run updates and last-minute slots are in the <a href="${COMMUNITY_GC_URL}" target="_blank" rel="noopener" data-cta="papawis-gc">community chat</a>.`
       : 'Questions? <a href="https://m.me/wkndbasketball" target="_blank" rel="noopener" data-cta="papawis-messenger">Message us on Messenger</a>.'}</p>
 
+    ${voucher?.free ? `<p class="pwx-free" role="status">${ICON.check}<span><b>You have a free Papawis run</b> · ${escHtml(voucherSource(voucher.free))}${voucher.free.expires_season ? ` · good through Season ${escHtml(voucher.free.expires_season)}` : ''}. Join a run, then tap “Use my free run here”.</span></p>` : ''}
     <div class="pwx-runs">${runs}</div>
 
     ${past.length ? `<section class="pwx-past-sec">

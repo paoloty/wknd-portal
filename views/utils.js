@@ -299,3 +299,12 @@ export function commentSnippet(c) {
 // The members' Messenger community chat. Invite link: shown to signed-in players only
 // (activation welcome, /me Today, /papawis), never on public pages, so it doesn't leak to bots.
 export const COMMUNITY_GC_URL = 'https://m.me/cm/AbZhN58LyjTNv6h1/';
+
+// Where a free run came from, as players read it next to the Use button and on the Papawis page
+// banner: 'for paying Season 5 in full' · 'for winning the Game Face contest' · 'you won it in Rate & Win'.
+export function voucherSource(v) {
+  const r = String(v?.round_id || '');
+  if (r.startsWith('signup:')) return `for paying Season ${r.split(':')[1]} in full`;
+  if (r.startsWith('gameface:')) return 'for winning the Game Face contest';
+  return 'you won it in Rate & Win';
+}
