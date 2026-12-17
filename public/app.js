@@ -53,6 +53,30 @@
   // gone under the nav, the sticky bar under it shows the photo, first name and the section
   // chips (the one in view lit). Chips jump to their section; the name goes back to the top.
   // Reduce Motion: no parallax, the bar just switches.
+  // ════ Section bars (the profile's chips below, the game screen's .gr-jump) ════
+  // Which section is in view, worked out from where the sections are (not an observer, which
+  // misses sections that never reach its band): the last one whose top has reached the line
+  // under the bars; at the very bottom, the last one showing, since it can't scroll any higher.
+  function sectionInView(ids, line) {
+    var cur = 0, end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    ids.forEach(function (id, i) {
+      var s = document.getElementById(id); if (!s) return;
+      var t = s.getBoundingClientRect().top;
+      if (t <= line || (end && t < window.innerHeight - 80)) cur = i;
+    });
+    return cur;
+  }
+  // The chip row scrolls only when the lit chip is cut off, so a row the player swiped stays put
+  // and a tapped chip (already showing) never drags it back to the start.
+  function chipIntoView(row, chip, smooth) {
+    if (!row || !chip) return;
+    var r = row.getBoundingClientRect(), c = chip.getBoundingClientRect(), x = row.scrollLeft;
+    if (c.left < r.left + 16) x += c.left - r.left - 16;
+    else if (c.right > r.right - 16) x += c.right - r.right + 16;
+    else return;
+    row.scrollTo({ left: Math.max(0, Math.round(x)), behavior: smooth ? 'smooth' : 'auto' });
+  }
+
   var ppOff = null;
   function initProfile() {
     if (ppOff) ppOff();
@@ -73,15 +97,18 @@
       pp.style.setProperty('--pp-mini', mini.toFixed(3));
       pp.classList.toggle('is-mini', mini > 0.5);
       pp.classList.toggle('is-solid', cover.getBoundingClientRect().bottom <= nb + 2);
-      var cur = 0;
-      chips.forEach(function (c, i) { var s = document.getElementById(c.getAttribute('data-pp-go')); if (s && s.getBoundingClientRect().top <= nb + 80) cur = i; });
-      // At the very end of the page: the last section in view, since it can't scroll any higher.
-      if (window.innerHeight + y >= document.documentElement.scrollHeight - 4) chips.forEach(function (c, i) { var s = document.getElementById(c.getAttribute('data-pp-go')); if (s && s.getBoundingClientRect().top < window.innerHeight - 80) cur = i; });
-      if (tapped >= 0) cur = tapped;
-      chips.forEach(function (c, i) { c.classList.toggle('is-on', i === cur); });
+      var cur = tapped >= 0 ? tapped : sectionInView(chips.map(function (c) { return c.getAttribute('data-pp-go'); }), nb + 80);
+      if (cur !== lit) {
+        // The chip row follows the lit chip (only when it's cut off); a jump while it's hidden.
+        var was = lit; lit = cur;
+        chips.forEach(function (c, i) { c.classList.toggle('is-on', i === cur); });
+        chipIntoView(row, chips[cur], was >= 0 && mini > 0.5 && !still);
+      }
     };
+    var row = $('.pp-jump__chips', pp), lit = -1;
     var onScroll = function () { if (!raf) raf = requestAnimationFrame(paint); };
-    var own = function () { if (tapped >= 0) { tapped = -1; onScroll(); } };
+    // The player's own touch lets go of a tapped chip; a swipe along the chip row doesn't.
+    var own = function (e) { if (tapped >= 0 && !(e && e.target && e.target.closest && row && row.contains(e.target))) { tapped = -1; onScroll(); } };
     var off = function () { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); window.removeEventListener('touchstart', own); window.removeEventListener('wheel', own); ppOff = null; };
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
@@ -97,6 +124,7 @@
         e.preventDefault();
         var s = go && document.getElementById(go.getAttribute('data-pp-go'));
         tapped = go ? chips.map(function (c) { return c.getAttribute('data-pp-go'); }).indexOf(go.getAttribute('data-pp-go')) : -1;
+        paint();
         window.scrollTo({ top: s ? Math.max(0, window.scrollY + s.getBoundingClientRect().top - navBottom() - 58) : 0, behavior: still ? 'auto' : 'smooth' });
       });
     }
@@ -653,49 +681,60 @@
   //   • [data-gr-team]: White / Black box score · [data-gr-sort]: sort by a column (TO, PF
   //     lowest first; ties by points). Swiping, the pinned names and their shadow come from
   //     the swipeable-tables standard (public/table-scroll.js).
-  var grBound = false, grSpy = null, grEnd = null;
-  function initGameRecap() {
+  // The section bar keeps its state on itself (bar._lit, bar._tapped): a tapped chip stays lit
+  // while the page glides there and after (a section near the end can't reach the top), until
+  // the player scrolls themselves. Sections are found by id on each paint, so the live score
+  // swapping in new ones needs nothing; the bar sits outside the swapped parts.
+  var grBound = false, grRaf = 0;
+  // Where a section counts as reached: just under the bar once it's stuck under the navbar.
+  var grLine = function (bar) { return (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight; };
+  function grPaint() {
+    grRaf = 0;
+    var bar = $('.gr-jump'); if (!bar) return;
+    var bs = $$('[data-gr-jump]', bar);
+    var cur = bar._tapped != null ? bar._tapped : sectionInView(bs.map(function (b) { return b.getAttribute('data-gr-jump'); }), grLine(bar) + 40);
+    if (cur === bar._lit) return;
+    var first = bar._lit == null;
+    bar._lit = cur;
+    bs.forEach(function (b, i) { b.classList.toggle('is-on', i === cur); });
+    chipIntoView(bar, bs[cur], !first && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  var grScroll = function () { if (!grRaf) grRaf = requestAnimationFrame(grPaint); };
+  // The player's own touch or wheel lets go of a tapped chip; a swipe along the bar doesn't.
+  var grOwn = function (e) {
     var bar = $('.gr-jump');
+    if (!bar || bar._tapped == null || (e.target && e.target.closest && bar.contains(e.target))) return;
+    bar._tapped = null; grScroll();
+  };
+  function initGameRecap(e) {
+    // A screen opened (or a kept one back): no tapped chip from before. Not on a live refresh,
+    // which can land mid-glide.
+    var bar = $('.gr-jump');
+    if (bar && !(e && e.type === 'wknd:live-swapped')) { bar._tapped = null; bar._lit = null; }
     $$('[data-gr-more]').forEach(function (b) {
       var body = document.getElementById(b.getAttribute('data-gr-more'));
       if (body && body.scrollHeight > body.clientHeight + 8) { body.classList.add('is-cut'); b.hidden = false; }
     });
-    if (grSpy) { grSpy.disconnect(); grSpy = null; }
-    if (bar && window.IntersectionObserver) {
-      var light = function (id) {
-        $$('button', bar).forEach(function (b) {
-          var on = b.getAttribute('data-gr-jump') === id;
-          b.classList.toggle('is-on', on);
-          if (on && b.scrollIntoView) bar.scrollTo({ left: b.offsetLeft - 16, behavior: 'smooth' });
-        });
-      };
-      grSpy = new IntersectionObserver(function (es) {
-        es.forEach(function (e) { if (e.isIntersecting) light(e.target.id); });
-        if (grEnd) grEnd();
-      }, { rootMargin: '-110px 0px -60% 0px' });
-      $$('button', bar).forEach(function (b) { var s = document.getElementById(b.getAttribute('data-gr-jump')); if (s) grSpy.observe(s); });
-      // At the very bottom the last sections can't reach the top: light the last one.
-      if (!grEnd) {
-        grEnd = function () {
-          var b = $('.gr-jump'); if (!b) return;
-          if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
-            var bs = $$('button', b); var last = bs[bs.length - 1];
-            if (last && !last.classList.contains('is-on')) { bs.forEach(function (x) { x.classList.toggle('is-on', x === last); }); b.scrollTo({ left: last.offsetLeft - 16, behavior: 'smooth' }); }
-          }
-        };
-        window.addEventListener('scroll', grEnd, { passive: true });
-      }
-    }
+    grPaint();
     if (grBound) return;
     grBound = true;
-    // The live score swapped in a new box score and plays (public/live-score.js): watch those.
+    window.addEventListener('scroll', grScroll, { passive: true });
+    window.addEventListener('resize', grScroll, { passive: true });
+    window.addEventListener('touchstart', grOwn, { passive: true });
+    window.addEventListener('wheel', grOwn, { passive: true });
+    // The live score swapped in a new box score and plays (public/live-score.js).
     document.addEventListener('wknd:live-swapped', initGameRecap);
     document.addEventListener('click', function (e) {
       var t = e.target, b;
       if (!t.closest) return;
       if ((b = t.closest('[data-gr-jump]'))) {
-        var s = document.getElementById(b.getAttribute('data-gr-jump'));
-        if (s) s.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        var s = document.getElementById(b.getAttribute('data-gr-jump')), bar = b.closest('.gr-jump');
+        if (!s || !bar) return;
+        bar._tapped = $$('[data-gr-jump]', bar).indexOf(b);
+        grPaint();
+        // Our own offset rather than scrollIntoView: it lands under the stuck bar for every
+        // section (live cards have no scroll-margin) and only the page scrolls, not the bar.
+        window.scrollTo({ top: Math.max(0, Math.round(window.scrollY + s.getBoundingClientRect().top - grLine(bar) - 8)), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         return;
       }
       if ((b = t.closest('[data-gr-more]'))) {
