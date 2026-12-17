@@ -3988,7 +3988,7 @@ html.nwf-lock { overflow: hidden; }
 .me-money__hd .cell__t { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .me-money__amt { font-size: 28px; font-weight: 700; line-height: 1; color: var(--text); }
 .me-money__hd small.is-late { color: var(--danger); }
-.me-money__pay { flex: none; min-width: 88px; height: 44px; }
+.me-money__pay { flex: none; width: auto; min-width: 88px; height: 44px; padding: 0 22px; }
 .me-money__lines { border-top: 1px solid var(--hair); }
 .me-money__l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px; font-size: 14px; }
 .me-money__l + .me-money__l { border-top: 1px solid var(--hair); }

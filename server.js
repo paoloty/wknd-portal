@@ -11197,7 +11197,7 @@ app.get('/app/me', requireApp, (req, res) => {
   const gameFace = gf && gf.phase !== 'over' && gf.entries.length ? (gf.phase === 'voting' ? 'Voting is open' : 'Entries are open') : '';
   sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, coach, polls, gameFace, waitlist, money: appMeMoney(me),
     me, positions: parsePositions(me.player.positions).join(' · '), todos, nowIsTodo, now, week, doing, recent, feedAdmin: appFeedAdmin(req),
-    conduct: appConductRow(me.playerId), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
+    conduct: appConductRow(me.playerId), jersey: appJerseyRow(me), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
 });
 
@@ -11724,6 +11724,14 @@ function appJerseyScreen(req, me, { error = '', field = '', prefill = null } = {
   const ph = jerseyPhaseFor(signup), v = jerseyView(signup);
   if (ph.locked || (ph.confirmed && !req.query.edit && !error)) return appJerseyPage({ back, state: ph.locked ? 'locked' : 'done', done: { ...v.done, payHref: '/app/signup' } });
   return appJerseyPage({ back, state: 'form', gate: ph.gate, form: { ...v.form, editing: ph.confirmed, error, field, d: prefill || v.form.d } });
+}
+// Me › More: the jersey once sizes are asked for, so a confirmed one can still be changed.
+function appJerseyRow(me) {
+  const signup = appJerseySignup(me);
+  if (!signup) return null;
+  const ph = jerseyPhaseFor(signup), until = jerseyDayLabel(jerseyDeadline());
+  if (!ph.confirmed && !ph.locked) return { due: true, sub: until ? `Number, name and size · by ${until}` : 'Number, name and size' };
+  return { number: signup.jersey_number || '', name: signup.jersey_name || '', sub: ph.locked ? 'Ordered, can’t change now' : until ? `You can change it until ${until}` : 'You can change it until the order goes in' };
 }
 app.get('/app/jersey', requireApp, (req, res) => {
   const me = appMe(req);
@@ -29617,6 +29625,7 @@ app.post('/my-team/number', express.json(), (req, res) => {
   if (taken) return res.status(400).json({ error: `#${num} is already taken on this team.` });
 
   setSeasonSignupJerseyNumber(target.signup_id, num, `head:${req.session.playerName || 'Team head'}`);
+  syncPlayerNumber(getSeasonSignupById(target.signup_id), num);
   res.json({ ok: true, number: num });
 });
 
@@ -29787,6 +29796,25 @@ function repriceSignupJersey(before, after, by) {
   return diff;
 }
 
+// A confirmed jersey number is the player's number: profile, rosters, the scorer (Paolo,
+// 2026-12-17). Written to players.number whenever the jersey's number is saved.
+function syncPlayerNumber(signup, num) {
+  const playerId = signup?.reg_id ? getRegistration(signup.reg_id)?.player_id : '';
+  if (playerId && num !== '' && num != null) setPlayerNumber(playerId, num);
+}
+// Once: copy numbers already confirmed for the sign-up season onto players.
+function backfillJerseyNumbers() {
+  const season = getSetting('signup_target_season', '');
+  if (!season || getSetting('jersey_numbers_synced', '') === season) return;
+  let n = 0;
+  for (const s of getSeasonSignups(season)) {
+    if (s.status !== 'confirmed' || !s.jersey_submitted_at || !normalizeJerseyNumber(s.jersey_number)) continue;
+    syncPlayerNumber(s, normalizeJerseyNumber(s.jersey_number)); n++;
+  }
+  setSetting('jersey_numbers_synced', season);
+  if (n) console.log(`jersey numbers: ${n} copied to players for Season ${season}`);
+}
+
 // What the jersey form and the confirmed screen show for a sign-up (views/jersey-form.js).
 function jerseyView(signup) {
   const { team, roster, me } = jerseyTeamFor(signup);
@@ -29839,6 +29867,7 @@ function saveJerseyRequest(signup, body = {}, { by = 'player' } = {}) {
     number: num, name: prefill.jersey_name, top: prefill.jersey_top, cut: prefill.jersey_cut,
     shorts: prefill.jersey_shorts, pockets: prefill.pockets, shortsNotes: prefill.jersey_shorts_notes, shortsOn, by,
   });
+  syncPlayerNumber(signup, num);
   const after = getSeasonSignupById(signup.id);
   const diff = repriceSignupJersey(signup, after, by === 'player' ? displayPlayerName(signup.full_name || getRegistration(signup.reg_id)?.full_name || '') : by.replace(/^admin:/, ''));
   return { ok: true, prefill, diff };
@@ -33847,4 +33876,5 @@ startMediaWorker();
 server.listen(PORT, () => {
   console.log(`WKND Portal → http://localhost:${PORT}`);
   console.log(`DB: portal.db (self-hosted)`);
+  try { backfillJerseyNumbers(); } catch (e) { console.error('jersey number backfill:', e.message); }
 });
