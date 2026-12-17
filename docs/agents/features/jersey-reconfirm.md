@@ -42,5 +42,29 @@ Season payments: money applied to the jersey's Equipment charge counts toward th
 payment (`paidTowardSeasonSince` takes the sign-up's charge ids).
 
 ## Not built
-Team head number entry in the app (site /my-team has it). Shorts flow when they turn back on
-uses the old columns but has no UI in the new form.
+Team head number entry in the app (site /my-team has it).
+
+## Shorts (after the tops lock, 2026-12-18)
+Talpulano's shorts design arrived after the tops were locked, so shorts are their own order.
+- Who: a confirmed sign-up whose jersey is in (submitted, or tops locked). Reserves and late
+  sign-ups included while shorts are open. `shortsPhase()` in `lib/jersey.js`.
+- Form: `views/shorts-form.js` + drawing `views/shorts-art.js` (the garment in its own colours,
+  red number). Size XS–5XL (no None tile), Pockets and Number switches (both free), size tick,
+  "No shorts for me" button. Site `/shorts` (token or session), app `/app/shorts`.
+- Money: a **separate Equipment charge** "Season N shorts (L, pockets, #23)" in
+  `season_signups.shorts_charge_tx_id`, ₱`jersey_short_price` + `jersey_surcharge_step` per
+  size past XL. Not folded into the jersey charge because Season 5 was started with Start
+  Season: one combined charge, no jersey charge and no payment dates to fold into. A change
+  voids and re-posts; No shorts voids it (money already paid goes back to the balance). It is
+  due by the shorts deadline and never counts toward the missed-first-payment rule or the
+  pay-in-full free run. Pockets are free whatever the Pockets add-on price says.
+- Sign-up shorts sizes are only a prefill: nothing is ordered or charged until the player
+  confirms. No answer by the lock means no shorts.
+- Settings: `jersey_shorts_on` (shorts open), `jersey_shorts_deadline`,
+  `jersey_shorts_locked_season`. The last 2 days before the deadline the app opens on the
+  shorts form (JERSEY_GATE_OPEN includes `/app/shorts`).
+- Admin: Jerseys page Shorts tab: open switch, deadline, Ask the not-answered (bell + email
+  with token), shorts CSV (`/admin/season/jerseys/export-shorts`), Lock / Unlock, grid and
+  Edit drawer (`/admin/season-signups/:id/shorts-details`, sends the player a bell). The
+  jersey CSV is tops only.
+- Open: where the pockets go (ask Talpulano); design pass (two tab bars on the admin page).

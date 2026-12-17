@@ -2306,6 +2306,20 @@ function jerseyRequestBanner(by = true) {
 </div>`;
 }
 
+// The shorts, once they're open and not answered (2026-12-18). by: the shorts deadline, or true.
+function shortsBanner(by = true) {
+  return `<div class="member-signup-banner">
+  <div class="member-signup-banner__copy">
+    <span class="member-signup-banner__pill">
+      <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
+      The shorts are in
+    </span>
+    <span class="member-signup-banner__msg">Pick your shorts size${typeof by === 'string' ? ` by ${escHtml(by)}` : ''}, or say no shorts. Pockets and your number are free.</span>
+  </div>
+  <a href="/shorts" class="member-signup-banner__cta">Pick →</a>
+</div>`;
+}
+
 // Guests' compact strip on every page but the homepage: one membership line, a quiet link to
 // /join and the Join button. Phones get a shorter line and drop the pill and the link.
 function regMiniBanner() {
@@ -2609,12 +2623,13 @@ function renderPage(req, opts) {
   // Jersey-request reminder — shown to any player admin has sent a jersey request to
   // (see /admin/season-signups/:id/request-jersey) who hasn't submitted yet, so a missed
   // email or dismissed notification isn't the only way to rediscover it.
-  let showJerseyRequestBanner = false;
+  let showJerseyRequestBanner = false, showShortsBanner = false;
   if (isPlayer && !req.session?.isAdmin && !opts.currentPath?.startsWith('/jersey-request')) {
     const sigSeason = getSetting('signup_target_season', '');
     if (sigSeason) {
       const signup = getSeasonSignup(req.session.playerRegId, sigSeason);
       if (signup?.status === 'confirmed' && signup.jersey_requested_at && jerseyPhaseFor(signup).due) showJerseyRequestBanner = jerseyDayLabel(jerseyDeadline()) || true;
+      else if (signup?.status === 'confirmed' && !opts.currentPath?.startsWith('/shorts') && shortsPhaseFor(signup).due) showShortsBanner = jerseyDayLabel(shortsDeadline()) || true;
     }
   }
 
@@ -2623,7 +2638,7 @@ function renderPage(req, opts) {
   // page that IS the CTA those banners would otherwise point at.
   // bare = the sign-in family (login, register, activate, forgot/reset) — same treatment.
   const focused = opts.minimalHeader || opts.bare;
-  const bannerHtml = focused ? '' : (showSignupBanner ? memberSignupBanner(signupBannerSeason) : (showJerseyRequestBanner ? jerseyRequestBanner(showJerseyRequestBanner) : (showMini ? regMiniBanner() : '')));
+  const bannerHtml = focused ? '' : (showSignupBanner ? memberSignupBanner(signupBannerSeason) : (showJerseyRequestBanner ? jerseyRequestBanner(showJerseyRequestBanner) : showShortsBanner ? shortsBanner(showShortsBanner) : (showMini ? regMiniBanner() : '')));
 
   // Balance reminder — shown site-wide to a player with an outstanding balance, on top of
   // whatever other banner is already showing. Dismissal is per-amount and lives in the
@@ -6349,7 +6364,7 @@ import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover, appPollsPage } from './views/app/poll.js';
 import { newFacesBar } from './views/app/new-faces.js';
 import { addNewFaceWelcome, getNewFaceWelcomesFrom, countNewFaceWelcomes, getLastTeamsBefore } from './lib/portal-db.js';
-import { appJerseyPage } from './views/app/jersey.js';
+import { appJerseyPage, appShortsPage } from './views/app/jersey.js';
 import { appIntroPage } from './views/app/intro.js';
 import { appComparePage, appComparePickPage } from './views/app/compare.js';
 import { FEAT_BY, HIGHS, careerFeats, nightFeats, seasonFeats, nightLine, nightScore } from './lib/feats.js';
@@ -6374,7 +6389,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/fonts/fonts.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/fonts/fonts.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'views/shorts-form.js', 'views/shorts-art.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -6435,7 +6450,7 @@ function appSessionValid(req) {
   const reg = getRegistration(s.playerRegId);
   return !!reg && reg.status === 'approved' && !!reg.player_id && reg.player_id === s.playerPlayerId;
 }
-const JERSEY_GATE_OPEN = /^\/app\/(jersey|settle|signup|notifications|score|table|admin|help|logout|login|offline|scorers|papawis\/[^/]+\/(score|manage))|\/score(\/|$)/;
+const JERSEY_GATE_OPEN = /^\/app\/(jersey|shorts|settle|signup|notifications|score|table|admin|help|logout|login|offline|scorers|papawis\/[^/]+\/(score|manage))|\/score(\/|$)/;
 function requireApp(req, res, next) {
   if (!appSessionValid(req)) return req.session.destroy(() => res.redirect('/app/login'));
   const a = appAccess(req);
@@ -6449,6 +6464,8 @@ function requireApp(req, res, next) {
     const season = getSetting('signup_target_season', '');
     const signup = season ? getSeasonSignup(req.session.playerRegId, season) : null;
     if (signup?.status === 'confirmed' && signup.jersey_requested_at && jerseyPhaseFor(signup).gate) return res.redirect('/app/jersey');
+    // The same for the shorts in their last days (2026-12-18): one tap on "No shorts for me" clears it.
+    if (signup?.status === 'confirmed' && shortsPhaseFor(signup).gate) return res.redirect('/app/shorts');
   }
   // Not for the browser's own cache (signed-in pages). The app's copies (public/app.js pages,
   // public/app-sw.js PAGES) are its own and ignore this; a screen they must not keep says so
@@ -6513,6 +6530,12 @@ function appSeasonState(me) {
     rows.push(ph.confirmed || ph.locked
       ? { icon: 'shirt', title: ph.locked ? 'Jersey ordered' : 'Jersey confirmed', done: true }
       : { icon: 'shirt', title: 'Confirm your jersey', sub: ph.deadline ? `Number, name and size · by ${jerseyDayLabel(ph.deadline)}` : 'Number, name and size', pill: 'Confirm', href: '/app/jersey', done: false });
+  }
+  // Shorts (2026-12-18): once they're open and the jersey is in.
+  if (signup?.status === 'confirmed') {
+    const sp = shortsPhaseFor(signup);
+    if (sp.eligible && sp.answered) rows.push({ icon: 'shirt', title: sp.none ? 'No shorts' : `Shorts · ${signup.jersey_shorts}`, done: true });
+    else if (sp.due) rows.push({ icon: 'shirt', title: 'Pick your shorts', sub: sp.deadline ? `Or say no shorts · by ${jerseyDayLabel(sp.deadline)}` : 'Or say no shorts', pill: 'Pick', href: '/app/shorts?from=home', done: false });
   }
   // Money: the amount leads (views/app/home.js todoCard). Red (late) once it's overdue or a
   // suspension warning went out, with the same rules as the ledger (lib/balance-reminders.js).
@@ -7029,6 +7052,10 @@ function appKickoffSteps(me, ps) {
   steps.push({ key: 'jersey', title: jDone ? 'Jersey confirmed' : 'Confirm your jersey', done: jDone,
     sub: jDone ? [s.jersey_number && `#${s.jersey_number}`, s.jersey_name].filter(Boolean).join(' · ') : !ps.team ? 'Opens on team reveal' : !ph ? 'Opens once sizes are asked for' : ph.deadline ? `Number, name and size · by ${jerseyDayLabel(ph.deadline)}` : 'Number, name and size',
     href: ps.team && ph ? '/app/jersey?from=home' : '', pill: 'Confirm' });
+  const sp = shortsPhaseFor(s);
+  if (sp.eligible && (sp.open || sp.answered)) steps.push({ key: 'shorts', title: sp.answered ? (sp.none ? 'No shorts' : 'Shorts picked') : 'Pick your shorts', done: sp.answered,
+    sub: sp.answered ? (sp.none ? '' : [s.jersey_shorts, s.pockets ? 'pockets' : ''].filter(Boolean).join(' · ')) : sp.deadline ? `Or say no shorts · by ${jerseyDayLabel(sp.deadline)}` : 'Or say no shorts',
+    href: sp.open ? '/app/shorts?from=home' : '', pill: 'Pick' });
   const plan = seasonPaymentsFor(s), first = plan?.rows?.[0];
   if (first) steps.push({ key: 'pay', title: `First payment · ₱${Number(first.amount).toLocaleString('en-PH')}`, done: !!first.paid,
     sub: first.paid ? 'Paid' : `${first.late ? 'Was due' : 'By'} ${payDayLabel(first.due)}`, href: '/app/signup', pill: 'Pay' });
@@ -11218,7 +11245,7 @@ app.get('/app/me', requireApp, (req, res) => {
   const gameFace = gf && gf.phase !== 'over' && gf.entries.length ? (gf.phase === 'voting' ? 'Voting is open' : 'Entries are open') : '';
   sendTab(res, me, { title: 'Me · WKND', tab: 'me', body: appMePage({ scoring, coach, polls, gameFace, waitlist, money: appMeMoney(me),
     me, positions: parsePositions(me.player.positions).join(' · '), todos, nowIsTodo, now, week, doing, recent, feedAdmin: appFeedAdmin(req),
-    conduct: appConductRow(me.playerId), jersey: appJerseyRow(me), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
+    conduct: appConductRow(me.playerId), jersey: appJerseyRow(me), shorts: appShortsRow(me), payments: appFinanceAdmin(req) ? appPaymentsCounts() : null,
   }) });
 });
 
@@ -11767,6 +11794,44 @@ app.post('/app/jersey', requireApp, express.urlencoded({ extended: false }), (re
   res.redirect('/app/jersey');
 });
 
+// The shorts in the app (2026-12-18): the shared form (views/shorts-form.js) and save
+// (saveShortsRequest), the answered screen, or the ordered one. A form: never kept on the phone.
+function appShortsSignup(me) {
+  const season = getSetting('signup_target_season', '');
+  const signup = season && me?.reg ? getSeasonSignup(me.reg.id, season) : null;
+  return signup?.status === 'confirmed' ? signup : null;
+}
+function appShortsScreen(req, me, { error = '', field = '', prefill = null } = {}) {
+  const back = req.query.from === 'home' ? { href: '/app', label: 'Home' } : { href: '/app/me', label: 'Me' };
+  const signup = appShortsSignup(me);
+  const ph = signup ? shortsPhaseFor(signup) : null;
+  if (!ph || (!ph.answered && !ph.open)) return appShortsPage({ back, state: 'none', why: !ph || !ph.on ? '' : ph.locked ? 'The shorts order is closed. No shorts this season.' : !ph.eligible ? 'Confirm your jersey first, then pick your shorts.' : '' });
+  const v = shortsView(signup);
+  if (ph.locked || !ph.open || (ph.answered && !req.query.edit && !error)) return appShortsPage({ back, state: ph.locked ? 'locked' : 'done', done: { ...v.done, payHref: '/app/settle', changeHref: ph.open ? '/app/shorts?edit=1' : '' } });
+  return appShortsPage({ back, state: 'form', gate: ph.gate, form: { ...v.form, action: '/app/shorts', error, field, d: prefill || v.form.d } });
+}
+// Me › More: the shorts once they're open (or answered).
+function appShortsRow(me) {
+  const signup = appShortsSignup(me);
+  const ph = signup ? shortsPhaseFor(signup) : null;
+  if (!ph?.eligible || (!ph.open && !ph.answered)) return null;
+  const until = jerseyDayLabel(ph.deadline);
+  if (!ph.answered) return { due: true, title: 'Pick your shorts', sub: until ? `Or say no shorts · by ${until}` : 'Or say no shorts' };
+  return { title: ph.none ? 'No shorts' : `Your shorts · ${signup.jersey_shorts}`, sub: ph.locked ? 'Ordered, can’t change now' : !ph.open ? 'Can’t change now' : until ? `You can change them until ${until}` : 'You can change them until the order goes in' };
+}
+app.get('/app/shorts', requireApp, (req, res) => {
+  const me = appMe(req);
+  sendTab(res, me, { title: 'Shorts · WKND', tab: 'me', body: appShortsScreen(req, me) });
+});
+app.post('/app/shorts', requireApp, express.urlencoded({ extended: false }), (req, res) => {
+  const me = appMe(req);
+  const signup = appShortsSignup(me);
+  if (!signup) return res.redirect('/app/shorts');
+  const r = saveShortsRequest(signup, req.body);
+  if (r.error) { res.status(400); return sendTab(res, me, { title: 'Shorts · WKND', tab: 'me', body: appShortsScreen(req, me, r) }); }
+  res.redirect('/app/shorts');
+});
+
 // Edit profile (views/app/tabs.js appEditProfilePage): Me's "Edit profile".
 app.get('/app/me/edit', requireApp, (req, res) => {
   const me = appMe(req);
@@ -12183,6 +12248,7 @@ function appLinkFor(link = '') {
   if (/^\/polls\/?$/.test(path)) { const pl = /#poll-([A-Za-z0-9_-]+)$/.exec(link); return `/app?poll=${pl ? pl[1] : 'open'}`; }
   // Jersey details (the emailed /jersey-request?token=… link): the app's own form.
   if (/^\/jersey-request/.test(path)) return '/app/jersey';
+  if (/^\/shorts/.test(path)) return '/app/shorts';
   // Rate & Win: every message is about a free Papawis run (won, draw, tickets from rating
   // runs), and the Papawis tab is where the prize is used. The app has no raffle screen.
   if (/^\/raffle\/?$/.test(path)) return '/app/papawis';
@@ -26046,8 +26112,9 @@ import { setSignupConfirmation, setSignupChargeIds, addPayReminderKey, setPaymen
 import { PAID_TOLERANCE } from './lib/season-signup.js';
 import { grantVoucher, voucherForReason, revokeVoucher, countVouchersForReason } from './lib/raffle.js';
 
-// While shorts are off (jerseyShortsOn), they're not charged: sizes from the sign-up stay on file.
-const signupKit = s => ({ jersey_top: s.jersey_top, jersey_cut: jerseyCutOf(s.jersey_cut), jersey_shorts: jerseyShortsOn() ? s.jersey_shorts : '', pockets: jerseyShortsOn() && s.pockets ? '1' : '' });
+// The jersey charge is the top only: shorts are charged on their own when the player picks them
+// (saveShortsRequest, 2026-12-18), so sign-up sizes are never charged by themselves.
+const signupKit = s => ({ jersey_top: s.jersey_top, jersey_cut: jerseyCutOf(s.jersey_cut), jersey_shorts: '', pockets: '' });
 const confirmDayOf = s => new Date(Number(s.confirmed_at) + 8 * 3600000).toISOString().slice(0, 10);
 const payDayLabel = d => manilaFormat(Date.parse(`${d}T12:00:00+08:00`), { month: 'short', day: 'numeric' });
 const liveUrl = () => (process.env.LIVE_URL || 'https://wkndbasketball.com').replace(/\/$/, '');
@@ -26233,7 +26300,8 @@ function fullPayRunTerms(s, playerId) {
   if (sched.length && s.confirmed_at) {
     since = confirmDayOf(s); due = sched[sched.length - 1].due; total = sched.reduce((n, r) => n + Number(r.amount || 0), 0);
   } else {
-    const charges = getPlayerTransactions(playerId).filter(t => t.type === 'charge' && t.status === 'confirmed' && String(t.season) === String(s.season) && ['Season Fee', 'Equipment'].includes(t.category));
+    // Not the shorts: they came later, with their own pay-by (saveShortsRequest).
+    const charges = getPlayerTransactions(playerId).filter(t => t.type === 'charge' && t.status === 'confirmed' && String(t.season) === String(s.season) && ['Season Fee', 'Equipment'].includes(t.category) && t.id !== s.shorts_charge_tx_id);
     if (!charges.length) return null;
     chargeIds = charges.map(t => t.id);
     total = charges.reduce((n, t) => n + Number(t.amount || 0), 0);
@@ -26273,7 +26341,8 @@ function grantFullPayRun(s) {
   // Owes ₱100+ for something else right now (the season's own leftover, up to the ₱100
   // tolerance, aside): the run is lost for good.
   const seasonLeft = Math.max(0, terms.total - terms.paidAll);
-  const other = Math.round(Number(getPlayerFinancials(playerId)?.current_balance || 0) - seasonLeft);
+  // Shorts still owed don't count against it either: they came after the season's charges.
+  const other = Math.round(Number(getPlayerFinancials(playerId)?.current_balance || 0) - seasonLeft - shortsCharge(s).owed);
   if (other >= 100) {
     grantVoucher(playerId, `Not given: owed ₱${other.toLocaleString('en-PH')} for other things when the Season ${s.season} payment was confirmed`, next, fullPayRunReason(s));
     revokeVoucher(playerId, fullPayRunReason(s));
@@ -27807,7 +27876,7 @@ app.get('/admin/season/teams/charge-preview', requireAuth, (req, res) => {
   let grandTotal = 0;
   const lines = players.map(p => {
     const total = quotaAmount + computeJerseyTotal({
-      topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: jerseyShortsOn() ? p.jersey_shorts : '',
+      topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: '', // shorts: their own charge (saveShortsRequest)
       pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: jerseyCutOf(p.jersey_cut), cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
     });
     grandTotal += total;
@@ -27840,7 +27909,7 @@ function buildChargeReviewRows(season) {
 
   const rows = confirmed.map(p => {
     const breakdown = computeJerseyBreakdown({
-      topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: jerseyShortsOn() ? p.jersey_shorts : '',
+      topPrice, shortPrice, jerseyTop: p.jersey_top, jerseyShorts: '', // shorts: their own charge (saveShortsRequest)
       pockets: !!p.pockets, pocketsPrice, surchargeStep, jerseyCut: jerseyCutOf(p.jersey_cut), cutPrice: Number(getSetting('jersey_nba_cut_price', '50')) || 0,
     });
     const topAmount    = p.jersey_top_excluded    ? 0 : breakdown.topAmount;
@@ -29827,7 +29896,7 @@ function sendJerseyAsk(signup) {
   if (reg.player_id) createNotification({ playerId: reg.player_id, type: 'jersey_request', title, body, link: '/jersey-request/mine' });
   if (reg.email) sendMail({ to: reg.email, ref: signup.id, ...leagueNudgeEmail({
     name: reg.full_name, subject: title, heading: reminder ? 'Your jersey still needs you, {name}' : 'Confirm your jersey, {name}', label: `Season ${signup.season}`,
-    lines: [body, 'Shorts come later, once the design is ready.', 'This link works without signing in.'],
+    lines: [body, ...(jerseyShortsOn() ? [] : ['Shorts come later, once the design is ready.']), 'This link works without signing in.'],
     cta: 'Confirm my jersey', url: `${liveUrl()}/jersey-request?token=${token}`,
   }), kind: 'jersey_request' }).catch(e => console.error('[jersey ask] email failed:', e.message));
   return '';
@@ -29869,16 +29938,17 @@ app.post('/admin/season-signups/:id/shorts', requireAuth, express.json(), (req, 
   const signup = getSeasonSignupById(req.params.id);
   if (!signup) return res.status(404).json({ error: 'Signup not found.' });
 
-  const { jersey_shorts = '', pockets = false, jersey_shorts_notes = '' } = req.body || {};
-  if (jersey_shorts && !JERSEY_SIZES.includes(jersey_shorts)) return res.status(400).json({ error: 'Pick a valid shorts size.' });
-
-  setSeasonSignupShorts(signup.id, { shorts: jersey_shorts, pockets: !!pockets, shortsNotes: jersey_shorts_notes.trim().slice(0, 200) });
+  // Since 2026-12-18 shorts are charged when they're picked, so this goes through the same save.
+  const { jersey_shorts = '', pockets = false } = req.body || {};
+  const r = saveShortsRequest(signup, { shorts_size: jersey_shorts, pockets, shorts_number: signup.shorts_number ?? 1 }, { by: `admin:${currentAdminActor(req).name}` });
+  if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true, shorts: jersey_shorts, pockets: !!pockets });
 });
 
 // ── Jersey reconfirm (2026-12-17, docs/agents/features/jersey-reconfirm.md) ────────────────
-import { normalizeJerseyNumber, sameJerseyNumber, cleanBackName, jerseyPhase, JERSEY_GATE_DAYS, JERSEY_NAME_MAX } from './lib/jersey.js';
-import { markJerseyAsked, saveJerseyConfirmation, setSignupChargesAndDates } from './lib/portal-db.js';
+import { normalizeJerseyNumber, sameJerseyNumber, cleanBackName, jerseyPhase, JERSEY_GATE_DAYS, JERSEY_NAME_MAX, shortsPhase, shortsPrice, shortsLabel } from './lib/jersey.js';
+import { markJerseyAsked, saveJerseyConfirmation, setSignupChargesAndDates, saveShortsConfirmation, setShortsChargeId, markShortsAsked, renewJerseyToken, chargePaidSoFar } from './lib/portal-db.js';
+import { shortsForm, shortsDone } from './views/shorts-form.js';
 import { jerseyBack, jerseyTeamKey } from './views/jersey-back.js';
 import { jerseyForm, jerseyDone } from './views/jersey-form.js';
 import { adminJerseysBody } from './views/admin/season-jerseys.js';
@@ -29896,6 +29966,29 @@ const jerseyDeadline = () => getSetting('jersey_deadline', '');
 function jerseyPhaseFor(signup) {
   return jerseyPhase({ signup, deadline: jerseyDeadline(), locked: jerseyLocked(signup?.season), today: manilaTodayStr() });
 }
+// ── Shorts after the jersey lock (2026-12-18; docs/agents/features/jersey-reconfirm.md § Shorts) ──
+// Talpulano's shorts design came after the tops were locked, so shorts are their own order:
+// jersey_shorts_on opens them, jersey_shorts_deadline (YYYY-MM-DD) and jersey_shorts_locked_season
+// close them. ₱550 plus the tops' step past XL; pockets and the number on the leg are free.
+// They're their own charge (shorts_charge_tx_id), not part of the jersey or the season payments:
+// Season 5 was started with Start Season (one charge each, no payment dates), and a charge of its
+// own can't make a paid first payment late. It goes on the balance (Settle balance), and it's kept
+// out of the pay-in-full free run (fullPayRunTerms, grantFullPayRun).
+const shortsDeadline = () => getSetting('jersey_shorts_deadline', '');
+const shortsLocked = season => !!season && getSetting('jersey_shorts_locked_season', '') === String(season);
+const shortsPricing = () => { const p = signupPrices(); return { shortPrice: p.shortPrice, step: p.stepPrice }; };
+function shortsPhaseFor(signup) {
+  return shortsPhase({ signup, on: jerseyShortsOn(), deadline: shortsDeadline(), locked: shortsLocked(signup?.season),
+    jerseyIn: !!signup?.jersey_submitted_at || jerseyLocked(signup?.season), today: manilaTodayStr() });
+}
+// The shorts' charge now → { id, amount, owed } (all empty when there's none).
+function shortsCharge(signup) {
+  const t = signup?.shorts_charge_tx_id ? getTransactionById(signup.shorts_charge_tx_id) : null;
+  if (!t || t.status !== 'confirmed') return { id: '', amount: 0, owed: 0 };
+  const amount = Number(t.amount) || 0;
+  return { id: t.id, amount, owed: Math.max(0, Math.round(amount - chargePaidSoFar(t.id))) };
+}
+
 // "Sat, Dec 27"
 const jerseyDayLabel = day => (day ? new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
 
@@ -30093,6 +30186,102 @@ app.post('/jersey-request/mine', express.urlencoded({ extended: false }), (req, 
   res.redirect('/jersey-request/mine');
 });
 
+// ── Shorts: the save, and the site's form (/shorts) ───────────────────────────────────────────
+// What the shorts form and the answered screen show for a sign-up (views/shorts-form.js). Before
+// they answer, the size from their sign-up is filled in (never charged by itself).
+function shortsView(signup) {
+  const answered = !!signup.shorts_submitted_at;
+  const signupSize = !answered && JERSEY_SIZES.includes(signup.jersey_shorts) ? signup.jersey_shorts : '';
+  const d = { shorts_size: answered ? (signup.jersey_shorts || '') : signupSize, pockets: !!signup.pockets, number: answered ? !!signup.shorts_number : true, size_ok: false };
+  const ch = shortsCharge(signup), pricing = shortsPricing(), deadline = jerseyDayLabel(shortsDeadline());
+  const jerseyNumber = normalizeJerseyNumber(signup.jersey_number) || '';
+  const by = String(signup.shorts_updated_by || '');
+  const updatedLabel = signup.shorts_updated_at ? `Saved ${manilaFormat(signup.shorts_updated_at, { month: 'short', day: 'numeric' })}${by.startsWith('admin:') ? ' by an admin' : ''}` : '';
+  return {
+    form: { d, jerseyNumber, signupSize, pricing, charged: ch.amount, answered, deadline },
+    done: { d, jerseyNumber, price: ch.amount || shortsPrice(d.shorts_size, pricing), owed: ch.owed, deadline, updatedLabel },
+  };
+}
+// The shorts' charge follows the answer: a new size price posts a new charge and voids the old
+// one (so a size down or no shorts gives the money back to the balance); pockets and the number
+// cost nothing, so they never move it. → the difference in pesos.
+function repriceShorts(s, by) {
+  const old = shortsCharge(s);
+  const amount = shortsPrice(s.jersey_shorts, shortsPricing());
+  if (amount === old.amount) return 0;
+  const playerId = getRegistration(s.reg_id)?.player_id;
+  if (!playerId) { logSystem('shorts_not_charged', { signup_id: s.id, reason: 'no player record', amount }); return 0; }
+  const label = shortsLabel({ size: s.jersey_shorts, pockets: !!s.pockets, number: !!s.shorts_number, jerseyNumber: normalizeJerseyNumber(s.jersey_number) });
+  const id = amount ? randomBytes(6).toString('hex') : '';
+  setShortsChargeId(s.id, id); // first, so the money hook already sees the new charge as the shorts'
+  if (amount) recordTransaction({ id, player_id: playerId, amount, type: 'charge', payment_method: '', date: manilaTodayStr(), status: 'confirmed',
+    notes: `Season ${s.season} shorts (${label})`, reference_no: '', season: String(s.season), category: 'Equipment' });
+  if (old.id) voidTransaction(old.id, { reason: amount ? `Shorts changed to ${label}: replaced by the new shorts charge` : 'No shorts: the shorts charge comes off', by });
+  logSystem('shorts_charged', { signup_id: s.id, player_id: playerId, from: old.amount, to: amount, by });
+  return amount - old.amount;
+}
+// A player's shorts, checked and saved: the one copy of the rules behind the app's /app/shorts,
+// the site's /shorts and an admin's edit (by: 'player' | 'admin:<name>'). body: shorts_size,
+// pockets, shorts_number, size_ok, none ('1' = no shorts; an admin's empty size means the same).
+// The player ticks that the size is right; an admin doesn't have to, and can edit while shorts are
+// off. → { error, field, prefill } or { ok: true, prefill, diff }.
+function saveShortsRequest(signup, body = {}, { by = 'player' } = {}) {
+  const admin = by !== 'player';
+  const none = String(body.none ?? '') === '1' || (admin && !body.shorts_size);
+  const prefill = { shorts_size: none ? '' : String(body.shorts_size ?? ''), pockets: !!body.pockets && body.pockets !== '0', number: none ? !!signup.shorts_number : !!body.shorts_number && body.shorts_number !== '0', size_ok: !!body.size_ok };
+  const fail = (error, field) => ({ error, field, prefill });
+  if (shortsLocked(signup.season)) return fail('The shorts order is in, so they can’t change now. Message an admin if something’s wrong.', '');
+  const ph = shortsPhaseFor(signup);
+  if (!admin && !ph.open) return fail(!ph.on ? 'Shorts aren’t open right now.' : 'Confirm your jersey first, then pick your shorts.', '');
+  if (!none) {
+    if (!JERSEY_SIZES.includes(prefill.shorts_size)) return fail('Pick your shorts size.', 'shorts_size');
+    if (!admin && !prefill.size_ok) return fail(`Tick that ${prefill.shorts_size} is your size.`, 'size_ok');
+  }
+  saveShortsConfirmation(signup.id, { shorts: prefill.shorts_size, pockets: prefill.pockets, number: prefill.number, by });
+  const after = getSeasonSignupById(signup.id);
+  const who = admin ? by.replace(/^admin:/, '') : displayPlayerName(getRegistration(signup.reg_id)?.full_name || '');
+  const diff = repriceShorts(after, who);
+  return { ok: true, prefill, diff };
+}
+
+function siteShortsPage(req, res, signup, { token = '', error = '', field = '', prefill = null, status = 200 } = {}) {
+  const page = (title, body) => res.status(status).send(renderPage(req, {
+    title: `${title} — WKND Basketball`, currentPath: '/shorts', ticker: '',
+    metaTags: `<link rel="stylesheet" href="/signup.css?v=${SIGNUP_VER}">`,
+    body: `<div class="container"><div class="page-content"><div class="sgn sgn--site">${body}</div></div></div><script src="/jersey-form.js?v=${SIGNUP_VER}" defer></script>`,
+  }));
+  const nothing = msg => page('Shorts', `<div class="sgn-body"><div class="sgn-head"><h1>Shorts</h1></div><p class="sgn-hint">${msg}</p></div>`);
+  if (!signup) return nothing('This link has run out, or there are no shorts to pick right now. Sign in to see yours, or message an admin.');
+  const ph = shortsPhaseFor(signup), v = shortsView(signup);
+  const self = token ? `/shorts?token=${encodeURIComponent(token)}` : '/shorts';
+  if (!ph.answered && !ph.open) return nothing(ph.locked ? 'The shorts order is closed. No shorts this season.' : !ph.on ? 'Shorts aren’t open right now.' : 'Confirm your jersey first, then pick your shorts.');
+  if (ph.locked || !ph.open || (ph.answered && !req.query.edit && !error)) {
+    return page('Your shorts', shortsDone({ ...v.done, locked: ph.locked, payHref: req.session?.playerRegId ? '/settle-balance' : '', changeHref: ph.open ? `${self}${self.includes('?') ? '&' : '?'}edit=1` : '' }));
+  }
+  return page('Your shorts', shortsForm({ ...v.form, action: '/shorts', token, error, field, d: prefill || v.form.d }));
+}
+const sessionShortsSignup = req => {
+  const season = getSetting('signup_target_season', '');
+  const signup = season && req.session?.playerRegId ? getSeasonSignup(req.session.playerRegId, season) : null;
+  return signup?.status === 'confirmed' ? signup : null;
+};
+// The emailed link (?token=, the jersey's own token, no sign-in) or the signed-in player's own.
+app.get('/shorts', (req, res) => {
+  const token = String(req.query.token || '');
+  if (token) return siteShortsPage(req, res, getSeasonSignupByJerseyToken(token), { token });
+  if (!req.session?.playerRegId) return res.redirect('/login?next=' + encodeURIComponent('/shorts'));
+  siteShortsPage(req, res, sessionShortsSignup(req));
+});
+app.post('/shorts', express.urlencoded({ extended: false }), (req, res) => {
+  const token = String(req.body.token || '');
+  const signup = token ? getSeasonSignupByJerseyToken(token) : sessionShortsSignup(req);
+  if (!token && !req.session?.playerRegId) return res.redirect('/login?next=' + encodeURIComponent('/shorts'));
+  if (!signup) return siteShortsPage(req, res, null, { status: 400 });
+  const r = saveShortsRequest(signup, req.body);
+  if (r.error) return siteShortsPage(req, res, signup, { token, ...r, status: 400 });
+  res.redirect(token ? `/shorts?token=${encodeURIComponent(token)}` : '/shorts');
+});
+
 // ── Admin: Season → Jerseys (views/admin/season-jerseys.js) ────────────────────────────────
 // Everyone on a team: their back name, number and top, when they were first asked and reminded,
 // their last change and who made it, clashes, and what the jersey costs. Ask one or everyone,
@@ -30120,6 +30309,13 @@ function jerseyAdminRows(season) {
         clash: plan.get(p.signupId)?.changes ? 'change' : plan.get(p.signupId)?.keeps ? 'keep' : '',
         price: charged || signupJersey({ jersey_top: p.jerseyTop, jersey_cut: p.jerseyCut }, prices).total, charged: !!charged,
         paid: pay ? !!pay.rows?.[0]?.paid : null, due: pay?.rows?.[0] ? payDayLabel(pay.rows[0].due) : '',
+        // Shorts (2026-12-18): their answer, or the sign-up's size while they haven't answered.
+        shorts: (() => {
+          const sp = shortsPhaseFor(full), ch = shortsCharge(full);
+          return { eligible: sp.eligible, answered: sp.answered, size: sp.answered ? (full.jersey_shorts || '') : '', signupSize: sp.answered ? '' : (JERSEY_SIZES.includes(full.jersey_shorts) ? full.jersey_shorts : ''),
+            pockets: sp.answered && !!full.pockets, number: !!full.shorts_number, asked: full.shorts_asked_at || 0, firstAsked: full.shorts_first_asked_at || 0, reminders: full.shorts_remind_count || 0,
+            updatedAt: full.shorts_updated_at || 0, updatedBy: full.shorts_updated_by || '', charged: ch.amount, owed: ch.owed };
+        })(),
       });
     }
   }
@@ -30132,6 +30328,7 @@ app.get('/admin/season/jerseys', requireAuth, (req, res) => {
     title: 'Jerseys', currentPath: '/admin/season/jerseys',
     body: adminJerseysBody({
       season, rows: jerseyAdminRows(season), query: req.query, deadline: jerseyDeadline(), locked: jerseyLocked(season), shortsOn: jerseyShortsOn(), cutChoice: jerseyCutChoiceOn(),
+      shortsDeadline: shortsDeadline(), shortsLocked: shortsLocked(season), shortsPrices: shortsPricing(),
       published: getSetting('season_roster_published', '') === season, sizes: JERSEY_SIZES,
       fmt: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''),
       day: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric' }) : ''),
@@ -30142,7 +30339,13 @@ app.post('/admin/season/jerseys/settings', requireAuth, express.json(), (req, re
   // The Shorts switch (views/admin/ui.js toggleRow posts { key, on }).
   if (req.body?.key === 'jersey_shorts_on') {
     setSetting('jersey_shorts_on', req.body.on ? '1' : '');
-    return res.json({ ok: true, message: req.body.on ? 'Shorts on: players pick them and they’re charged.' : 'Shorts off.' });
+    return res.json({ ok: true, message: req.body.on ? 'Shorts open: players with a jersey in can pick them. Ask them to let them know.' : 'Shorts closed.' });
+  }
+  if ('shorts_deadline' in (req.body || {})) {
+    const d = String(req.body.shorts_deadline || '').trim();
+    if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(400).json({ error: 'Pick a date for the shorts deadline.' });
+    setSetting('jersey_shorts_deadline', d);
+    return res.json({ ok: true, message: d ? `Shorts deadline set: ${jerseyDayLabel(d)}.` : 'Shorts deadline cleared.' });
   }
   if (req.body?.key === 'jersey_cut_choice_on') {
     setSetting('jersey_cut_choice_on', req.body.on ? '1' : '');
@@ -30164,6 +30367,91 @@ app.post('/admin/season/jerseys/lock', requireAuth, express.json(), (req, res) =
   res.json({ ok: true, message: 'Locked. Jerseys can’t change now.' });
 });
 
+// ── Admin: the shorts order (2026-12-18) ─────────────────────────────────────────────────
+// Asking for shorts: bell, then an email whose link works without signing in (the jersey's own
+// token, renewed until a week past the shorts deadline). The first ask is kept; later ones are
+// reminders. → '' when sent, else why not.
+function sendShortsAsk(signup) {
+  const reg = getRegistration(signup.reg_id);
+  if (!reg) return 'No registration.';
+  const ph = shortsPhaseFor(signup);
+  if (ph.locked) return 'The shorts order is already in.';
+  if (!ph.on) return 'Open the shorts first.';
+  if (!ph.eligible) return 'Their jersey isn’t in yet.';
+  const deadline = shortsDeadline();
+  const exp = deadline ? Date.parse(`${deadline}T23:59:59+08:00`) + 7 * 86400000 : Date.now() + 60 * 86400000;
+  const token = signup.jersey_request_token && signup.jersey_request_token_exp > Date.now() ? signup.jersey_request_token : randomBytes(32).toString('hex');
+  renewJerseyToken(signup.id, token, Math.max(exp, signup.jersey_request_token_exp || 0, Date.now() + 3 * 86400000));
+  const reminder = !!signup.shorts_first_asked_at;
+  markShortsAsked(signup.id);
+  const by = deadline ? ` by ${jerseyDayLabel(deadline)}` : '';
+  const price = shortsPrice('L', shortsPricing());
+  const title = reminder ? `Reminder: pick your shorts${by}` : `The shorts are in: pick yours${by}`;
+  const body = `Shorts are ${signupPeso(price)}, and pockets and your number on the leg are free. Or tap No shorts.`;
+  if (reg.player_id) createNotification({ playerId: reg.player_id, type: 'jersey_shorts', title, body, link: '/shorts' });
+  if (reg.email) sendMail({ to: reg.email, ref: signup.id, ...leagueNudgeEmail({
+    name: reg.full_name, subject: title, heading: reminder ? 'Your shorts still need you, {name}' : 'The shorts are in, {name}', label: `Season ${signup.season}`,
+    lines: ['Your jersey is already ordered. The shorts are their own order.', body, 'This link works without signing in.'],
+    cta: 'Pick my shorts', url: `${liveUrl()}/shorts?token=${token}`,
+  }), kind: 'jersey_shorts' }).catch(e => console.error('[shorts ask] email failed:', e.message));
+  return '';
+}
+app.post('/admin/season-signups/:id/shorts-ask', requireAuth, express.json(), (req, res) => {
+  const signup = getSeasonSignupById(req.params.id);
+  if (!signup) return res.status(404).json({ error: 'Sign-up not found.' });
+  const why = sendShortsAsk(signup);
+  if (why) return res.status(400).json({ error: why });
+  res.json({ ok: true, message: `Asked ${displayPlayerName(getRegistration(signup.reg_id)?.full_name || '') || 'them'}.` });
+});
+// Everyone with a jersey in who hasn't answered yet (the first ask, or a reminder).
+app.post('/admin/season/jerseys/shorts-ask-all', requireAuth, express.json(), (req, res) => {
+  const season = getSetting('signup_target_season', '');
+  if (shortsLocked(season)) return res.status(400).json({ error: 'The shorts order is already in.' });
+  if (!jerseyShortsOn()) return res.status(400).json({ error: 'Open the shorts first.' });
+  let n = 0;
+  for (const s of getSeasonSignups(season)) {
+    if (!shortsPhaseFor(s).due) continue;
+    if (!sendShortsAsk(getSeasonSignupById(s.id))) n++;
+  }
+  res.json({ ok: true, message: n ? `Asked ${n} player${n === 1 ? '' : 's'}.` : 'Everyone has answered.' });
+});
+// An admin filling in or fixing a player's shorts: the player's rules without the size tick,
+// recorded as the admin's change, and the player gets a bell saying what changed.
+app.post('/admin/season-signups/:id/shorts-details', requireAuth, express.json(), (req, res) => {
+  const signup = getSeasonSignupById(req.params.id);
+  if (!signup) return res.status(404).json({ error: 'Sign-up not found.' });
+  const actor = currentAdminActor(req).name;
+  const r = saveShortsRequest(signup, req.body || {}, { by: `admin:${actor}` });
+  if (r.error) return res.status(400).json({ error: r.error });
+  const after = getSeasonSignupById(signup.id);
+  const playerId = getRegistration(signup.reg_id)?.player_id;
+  const what = shortsLabel({ size: after.jersey_shorts, pockets: !!after.pockets, number: !!after.shorts_number, jerseyNumber: normalizeJerseyNumber(after.jersey_number) });
+  if (playerId) createNotification({ playerId, type: 'jersey_shorts', title: 'An admin updated your shorts',
+    body: `${what}.${r.diff ? ` ${r.diff > 0 ? `${signupPeso(r.diff)} added to` : `${signupPeso(-r.diff)} taken off`} your balance.` : ''}`, link: '/shorts' });
+  res.json({ ok: true, message: `Saved${r.diff ? `: shorts ${r.diff > 0 ? '+' : '−'}${signupPeso(Math.abs(r.diff))}` : ''}.` });
+});
+// Lock: the shorts order went in. Anyone who hasn't answered gets no shorts and isn't charged.
+app.post('/admin/season/jerseys/shorts-lock', requireAuth, express.json(), (req, res) => {
+  const season = getSetting('signup_target_season', '');
+  if (!season) return res.status(400).json({ error: 'No season.' });
+  if (req.body?.on === false) { setSetting('jersey_shorts_locked_season', ''); return res.json({ ok: true, message: 'Unlocked. Players can change their shorts again.' }); }
+  setSetting('jersey_shorts_locked_season', String(season));
+  res.json({ ok: true, message: 'Locked. Shorts can’t change now.' });
+});
+// The shorts order for the printer: everyone who picked shorts, by team then name.
+app.get('/admin/season/jerseys/export-shorts', requireAuth, (req, res) => {
+  const season = req.query.season || getSetting('signup_target_season', '');
+  if (!season) return res.status(400).send('No active season.');
+  const rows = [['Team', 'Player', 'Number', 'Shorts size', 'Pockets', 'Number on the leg', 'Last change']];
+  for (const r of jerseyAdminRows(season).filter(r => r.shorts.answered && r.shorts.size).sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name))) {
+    rows.push([r.team, r.name, r.number, r.shorts.size, r.shorts.pockets ? 'Yes' : 'No', r.shorts.number ? (r.number ? `#${r.number}` : 'Yes') : 'No',
+      r.shorts.updatedAt ? manilaFormat(r.shorts.updatedAt, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '']);
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="shorts-season-${season}.csv"`);
+  res.send(rows.map(r => r.map(csvCell).join(',')).join('\r\n'));
+});
+
 // The order for the printer: everyone on a team, by team then name. Shorts columns only while
 // shorts are on.
 function csvCell(v) {
@@ -30173,9 +30461,10 @@ function csvCell(v) {
 app.get('/admin/season/teams/export-jerseys', requireAuth, (req, res) => {
   const season = req.query.season || getSetting('signup_target_season', '');
   if (!season) return res.status(400).send('No active season.');
-  const shorts = jerseyShortsOn();
+  // Tops only: the shorts have their own order (/admin/season/jerseys/export-shorts).
+  const shorts = false;
   const { seasonTeams, rosterRows, liveTeams, allHeads } = resolveMyTeamContext(season);
-  const rows = [['Team', 'Player', 'Back name', 'Number', 'Top size', 'Cut', ...(shorts ? ['Shorts size', 'Pockets', 'Shorts notes'] : []), 'Status', 'Last change']];
+  const rows = [['Team', 'Player', 'Back name', 'Number', 'Top size', 'Cut', 'Status', 'Last change']];
   seasonTeams.forEach(team => {
     buildTeamRosterView(team, rosterRows, liveTeams, allHeads).sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
       rows.push([

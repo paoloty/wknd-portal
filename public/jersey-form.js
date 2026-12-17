@@ -87,7 +87,52 @@
     }, true);
     update();
   }
-  window.wkndJerseyInit = function () { document.querySelectorAll('form[data-jf]').forEach(bind); };
+  // The shorts form (views/shorts-form.js, 2026-12-18): the drawing's pockets and number follow
+  // the switches, the price follows the size (and, once charged, says what changes), the button
+  // says what's missing. "No shorts for me" sends without the checks; removing paid-for shorts asks
+  // first. The server checks everything again (server.js saveShortsRequest).
+  function bindShorts(form) {
+    if (!form || form._sf) return;
+    form._sf = true;
+    var q = function (s) { return form.querySelector(s); };
+    var n = function (a) { return Number(form.getAttribute(a)) || 0; };
+    var svg = q('[data-sa]'), go = q('[data-sf-go]'), none = q('[data-sf-none]');
+    var pk = q('[data-sf-pockets]'), num = q('[data-sf-number]'), ok = form.querySelector('input[name="size_ok"]');
+    var priceEl = q('[data-sf-price]'), lineEl = q('[data-sf-line]'), diffEl = q('[data-sf-diff]'), okText = q('[data-sf-sizeok]');
+    var editing = form.getAttribute('data-editing') === '1';
+    var size = function () { var i = form.querySelector('input[name="shorts_size"]:checked'); return i ? i.value : ''; };
+    var priceOf = function (s) { if (!s) return 0; var i = BIG.indexOf(s); return n('data-base') + (i < 0 ? 0 : (i + 1) * n('data-step')); };
+    function update() {
+      var s = size(), price = priceOf(s);
+      if (svg) {
+        var g = svg.querySelector('[data-sa-pockets]'), t = svg.querySelector('[data-sa-num]');
+        if (g) { if (pk && pk.checked) g.removeAttribute('display'); else g.setAttribute('display', 'none'); }
+        if (t) { if (num && num.checked && t.textContent) t.removeAttribute('display'); else t.setAttribute('display', 'none'); }
+      }
+      if (priceEl) priceEl.textContent = s ? peso(price) : '₱—';
+      if (lineEl) lineEl.textContent = s ? 'Shorts · ' + s : 'Shorts';
+      if (okText) okText.textContent = s ? s + ' is my shorts size' : 'This is my shorts size';
+      var charged = n('data-charged'), d = charged && s ? price - charged : 0;
+      if (diffEl) { diffEl.hidden = !d; if (d) diffEl.textContent = d > 0 ? 'This adds ' + peso(d) + ' to your balance.' : 'This takes ' + peso(-d) + ' off your balance.'; }
+      if (go) go.textContent = !s ? 'Pick your size' : ok && !ok.checked ? 'Tick that ' + s + ' is your size' : (editing ? 'Save shorts · ' : 'Add shorts · ') + peso(price);
+    }
+    form.addEventListener('change', function (e) {
+      if (e.target.name === 'shorts_size' && ok && e.isTrusted) ok.checked = false;
+      update();
+    });
+    form.addEventListener('submit', function (e) {
+      var by = e.submitter;
+      if (by && by === none) {
+        var ask = none.getAttribute('data-ask');
+        if (ask && !window.confirm(ask)) { e.preventDefault(); e.stopImmediatePropagation(); }
+        return;
+      }
+      var bad = !size() ? form.querySelector('input[name="shorts_size"]') : ok && !ok.checked ? ok : null;
+      if (bad) { e.preventDefault(); e.stopImmediatePropagation(); update(); bad.focus(); }
+    }, true);
+    update();
+  }
+  window.wkndJerseyInit = function () { document.querySelectorAll('form[data-jf]:not([data-sf])').forEach(bind); document.querySelectorAll('form[data-sf]').forEach(bindShorts); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.wkndJerseyInit);
   else window.wkndJerseyInit();
 })();

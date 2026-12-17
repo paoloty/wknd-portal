@@ -88,7 +88,7 @@ function coachCard(c) {
   </section>
   <p class="foot-note">Written by the coach AI from your career stats. Only you see it.</p>`;
 }
-export function appMePage({ me, positions, todos = [], nowIsTodo = false, scoring = null, now = null, week = [], doing = null, recent = [], feedAdmin = false, conduct = null, jersey = null, payments = null, coach = null, polls = null, money = null, waitlist = null, gameFace = '' }) {
+export function appMePage({ me, positions, todos = [], nowIsTodo = false, scoring = null, now = null, week = [], doing = null, recent = [], feedAdmin = false, conduct = null, jersey = null, shorts = null, payments = null, coach = null, polls = null, money = null, waitlist = null, gameFace = '' }) {
   // Given names ("Jose Paolo TY" → "Jose Paolo"); the team in title case.
   const words = String(me.name || '').split(' ').filter(Boolean);
   const first = (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]) || 'there';
@@ -110,6 +110,7 @@ export function appMePage({ me, positions, todos = [], nowIsTodo = false, scorin
   // More: everything else, one row each (Fable nav audit).
   const more = [
     jersey ? `<a class="cell" href="/app/jersey?from=me"><span class="ico${jersey.due ? ' ico--amber' : ''}">${icons.shirt}</span><span class="cell__t">${jersey.due ? 'Confirm your jersey' : esc(`Your jersey · #${jersey.number} ${jersey.name}`)}<small>${esc(jersey.sub)}</small></span>${chev}</a>` : '',
+    shorts ? `<a class="cell" href="/app/shorts?from=me"><span class="ico${shorts.due ? ' ico--amber' : ''}">${icons.shirt}</span><span class="cell__t">${esc(shorts.title)}<small>${esc(shorts.sub)}</small></span>${chev}</a>` : '',
     polls ? `<a class="cell" href="/app/polls"><span class="ico${polls.open ? ' ico--amber' : ''}">${icons.form}</span><span class="cell__t">Polls<small>${polls.open ? `${polls.open} to vote in` : 'Results of the latest polls'}</small></span>${chev}</a>` : '',
     gameFace ? `<a class="cell" href="/app/game-face"><span class="ico">${icons.camera}</span><span class="cell__t">Game Face contest<small>${esc(gameFace)}</small></span>${chev}</a>` : '',
     `<a class="cell" href="/app/compare"><span class="ico">${icons.chart || icons.trophy}</span><span class="cell__t">Compare with a player<small>Your numbers side by side</small></span>${chev}</a>`,

@@ -506,3 +506,20 @@ textarea.sgn-input { resize: vertical; min-height: 88px; line-height: 1.4; }
 .jf-open { display: flex; justify-content: center; gap: 18px; padding: 4px 16px 20px; font-size: 14px; }
 .jf-open a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sgn-muted); text-decoration: none; }
 .sgn--site .jf-pic { max-width: 420px; margin: 0 auto; width: 100%; }
+
+/* ── Shorts form (views/shorts-form.js): the app's /app/shorts and the site's /shorts ── */
+.sf-pic { background: #aab0ba; padding: 3%; }
+.sa, .sa svg { display: block; width: 100%; height: auto; }
+.sa svg { aspect-ratio: 320 / 270; }
+.sf-opts { border-radius: var(--sgn-r); background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+.sf-opt { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 16px; cursor: pointer; }
+.sf-opt + .sf-opt { border-top: 1px solid var(--border); }
+.sf-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.sf-opt__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 600; }
+.sf-opt__t small { font-size: 12px; font-weight: 400; color: var(--sgn-muted); }
+.sf-sw { flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); box-sizing: border-box; transition: background .15s; }
+.sf-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.sf-opt input:checked + .sf-sw { background: var(--amber); border-color: var(--amber); }
+.sf-opt input:checked + .sf-sw::after { transform: translateX(18px); }
+.sf-opt input:focus-visible + .sf-sw { outline: 2px solid var(--amber); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sf-sw, .sf-sw::after { transition: none; } }
