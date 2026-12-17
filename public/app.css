@@ -3868,13 +3868,16 @@ html:has(.sp-take) body { overflow: hidden; }
 .nwf__row { display: flex; gap: 12px; overflow-x: auto; padding: 2px 18px 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .nwf__row::-webkit-scrollbar { display: none; }
 .nwf__b { flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text); }
-.nwf__ring { position: relative; width: 68px; height: 68px; box-sizing: border-box; border-radius: 50%; padding: 3px; background: var(--amber); display: flex; align-items: center; justify-content: center; }
+.nwf__ring { --a: 100%; position: relative; width: 68px; height: 68px; box-sizing: border-box; border-radius: 50%; padding: 3px; display: flex; align-items: center; justify-content: center;
+  background: conic-gradient(from 180deg, color-mix(in srgb, var(--c0) var(--a), transparent) 0 50%, color-mix(in srgb, var(--c1) var(--a), transparent) 0 100%);
+  box-shadow: 0 0 14px -2px color-mix(in srgb, var(--c1) 75%, transparent); }
+/* Moved team: left half the old team, right half the new, each glowing on its side. */
+.nwf__ring--moved { box-shadow: -6px 0 14px -4px color-mix(in srgb, var(--c0) 75%, transparent), 6px 0 14px -4px color-mix(in srgb, var(--c1) 75%, transparent); }
 .nwf__ring img { width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--bg); object-fit: cover; background: var(--surface-2); }
-.nwf__dot { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--c, var(--subtle)); border: 2px solid var(--bg); }
 .nwf__name { max-width: 68px; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nwf__b.is-seen .nwf__ring { background: var(--hair); }
+.nwf__b.is-seen .nwf__ring { --a: 32%; box-shadow: none; }
 .nwf__b.is-seen .nwf__name { color: var(--muted); }
-.nwf__b--add .nwf__ring { background: none; border: 2px dashed color-mix(in srgb, var(--text) 24%, transparent); color: var(--muted); }
+.nwf__b--add .nwf__ring { background: none; box-shadow: none; border: 2px dashed color-mix(in srgb, var(--text) 24%, transparent); color: var(--muted); }
 .nwf__b--add .nwf__ring svg { width: 26px; height: 26px; }
 .nwf__plus { position: absolute; right: -1px; bottom: -1px; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; background: var(--amber); color: #111; border: 2px solid var(--bg); display: flex; align-items: center; justify-content: center; }
 .nwf__plus svg { width: 12px !important; height: 12px !important; }
@@ -3907,6 +3910,7 @@ html.nwf-lock { overflow: hidden; }
 .nwf-s__new { background: rgba(245,147,50,.16); color: #f59332; font: 600 11px/1 var(--font-num); letter-spacing: .1em; text-transform: uppercase; }
 .nwf-s__team { background: #161c29; font-size: 12px; font-weight: 600; }
 .nwf-s__team .dot { width: 8px; height: 8px; }
+.nwf-s__to { display: flex; align-items: center; color: #8a93a4; }
 .nwf-s__name { margin: 2px 0 0; font-size: 26px; font-weight: 600; line-height: 1.15; }
 .nwf-s__pos { margin: -4px 0 0; font-size: 14px; color: #8a93a4; }
 .nwf-s__intro { margin: 0; font-size: 15px; line-height: 1.45; color: #c9ced8; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }

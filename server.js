@@ -6338,7 +6338,7 @@ import { appConductPage, appSuspendedBar } from './views/app/conduct.js';
 import { myConductPage, suspendedBar } from './views/my-conduct.js';
 import { appPollTakeover, appPollsPage } from './views/app/poll.js';
 import { newFacesBar } from './views/app/new-faces.js';
-import { addNewFaceWelcome, getNewFaceWelcomesFrom, countNewFaceWelcomes } from './lib/portal-db.js';
+import { addNewFaceWelcome, getNewFaceWelcomesFrom, countNewFaceWelcomes, getLastTeamsBefore } from './lib/portal-db.js';
 import { appJerseyPage, appJerseyBar, appJerseyCard } from './views/app/jersey.js';
 import { appIntroPage } from './views/app/intro.js';
 import { appComparePage, appComparePickPage } from './views/app/compare.js';
@@ -6898,8 +6898,8 @@ const sendTab = (res, me, opts) => sendApp(res, { ...opts, body: (opts.bare || !
 const closeLabel = ms => manilaFormat(ms, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 // ── New faces: Home's stories bar (mockup claude.ai/artifact/FTHLgWh45251xVPWDLNWhM, A) ──
-// First-season players: active, on a team, with a photo, and no games in an earlier season
-// (the /players Rookie rule). On from team reveal until NEW_FACES_DAYS after the season's first
+// First-season players (no games in an earlier season, the /players Rookie rule) and players
+// who moved team (their last season's team isn't this one): active, on a team, with a photo. On from team reveal until NEW_FACES_DAYS after the season's first
 // game; new_faces_enabled switches it off. Team reveal: once the next season's roster is
 // published (season_roster_published = signup_target_season, before Start Season) the bar shows
 // that roster's first-timers on their new teams; after Start Season, the live teams. Faces only
@@ -6931,15 +6931,24 @@ function newFacesData() {
   let val = null;
   if (members.length) {
     const before = new Set(getPlayerSeasonTotalsLite().filter(r => Number(r.season) < season).map(r => r.player_id));
+    // Moved: played before, and their last season's team (most games) isn't this one. By name,
+    // since a season's draft teams and the live teams are separate rows.
+    const lastTeam = getLastTeamsBefore(season), liveTeams = new Map(getAllTeams().map(t => [t.id, t]));
+    const norm = n => String(n || '').trim().toUpperCase();
     const posOf = p => { try { return JSON.parse(p.positions || '[]'); } catch { return []; } };
-    const fresh = members.filter(m => !before.has(m.p.id));
-    const faces = fresh.filter(m => m.p.picture_url).map(({ p, t }) => {
+    const fresh = members.map(m => {
+      if (!before.has(m.p.id)) return { ...m, kind: 'new' };
+      const was = liveTeams.get(lastTeam.get(m.p.id));
+      return was && norm(was.name) !== norm(m.t.name) ? { ...m, kind: 'moved', was } : null;
+    }).filter(Boolean);
+    const faces = fresh.filter(m => m.p.picture_url).map(({ p, t, kind, was }) => {
       const full = displayPlayerName(p.name || '');
       const first = p.first_name || full.split(' ')[0] || '', last = String(p.last_name || full.split(' ').slice(1).join(' ')).toUpperCase();
-      return { pid: p.id, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
+      return { pid: p.id, kind, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
+        from: was ? { team: was.name, ring: was.color || teamColor(was.name) } : null,
         positions: posOf(p).slice(0, 3).join(' · '), intro: String(p.writeup || '').trim(),
         thumb: playerPhotoUrl(p.id, 192), photo: playerPhotoUrl(p.id) };
-    }).sort((a, b) => a.teamOrder - b.teamOrder || a.first.localeCompare(b.first));
+    }).sort((a, b) => a.teamOrder - b.teamOrder || (a.kind === b.kind ? 0 : a.kind === 'new' ? -1 : 1) || a.first.localeCompare(b.first));
     // Who's new but has no photo yet: they see an "Add photo" bubble instead of their own face.
     const noPhoto = new Set(fresh.filter(m => !m.p.picture_url).map(m => m.p.id));
     if (faces.length || noPhoto.size) val = { season: String(season), faces, noPhoto };
@@ -6967,8 +6976,8 @@ app.post('/new-faces/:pid/welcome', express.json(), (req, res) => {
   if (addNewFaceWelcome(nf.season, face.pid, from)) {
     const by = getPlayerById(from), name = displayPlayerName(by?.name || '').split(' ')[0] || 'Someone';
     const n = countNewFaceWelcomes(nf.season, face.pid), link = `/players/${face.pid}`;
-    const title = n > 1 ? `${name} and ${n - 1} other${n > 2 ? 's' : ''} welcomed you` : `${name} welcomed you to WKND Basketball`;
-    const body = `Your first season. Say hi on game day.`;
+    const title = n > 1 ? `${name} and ${n - 1} other${n > 2 ? 's' : ''} welcomed you` : face.kind === 'moved' ? `${name} welcomed you to ${face.team}` : `${name} welcomed you to WKND Basketball`;
+    const body = face.kind === 'moved' ? `New team this season. Say hi on game day.` : `Your first season. Say hi on game day.`;
     const open = findUnreadNotification(face.pid, 'welcome_reaction', link);
     if (open) refreshNotification(open.id, { title, body, actorId: from });
     else createNotification({ playerId: face.pid, type: 'welcome_reaction', title, body, link, actorId: from });
@@ -14501,7 +14510,7 @@ app.get('/admin/site', requireAuth, (req, res) => {
     { type: 'toggle', key: 'game_ratings_enabled', value: flag('game_ratings_enabled'), label: 'Rate your game', sub: `After each Papawis run and league game, players rate the court and the players they played with: "Would you play with them again?" plus tags. Bell for everyone who played. See Ratings in this menu.` },
     { type: 'toggle', key: 'game_rate_email_enabled', value: flag('game_rate_email_enabled', '1'), label: 'Rate your game email', sub: 'One email per game with one-tap links (inside the Papawis tab email for players who owe). Players can unsubscribe from just this email.' },
     { type: 'text', key: 'game_rate_court_reask_days', value: getSetting('game_rate_court_reask_days', '30'), placeholder: '30', label: 'Ask about a court again after (days)', sub: 'A player who rated a court is not asked about it again until this many days later.' },
-    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players with a photo, from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
+    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players and players who moved team (with a photo), from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
     { type: 'toggle', key: 'reg_open', value: flag('reg_open'), label: 'Join banner', sub: 'The "Join the community" registration band for logged-out visitors: on the homepage and as a small banner on other pages.' },
   ], { title: 'Site-wide' }) + settingsPanel([
     { type: 'toggle', key: 'mega_menu_enabled', value: flag('mega_menu_enabled'), label: 'Mega menu', sub: 'Desktop header: Stats and Awards open as full-width panels instead of small dropdowns. Phones always use the side drawer.' },
