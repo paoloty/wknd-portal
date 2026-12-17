@@ -6899,11 +6899,12 @@ const closeLabel = ms => manilaFormat(ms, { weekday: 'short', hour: 'numeric', m
 
 // ── New faces: Home's stories bar (mockup claude.ai/artifact/FTHLgWh45251xVPWDLNWhM, A) ──
 // First-season players (no games in an earlier season, the /players Rookie rule) and players
-// who moved team (their last season's team isn't this one): active, on a team, with a photo. On from team reveal until NEW_FACES_DAYS after the season's first
-// game; new_faces_enabled switches it off. Team reveal: once the next season's roster is
-// published (season_roster_published = signup_target_season, before Start Season) the bar shows
-// that roster's first-timers on their new teams; after Start Season, the live teams. Faces only
-// from players' own photos, never sign-up game faces (those stay private). Memoised a minute.
+// who moved team (their last season's team isn't this one): active, on a team. On from team
+// reveal until NEW_FACES_DAYS after the season's first game; new_faces_enabled switches it off.
+// Team reveal: once the next season's roster is published (season_roster_published =
+// signup_target_season, before Start Season) the bar uses that roster; after Start Season, the
+// live teams. Faces are players' own photos (their jersey when they have none), never sign-up
+// game faces (those stay private). Memoised a minute.
 const NEW_FACES_DAYS = 21;
 const newFacesOn = () => getSetting('new_faces_enabled', '1') !== '0';
 let newFacesMemo = { at: 0, val: null };
@@ -6941,7 +6942,8 @@ function newFacesData() {
       const was = liveTeams.get(lastTeam.get(m.p.id));
       return was && norm(was.name) !== norm(m.t.name) ? { ...m, kind: 'moved', was } : null;
     }).filter(Boolean);
-    const faces = fresh.filter(m => m.p.picture_url).map(({ p, t, kind, was }) => {
+    // Everyone, photo or not: without one the photo route draws their jersey (number, team).
+    const faces = fresh.map(({ p, t, kind, was }) => {
       const full = displayPlayerName(p.name || '');
       const first = p.first_name || full.split(' ')[0] || '', last = String(p.last_name || full.split(' ').slice(1).join(' ')).toUpperCase();
       return { pid: p.id, kind, first, last, team: t.name, ring: t.color || teamColor(t.name), teamOrder: t.sort_order ?? 0,
@@ -6949,7 +6951,7 @@ function newFacesData() {
         positions: posOf(p).slice(0, 3).join(' · '), intro: String(p.writeup || '').trim(),
         thumb: playerPhotoUrl(p.id, 192), photo: playerPhotoUrl(p.id) };
     }).sort((a, b) => a.teamOrder - b.teamOrder || (a.kind === b.kind ? 0 : a.kind === 'new' ? -1 : 1) || a.first.localeCompare(b.first));
-    // Who's new but has no photo yet: they see an "Add photo" bubble instead of their own face.
+    // Who's in without a photo: they also get an "Add photo" bubble first, as a nudge.
     const noPhoto = new Set(fresh.filter(m => !m.p.picture_url).map(m => m.p.id));
     if (faces.length || noPhoto.size) val = { season: String(season), faces, noPhoto };
   }
@@ -14510,7 +14512,7 @@ app.get('/admin/site', requireAuth, (req, res) => {
     { type: 'toggle', key: 'game_ratings_enabled', value: flag('game_ratings_enabled'), label: 'Rate your game', sub: `After each Papawis run and league game, players rate the court and the players they played with: "Would you play with them again?" plus tags. Bell for everyone who played. See Ratings in this menu.` },
     { type: 'toggle', key: 'game_rate_email_enabled', value: flag('game_rate_email_enabled', '1'), label: 'Rate your game email', sub: 'One email per game with one-tap links (inside the Papawis tab email for players who owe). Players can unsubscribe from just this email.' },
     { type: 'text', key: 'game_rate_court_reask_days', value: getSetting('game_rate_court_reask_days', '30'), placeholder: '30', label: 'Ask about a court again after (days)', sub: 'A player who rated a court is not asked about it again until this many days later.' },
-    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players and players who moved team (with a photo), from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
+    { type: 'toggle', key: 'new_faces_enabled', value: flag('new_faces_enabled', '1'), label: 'App: New faces', sub: `The stories bar on the app's Home: first-season players and players who moved team (their jersey stands in without a photo), from team reveal (roster published) until ${NEW_FACES_DAYS} days after the season's first game. Players can tap Welcome on each one.` },
     { type: 'toggle', key: 'reg_open', value: flag('reg_open'), label: 'Join banner', sub: 'The "Join the community" registration band for logged-out visitors: on the homepage and as a small banner on other pages.' },
   ], { title: 'Site-wide' }) + settingsPanel([
     { type: 'toggle', key: 'mega_menu_enabled', value: flag('mega_menu_enabled'), label: 'Mega menu', sub: 'Desktop header: Stats and Awards open as full-width panels instead of small dropdowns. Phones always use the side drawer.' },
