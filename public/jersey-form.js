@@ -25,7 +25,9 @@
     form._jf = true;
     var q = function (s) { return form.querySelector(s); };
     var nameIn = q('[data-jf-name]'), numIn = q('[data-jf-num]'), go = q('[data-jf-go]'), clashEl = q('[data-jf-clash]');
-    var svg = q('[data-jb]'), keep = q('[data-jf-keep]'), priceEl = q('[data-jf-price]'), diffEl = q('[data-jf-diff]'), sizeOk = q('[data-jf-sizeok]');
+    var svg = q('[data-jb]'), keep = q('[data-jf-keep]'), priceEl = q('[data-jf-price]'), lineEl = q('[data-jf-line]'), diffEl = q('[data-jf-diff]'), sizeOk = q('[data-jf-sizeok]');
+    var saveWord = form.getAttribute('data-editing') === '1' ? 'Save #' : 'Confirm #';
+    var noCut = !!q('input[type="hidden"][name="jersey_cut"]');
     var taken = []; try { taken = JSON.parse(form.getAttribute('data-taken') || '[]'); } catch (e) {}
     var n = function (a) { return Number(form.getAttribute(a)) || 0; };
     var checkedVal = function (name) { var i = form.querySelector('input[name="' + name + '"]:checked') || form.querySelector('input[type="hidden"][name="' + name + '"]'); return i ? i.value : ''; };
@@ -53,8 +55,9 @@
       if (keep) keep.hidden = !!raw;
       var top = checkedVal('jersey_top'), cut = checkedVal('jersey_cut');
       var i = BIG.indexOf(top), price = top ? n('data-top') + (i < 0 ? 0 : (i + 1) * n('data-step')) + (cut === 'nba' ? n('data-cut') : 0) : 0;
-      if (priceEl) priceEl.textContent = peso(price);
-      if (sizeOk) sizeOk.textContent = top ? top + ', ' + (cut === 'nba' ? 'NBA' : 'regular') + ' cut, is my size' : 'This is my size';
+      if (priceEl) priceEl.textContent = top ? peso(price) : '₱—';
+      if (lineEl) lineEl.textContent = top ? 'Jersey · ' + top : 'Jersey';
+      if (sizeOk) sizeOk.textContent = !top ? (noCut ? 'This is my top size' : 'This is my size') : noCut ? top + ' is my top size' : top + ', ' + (cut === 'nba' ? 'NBA' : 'regular') + ' cut, is my size';
       var charged = n('data-charged'), first = n('data-first');
       if (diffEl) {
         var d = charged && top ? price - charged : 0;
@@ -62,7 +65,7 @@
         if (d) diffEl.textContent = (d > 0 ? 'This adds ' + peso(d) : 'This takes ' + peso(-d) + ' off') + (first ? '. Your first payment goes from ' + peso(first) + ' to ' + peso(first + d) + '.' : '.');
       }
       var ok = form.querySelector('input[name="size_ok"]');
-      var label = !num ? (raw ? 'Fix the number' : 'Pick a number') : clash ? 'Pick another number' : !name ? 'Add the name' : !top ? 'Pick your size' : ok && !ok.checked ? 'Tick that ' + top + ' is your size' : 'Confirm #' + num + ' ' + name;
+      var label = !num ? (raw ? 'Fix the number' : 'Pick a number') : clash ? 'Pick another number' : !name ? 'Add the name' : !top ? 'Pick your size' : ok && !ok.checked ? 'Tick that ' + top + ' is your size' : saveWord + num + ' ' + name;
       if (go) go.textContent = label;
       draw();
     }
@@ -101,7 +104,7 @@
     var priceEl = q('[data-sf-price]'), lineEl = q('[data-sf-line]'), diffEl = q('[data-sf-diff]'), okText = q('[data-sf-sizeok]');
     var editing = form.getAttribute('data-editing') === '1';
     var size = function () { var i = form.querySelector('input[name="shorts_size"]:checked'); return i ? i.value : ''; };
-    var pkRow = q('[data-sf-pk-row]');
+    var pkRow = q('[data-sf-pk-row]'), numRow = q('[data-sf-num-row]'), baseEl = q('[data-sf-base]');
     var priceOf = function (s) { if (!s) return 0; var i = BIG.indexOf(s); return n('data-base') + (i < 0 ? 0 : (i + 1) * n('data-step')) + (pk && pk.checked ? n('data-pk') : 0); };
     function update() {
       var s = size(), price = priceOf(s);
@@ -111,7 +114,9 @@
         if (t) { if (num && num.checked && t.textContent) t.removeAttribute('display'); else t.setAttribute('display', 'none'); }
       }
       if (priceEl) priceEl.textContent = s ? peso(price) : '₱—';
+      if (baseEl) baseEl.textContent = s ? peso(price - (pk && pk.checked ? n('data-pk') : 0)) : '₱—';
       if (pkRow) pkRow.hidden = !(pk && pk.checked);
+      if (numRow) numRow.hidden = !(num && num.checked);
       if (lineEl) lineEl.textContent = s ? 'Shorts · ' + s : 'Shorts';
       if (okText) okText.textContent = s ? s + ' is my shorts size' : 'This is my shorts size';
       var charged = n('data-charged'), d = charged && s ? price - charged : 0;

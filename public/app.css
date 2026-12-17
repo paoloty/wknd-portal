@@ -3865,8 +3865,8 @@ html:has(.sp-take) body { overflow: hidden; }
 .jf-row__t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jf-row__t small { font-size: 12px; color: var(--muted); }
 .jf-row__go { flex: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--amber-text); font-size: 14px; font-weight: 600; line-height: 1; }
-/* The jersey form's button stays above the tab bar. */
-.app .jf .sgn-actions, .app .jf-done + .sgn-actions { bottom: calc(var(--tabbar-h) + var(--safe-b)); }
+/* The jersey and shorts forms' button stays above the tab bar (which already clears the safe area). */
+.app .jf .sgn-actions { bottom: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: 12px; }
 
 /* ════ New faces (views/app/new-faces.js): Home's stories bar + full-screen viewer ════ */
 .nwf { padding-bottom: 6px; }

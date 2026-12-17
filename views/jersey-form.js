@@ -33,14 +33,16 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
   const keep = held && !d.jersey_number && !takenList.some(t => t.number === held) ? held : '';
   const lede = gate
     ? `<div class="jf-intro"><div class="sgn-head"><h1>Confirm your jersey first</h1></div><p class="sgn-hint">Jerseys are ordered after ${esc(deadline || 'the deadline')}. The rest of the app opens again once yours is in.</p></div>`
-    : `<div class="jf-intro"><div class="sgn-head"><h1>${editing ? 'Change your jersey' : 'Confirm your jersey'}</h1></div><p class="sgn-hint">${team ? `You’re on <b>${esc(team)}</b>. ` : ''}${deadline ? `By <b>${esc(deadline)}</b>, so it’s on the order.` : 'So it’s on the order.'}</p></div>`;
+    : `<div class="jf-intro"><div class="sgn-head"><h1>${editing ? 'Change your jersey' : 'Confirm your jersey'}</h1></div><p class="sgn-hint">${editing ? (deadline ? `You can change it until <b>${esc(deadline)}</b>.` : 'You can change it until jerseys are ordered.') : `${team ? `You’re on <b>${esc(team)}</b>. ` : ''}${deadline ? `By <b>${esc(deadline)}</b>, so it’s on the order.` : 'So it’s on the order.'}`}</p></div>`;
   const costLine = charged
     ? `<span data-jf-cost-note>Part of your ${firstPay ? `${peso(firstPay.amount)} first payment, due ${esc(firstPay.dueLabel || '')}` : 'season payments'}.</span>`
     : '<span>Part of your first payment.</span>';
-  const label = !d.jersey_number ? 'Pick a number' : !d.jersey_name ? 'Add the name' : `Confirm #${esc(d.jersey_number)} ${esc(d.jersey_name)}`;
+  const noCut = pricing.cutChoice === false;
+  const okText = !top ? `This is my ${noCut ? 'top ' : ''}size` : noCut ? `${esc(top)} is my top size` : `${esc(top)}, ${cut === 'nba' ? 'NBA' : 'regular'} cut, is my size`;
+  const label = !d.jersey_number ? 'Pick a number' : !d.jersey_name ? 'Add the name' : `${editing ? 'Save' : 'Confirm'} #${esc(d.jersey_number)} ${esc(d.jersey_name)}`;
   return `<form class="jf" method="post" action="${esc(action)}" data-busy data-jf novalidate
     data-taken="${esc(JSON.stringify(takenList))}" data-top="${Number(pricing.topPrice) || 0}" data-step="${Number(pricing.surchargeStep) || 0}" data-cut="${Number(pricing.cutPrice) || 0}"
-    data-charged="${Number(charged) || 0}" data-first="${firstPay ? Number(firstPay.amount) || 0 : 0}">
+    data-charged="${Number(charged) || 0}" data-editing="${editing ? 1 : 0}" data-first="${firstPay ? Number(firstPay.amount) || 0 : 0}">
   ${token ? `<input type="hidden" name="token" value="${esc(token)}">` : ''}${hidden}
   <div class="sgn-body">
     ${lede}
@@ -63,13 +65,13 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
       <div class="sgn-sz">${SIZES.map(s => `<label class="sgn-s"><input type="radio" name="jersey_top" value="${s}"${checked(top === s)}><span><b>${s}</b><small>${SIZE_CHART.top[s][0]} / ${SIZE_CHART.top[s][1]}</small></span></label>`).join('')}</div>
       ${err('jersey_top')}
       ${pricing.cutChoice === false ? '<input type="hidden" name="jersey_cut" value="nba">' : `<div class="sgn-cut">${[['', 'Regular cut'], ['nba', 'NBA cut']].map(([v, l]) => `<label><input type="radio" name="jersey_cut" value="${v}"${checked(cut === v)}><span><b>${l}</b><small>${v === 'nba' ? `+${peso(pricing.cutPrice)}` : 'Included'}</small></span></label>`).join('')}</div>`}
-      <p class="sgn-axis">${pricing.cutChoice === false ? 'Every top is NBA cut. ' : ''}${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} per size.` : ''}</p>
+      <p class="sgn-axis">${pricing.cutChoice === false ? 'Every top is NBA cut. ' : ''}${Number(pricing.surchargeStep) ? `Sizes past XL add ${peso(pricing.surchargeStep)} a size.` : ''}</p>
     </section>
     <div class="jf-confirm">
-      <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-jf-sizeok>${top ? `${esc(top)}, ${cut === 'nba' ? 'NBA' : 'regular'} cut, is my size` : 'This is my size'}</span></label>
+      <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-jf-sizeok>${okText}</span></label>
       ${err('size_ok')}
       <div class="sgn-card jf-cost" aria-live="polite">
-        <div class="jf-cost__row"><span>Jersey</span><b class="sgn-num" data-jf-price>${peso(price)}</b></div>
+        <div class="jf-cost__row jf-cost__total"><span data-jf-line>${top ? `Jersey · ${esc(top)}` : 'Jersey'}</span><b class="sgn-num" data-jf-price>${top ? peso(price) : '₱—'}</b></div>
         <p class="sgn-msg sgn-msg--warn" data-jf-diff hidden></p>
         <p class="jf-cost__note">${costLine}</p>
       </div>
@@ -83,18 +85,18 @@ export function jerseyForm({ action, token = '', team = '', teamKey = '', d = {}
 // changeHref: '' when it can't change (locked). payHref: where the first payment is paid.
 export function jerseyDone({ team = '', teamKey = '', d = {}, price = 0, firstPay = null, payHref = '', changeHref = '', deadline = '', locked = false, updatedLabel = '' }) {
   const tag = `#${esc(d.jersey_number)} ${esc(d.jersey_name)}`;
-  return `<div class="sgn-body jf-done">
-    <div class="sgn-head"><h1>${locked ? 'Your jersey is ordered' : 'Jersey confirmed'}</h1></div>
+  const hint = locked ? 'It’s on the order now, so it can’t change. Message an admin if something’s wrong.'
+    : `${deadline ? `You can change it until <b>${esc(deadline)}</b>.` : 'You can change it until jerseys are ordered.'}`;
+  return `<div class="jf jf--done"><div class="sgn-body">
+    <div class="jf-intro"><div class="sgn-head"><h1>${locked ? 'Your jersey is ordered' : 'Jersey confirmed'}</h1></div><p class="sgn-hint">${hint}</p></div>
     <div class="jf-pic">${jerseyBack({ team: teamKey || team, name: d.jersey_name, number: d.jersey_number, crop: true })}</div>
     <div class="sgn-card jf-sum">
       <div class="jf-sum__row"><span>Back</span><b>${tag}</b></div>
       <div class="jf-sum__row"><span>Top</span><b>${esc(d.jersey_top)} · ${cutLabel(d.jersey_cut)}</b></div>
-      <div class="jf-sum__row"><span>Jersey</span><b class="sgn-num">${peso(price)}</b></div>
+      <div class="jf-sum__row jf-sum__total"><span>Jersey</span><b class="sgn-num">${peso(price)}</b></div>
       ${updatedLabel ? `<p class="jf-cost__note">${esc(updatedLabel)}</p>` : ''}
     </div>
-    ${locked ? '<p class="sgn-hint">It’s on the order now, so it can’t change. Message an admin if something’s wrong.</p>'
-      : `<p class="sgn-hint">${deadline ? `You can change it until ${esc(deadline)}.` : 'You can change it until jerseys are ordered.'} Shorts come later.</p>`}
     ${firstPay && payHref ? `<a class="sgn-card jf-pay" href="${esc(payHref)}"><span><b>${peso(firstPay.amount)} first payment</b><small>Due ${esc(firstPay.dueLabel || '')} · includes your ${peso(price)} jersey</small></span><span class="jf-pay__go">Pay</span></a>` : ''}
   </div>
-  ${changeHref ? `<div class="sgn-actions"><a class="sgn-ghost" href="${esc(changeHref)}">Change</a></div>` : ''}`;
+  ${changeHref ? `<div class="sgn-actions"><a class="sgn-ghost" href="${esc(changeHref)}">Change my jersey</a></div>` : ''}</div>`;
 }
