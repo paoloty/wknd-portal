@@ -71,18 +71,18 @@ function shortsStatus(sh) {
   if (sh.answered) return sh.size ? badge('Picked', 'green') : badge('No shorts', 'gray');
   return badge('Not answered', 'amber');
 }
-function shortsDrawer(r, sizes) {
+function shortsDrawer(r, sizes, pk = 0) {
   const sh = r.shorts;
   return drawer({
     id: `sedit-${r.signupId}`, eyebrow: `${r.team} · ${r.kind}`, title: r.name,
     bodyHtml: `<form id="sform-${attr(r.signupId)}" data-json-action="/admin/season-signups/${attr(r.signupId)}/shorts-details" data-done="Saved.">
       <div class="aui-fields">
         ${field({ label: 'Shorts size', name: 'shorts_size', id: `ss-${r.signupId}`, type: 'select', value: sh.size || (sh.answered ? '' : sh.signupSize), options: [['', 'No shorts'], ...sizes.map(x => [x, x])], help: !sh.answered && sh.signupSize ? `Sign-up size: ${sh.signupSize}` : '' })}
-        ${field({ label: 'Pockets', name: 'pockets', id: `sp-${r.signupId}`, type: 'select', value: sh.pockets ? '1' : '0', options: [['0', 'No'], ['1', 'Yes (free)']] })}
+        ${field({ label: 'Pockets', name: 'pockets', id: `sp-${r.signupId}`, type: 'select', value: sh.pockets ? '1' : '0', options: [['0', 'No'], ['1', pk ? `Yes (+${peso(pk)})` : 'Yes (free)']] })}
         ${field({ label: 'Number on the leg', name: 'shorts_number', id: `sn-${r.signupId}`, type: 'select', value: sh.number ? '1' : '0', options: [['1', r.number ? `Yes, #${r.number} (free)` : 'Yes (free)'], ['0', 'No number']] })}
         ${field({ label: 'Note for the maker', name: 'shorts_note', id: `snote-${r.signupId}`, type: 'textarea', value: sh.note || '' })}
       </div>
-      <p class="aui-muted ajs-note">Saving counts as their answer, changed by you, and they get a bell. A size change moves their shorts charge; No shorts takes it off.</p>
+      <p class="aui-muted ajs-note">Saving counts as their answer, changed by you, and they get a bell. A size or pockets change moves their shorts charge; No shorts takes it off.</p>
     </form>`,
     footerHtml: `<button type="submit" form="sform-${attr(r.signupId)}" class="aui-btn aui-btn--primary">Save</button>`,
   });
@@ -133,7 +133,7 @@ function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shorts
     ${field({ label: 'Shorts deadline', name: 'shorts_deadline', id: 'f-shorts-deadline', type: 'date', value: shortsDeadline, help: 'Shown to players. The app asks before anything else in the last 2 days.' })}
     <button type="submit" class="aui-btn aui-btn--secondary">Save deadline</button>
   </form>
-  <p class="aui-muted ajs-note">${peso(p.shortPrice)} a pair${Number(p.step) ? `, plus ${peso(p.step)} a size past XL` : ''}. Pockets and the number on the leg are free. The shorts price is the “Jersey shorts” price on <a href="/admin/season#season-details">Season › Details</a>.</p>`;
+  <p class="aui-muted ajs-note">${peso(p.shortPrice)} a pair${Number(p.step) ? `, plus ${peso(p.step)} a size past XL` : ''}${Number(p.pocketsPrice) ? `, pockets +${peso(p.pocketsPrice)}` : ', pockets free'}. The number on the leg is free. The prices are “Jersey shorts” and “Pockets add-on” on <a href="/admin/season#season-details">Season › Details</a>.</p>`;
 
   const views = [
     { key: 'all', label: 'Everyone', test: () => true },
@@ -169,7 +169,7 @@ function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shorts
   ${section({ title: 'Open and deadline', bodyHtml: settings })}
   ${section({ title: 'The order so far', bodyHtml: orderHtml })}
   ${section({ title: 'Players', bodyHtml: grid })}
-  ${list.map(r => shortsDrawer(r, sizes)).join('')}
+  ${list.map(r => shortsDrawer(r, sizes, Number(shortsPrices.pocketsPrice) || 0)).join('')}
   ${DRAWER_JS}`;
 }
 

@@ -32,6 +32,10 @@ test('price: base, plus a step per size past XL; nothing for no shorts', () => {
   assert.equal(shortsPrice('2XL', p), 600);
   assert.equal(shortsPrice('5XL', p), 750);
   assert.equal(shortsPrice('', p), 0);
+  assert.equal(shortsPrice('L', { ...p, pocketsPrice: 100, pockets: true }), 650);
+  assert.equal(shortsPrice('2XL', { ...p, pocketsPrice: 100, pockets: true }), 700);
+  assert.equal(shortsPrice('L', { ...p, pocketsPrice: 100, pockets: false }), 550);
+  assert.equal(shortsPrice('', { ...p, pocketsPrice: 100, pockets: true }), 0);
 });
 
 test('label', () => {

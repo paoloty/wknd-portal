@@ -101,7 +101,8 @@
     var priceEl = q('[data-sf-price]'), lineEl = q('[data-sf-line]'), diffEl = q('[data-sf-diff]'), okText = q('[data-sf-sizeok]');
     var editing = form.getAttribute('data-editing') === '1';
     var size = function () { var i = form.querySelector('input[name="shorts_size"]:checked'); return i ? i.value : ''; };
-    var priceOf = function (s) { if (!s) return 0; var i = BIG.indexOf(s); return n('data-base') + (i < 0 ? 0 : (i + 1) * n('data-step')); };
+    var pkRow = q('[data-sf-pk-row]');
+    var priceOf = function (s) { if (!s) return 0; var i = BIG.indexOf(s); return n('data-base') + (i < 0 ? 0 : (i + 1) * n('data-step')) + (pk && pk.checked ? n('data-pk') : 0); };
     function update() {
       var s = size(), price = priceOf(s);
       if (svg) {
@@ -110,6 +111,7 @@
         if (t) { if (num && num.checked && t.textContent) t.removeAttribute('display'); else t.setAttribute('display', 'none'); }
       }
       if (priceEl) priceEl.textContent = s ? peso(price) : '₱—';
+      if (pkRow) pkRow.hidden = !(pk && pk.checked);
       if (lineEl) lineEl.textContent = s ? 'Shorts · ' + s : 'Shorts';
       if (okText) okText.textContent = s ? s + ' is my shorts size' : 'This is my shorts size';
       var charged = n('data-charged'), d = charged && s ? price - charged : 0;

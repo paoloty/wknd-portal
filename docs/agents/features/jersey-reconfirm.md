@@ -49,7 +49,7 @@ Talpulano's shorts design arrived after the tops were locked, so shorts are thei
 - Who: a confirmed sign-up whose jersey is in (submitted, or tops locked). Reserves and late
   sign-ups included while shorts are open. `shortsPhase()` in `lib/jersey.js`.
 - Form: `views/shorts-form.js` + drawing `views/shorts-art.js` (the garment in its own colours,
-  red number). Size XS–5XL (no None tile), Pockets and Number switches (both free), size tick,
+  red number). Size XS–5XL (no None tile), Pockets switch (+ the Pockets add-on price, ₱100) and Number switch (free), size tick,
   "No shorts for me" button. Site `/shorts` (token or session), app `/app/shorts`.
 - Money: a **separate Equipment charge** "Season N shorts (L, pockets, #23)" in
   `season_signups.shorts_charge_tx_id`, ₱`jersey_short_price` + `jersey_surcharge_step` per
@@ -57,7 +57,7 @@ Talpulano's shorts design arrived after the tops were locked, so shorts are thei
   Season: one combined charge, no jersey charge and no payment dates to fold into. A change
   voids and re-posts; No shorts voids it (money already paid goes back to the balance). It is
   due by the shorts deadline and never counts toward the missed-first-payment rule or the
-  pay-in-full free run. Pockets are free whatever the Pockets add-on price says.
+  pay-in-full free run. Pockets add the "Pockets add-on" price (jersey_pockets_price, ₱100; Paolo 2026-12-18), so a pockets change reprices the charge.
 - Sign-up shorts sizes are only a prefill: nothing is ordered or charged until the player
   confirms. No answer by the lock means no shorts.
 - Settings: `jersey_shorts_on` (shorts open), `jersey_shorts_deadline`,

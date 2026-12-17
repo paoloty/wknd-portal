@@ -1,7 +1,7 @@
 // The shorts form (2026-12-18; Fable's design on claude.ai/artifact/Mz1iusP8wd4ExZoKd7jtSU,
 // "Fable · Shorts form"): Talpulano's shorts came after the tops were locked, so they're their own
 // order. One form for the app's /app/shorts and the site's /shorts, in the jersey form's look
-// (.sgn-*, .jf-*, public/signup.css). Size, then two free switches (pockets, the jersey number on
+// (.sgn-*, .jf-*, public/signup.css). Size, then two switches (pockets at the Pockets add-on price, the jersey number on
 // the leg), the size tick, the price. "No shorts for me" is a second submit. The drawing and the
 // price update as they pick (public/jersey-form.js). Saving runs server.js saveShortsRequest.
 import { SIZES, SIZE_CHART } from '../lib/season-pricing.js';
@@ -21,7 +21,8 @@ export function shortsForm({ action, token = '', hidden = '', d = {}, jerseyNumb
   const bad = f => (field === f ? ' aria-invalid="true" aria-describedby="sf-err"' : '');
   const err = f => (field === f && error ? `<p class="sgn-err" id="sf-err" role="alert">${esc(error)}</p>` : '');
   const size = d.shorts_size || '';
-  const price = shortsPrice(size, pricing);
+  const price = shortsPrice(size, { ...pricing, pockets: !!d.pockets });
+  const pk = Number(pricing.pocketsPrice) || 0;
   const editing = answered;
   const by = deadline ? ` by ${esc(deadline)}` : '';
   const lede = gate
@@ -35,7 +36,7 @@ export function shortsForm({ action, token = '', hidden = '', d = {}, jerseyNumb
   const label = !size ? 'Pick your size' : `${editing ? 'Save shorts' : 'Add shorts'} · ${peso(price)}`;
   const skip = editing && charged ? 'Remove my shorts' : 'No shorts for me';
   return `<form class="jf sf" method="post" action="${esc(action)}" data-busy data-sf novalidate
-    data-base="${Number(pricing.shortPrice) || 0}" data-step="${step}" data-charged="${Number(charged) || 0}" data-editing="${editing ? 1 : 0}" data-num="${esc(jerseyNumber)}">
+    data-base="${Number(pricing.shortPrice) || 0}" data-step="${step}" data-pk="${pk}" data-charged="${Number(charged) || 0}" data-editing="${editing ? 1 : 0}" data-num="${esc(jerseyNumber)}">
   ${token ? `<input type="hidden" name="token" value="${esc(token)}">` : ''}${hidden}
   <div class="sgn-body">
     ${lede}
@@ -48,7 +49,7 @@ export function shortsForm({ action, token = '', hidden = '', d = {}, jerseyNumb
       ${sizeNote ? `<p class="sgn-axis">${sizeNote}</p>` : ''}
     </section>
     <section class="sgn-q"><p class="sgn-qt">Extras</p><div class="sf-opts">
-      <label class="sf-opt"><span class="sf-opt__t">Pockets<small>Free</small></span><input type="checkbox" name="pockets" value="1"${checked(d.pockets)} data-sf-pockets><span class="sf-sw" aria-hidden="true"></span></label>
+      <label class="sf-opt"><span class="sf-opt__t">Pockets<small>${pk ? `+${peso(pk)}` : 'Free'}</small></span><input type="checkbox" name="pockets" value="1"${checked(d.pockets)} data-sf-pockets><span class="sf-sw" aria-hidden="true"></span></label>
       <label class="sf-opt"><span class="sf-opt__t">Number on the leg<small>${numSub}</small></span><input type="checkbox" name="shorts_number" value="1"${checked(d.number !== false)} data-sf-number><span class="sf-sw" aria-hidden="true"></span></label>
     </div></section>
     <section class="sgn-q">
@@ -59,7 +60,8 @@ export function shortsForm({ action, token = '', hidden = '', d = {}, jerseyNumb
     ${err('size_ok')}
     <div class="sgn-card jf-cost" aria-live="polite">
       <div class="jf-cost__row"><span data-sf-line>${size ? `Shorts · ${esc(size)}` : 'Shorts'}</span><b class="sgn-num" data-sf-price>${size ? peso(price) : '₱—'}</b></div>
-      <div class="jf-cost__row"><span>Pockets and number</span><span>Free</span></div>
+      ${pk ? `<div class="jf-cost__row" data-sf-pk-row${d.pockets ? '' : ' hidden'}><span>Pockets</span><span class="sgn-num">+${peso(pk)}</span></div>` : ''}
+      <div class="jf-cost__row"><span>Number on the leg</span><span>Free</span></div>
       <p class="sgn-msg sgn-msg--warn" data-sf-diff hidden></p>
       <p class="jf-cost__note">Goes on your balance${by ? `. Pay it${by}` : ''}, with GCash or cash.</p>
     </div>

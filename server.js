@@ -2314,7 +2314,7 @@ function shortsBanner(by = true) {
       <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
       The shorts are in
     </span>
-    <span class="member-signup-banner__msg">Pick your shorts size${typeof by === 'string' ? ` by ${escHtml(by)}` : ''}, or say no shorts. Pockets and your number are free.</span>
+    <span class="member-signup-banner__msg">Pick your shorts size${typeof by === 'string' ? ` by ${escHtml(by)}` : ''}, or say no shorts. Your number on the leg is free.</span>
   </div>
   <a href="/shorts" class="member-signup-banner__cta">Pick →</a>
 </div>`;
@@ -11852,7 +11852,7 @@ function appKitCard(me) {
   }
   const due = items.filter(i => i.due).length;
   const action = jDue ? { label: 'Confirm your jersey', href: '/app/jersey?from=me', note: jUntil ? `By ${jUntil}, so it’s on the order.` : '' }
-    : sDue ? { label: `Pick your shorts · ₱${shortsPricing().shortPrice.toLocaleString('en-US')}`, href: '/app/shorts?from=me', note: sp.gate && sUntil ? `The order goes in after ${sUntil}. No answer means no shorts.` : 'Or say no shorts. Pockets and your number are free.' }
+    : sDue ? { label: `Pick your shorts · ₱${shortsPricing().shortPrice.toLocaleString('en-US')}`, href: '/app/shorts?from=me', note: sp.gate && sUntil ? `The order goes in after ${sUntil}. No answer means no shorts.` : 'Or say no shorts. Your number on the leg is free.' }
     : null;
   return { season: signup.season, due, items, action };
 }
@@ -30006,14 +30006,14 @@ function jerseyPhaseFor(signup) {
 // ── Shorts after the jersey lock (2026-12-18; docs/agents/features/jersey-reconfirm.md § Shorts) ──
 // Talpulano's shorts design came after the tops were locked, so shorts are their own order:
 // jersey_shorts_on opens them, jersey_shorts_deadline (YYYY-MM-DD) and jersey_shorts_locked_season
-// close them. ₱550 plus the tops' step past XL; pockets and the number on the leg are free.
+// close them. ₱550 plus the tops' step past XL, pockets at the Pockets add-on price; the number on the leg is free.
 // They're their own charge (shorts_charge_tx_id), not part of the jersey or the season payments:
 // Season 5 was started with Start Season (one charge each, no payment dates), and a charge of its
 // own can't make a paid first payment late. It goes on the balance (Settle balance), and it's kept
 // out of the pay-in-full free run (fullPayRunTerms, grantFullPayRun).
 const shortsDeadline = () => getSetting('jersey_shorts_deadline', '');
 const shortsLocked = season => !!season && getSetting('jersey_shorts_locked_season', '') === String(season);
-const shortsPricing = () => { const p = signupPrices(); return { shortPrice: p.shortPrice, step: p.stepPrice }; };
+const shortsPricing = () => { const p = signupPrices(); return { shortPrice: p.shortPrice, step: p.stepPrice, pocketsPrice: p.pocketsPrice }; };
 function shortsPhaseFor(signup) {
   return shortsPhase({ signup, on: jerseyShortsOn(), deadline: shortsDeadline(), locked: shortsLocked(signup?.season),
     jerseyIn: !!signup?.jersey_submitted_at || jerseyLocked(signup?.season), today: manilaTodayStr() });
@@ -30236,15 +30236,15 @@ function shortsView(signup) {
   const updatedLabel = signup.shorts_updated_at ? `Saved ${manilaFormat(signup.shorts_updated_at, { month: 'short', day: 'numeric' })}${by.startsWith('admin:') ? ' by an admin' : ''}` : '';
   return {
     form: { d, jerseyNumber, signupSize, pricing, charged: ch.amount, answered, deadline },
-    done: { d, jerseyNumber, price: ch.amount || shortsPrice(d.shorts_size, pricing), owed: ch.owed, deadline, updatedLabel },
+    done: { d, jerseyNumber, price: ch.amount || shortsPrice(d.shorts_size, { ...pricing, pockets: d.pockets }), owed: ch.owed, deadline, updatedLabel },
   };
 }
 // The shorts' charge follows the answer: a new size price posts a new charge and voids the old
-// one (so a size down or no shorts gives the money back to the balance); pockets and the number
-// cost nothing, so they never move it. → the difference in pesos.
+// one (so a size down, dropping pockets or no shorts gives the money back to the balance); the
+// number on the leg is free, so it never moves it. → the difference in pesos.
 function repriceShorts(s, by) {
   const old = shortsCharge(s);
-  const amount = shortsPrice(s.jersey_shorts, shortsPricing());
+  const amount = shortsPrice(s.jersey_shorts, { ...shortsPricing(), pockets: !!s.pockets });
   if (amount === old.amount) return 0;
   const playerId = getRegistration(s.reg_id)?.player_id;
   if (!playerId) { logSystem('shorts_not_charged', { signup_id: s.id, reason: 'no player record', amount }); return 0; }
@@ -30431,7 +30431,8 @@ function sendShortsAsk(signup) {
   const by = deadline ? ` by ${jerseyDayLabel(deadline)}` : '';
   const price = shortsPrice('L', shortsPricing());
   const title = reminder ? `Reminder: pick your shorts${by}` : `The shorts are in: pick yours${by}`;
-  const body = `Shorts are ${signupPeso(price)}, and pockets and your number on the leg are free. Or tap No shorts.`;
+  const pk = Number(shortsPricing().pocketsPrice) || 0;
+  const body = `Shorts are ${signupPeso(price)}${pk ? `, pockets +${signupPeso(pk)}` : ', pockets free'}, and your number on the leg is free. Or tap No shorts.`;
   if (reg.player_id) createNotification({ playerId: reg.player_id, type: 'jersey_shorts', title, body, link: '/shorts' });
   if (reg.email) sendMail({ to: reg.email, ref: signup.id, ...leagueNudgeEmail({
     name: reg.full_name, subject: title, heading: reminder ? 'Your shorts still need you, {name}' : 'The shorts are in, {name}', label: `Season ${signup.season}`,
