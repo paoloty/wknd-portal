@@ -10361,13 +10361,23 @@ function appTeamView(me, team, mine) {
       })(),
     };
   }
+  // Your own tab: results are the team you played for that season. Moved team (or new
+  // to the league) since: your old team's games (or none), never the new team's past,
+  // where your old team's wins read as losses.
+  let resultsTeamId = team.id, resultsWith = '';
+  if (mine) {
+    const was = getPlayerGameLog(me.playerId).find(g => String(g.season) === season && g.status === 'played')?.player_team_id || null;
+    if (was !== team.id) { resultsTeamId = was; resultsWith = was ? (teams.find(t => t.id === was)?.name || '') : ''; }
+  }
   // The season in date order: results link to the game screen, upcoming games show the day.
   const schedule = all
     // The next game is the Up next card, so it isn't listed again under Coming up.
-    .filter(g => String(g.season) === season && !g.under_review && teamSide(g, team.id) && (isPlayedGame(g) || ((g.status === 'scheduled' || g.scheduled) && g.id !== next?.id)))
+    .filter(g => String(g.season) === season && !g.under_review && (isPlayedGame(g)
+      ? resultsTeamId && teamSide(g, resultsTeamId)
+      : teamSide(g, team.id) && (g.status === 'scheduled' || g.scheduled) && g.id !== next?.id))
     .sort((x, y) => gameYmd(x.date).localeCompare(gameYmd(y.date)) || String(x.tip_time).localeCompare(String(y.tip_time)))
     .map(g => {
-      const r = teamResult(g, team.id), done = isPlayedGame(g);
+      const done = isPlayedGame(g), r = teamResult(g, done ? resultsTeamId : team.id);
       return { gameId: g.id, date: shortDate(g.date), opp: r.oppName, oppColor: teamColorById(teams, r.oppId), played: done, won: r.won, my: r.my, oppScore: r.opp,
         when: [manilaDayLabel(gameYmd(g.date)), gameTipLabel(g)].filter(Boolean).join(' · '), // Not played yet: the opponent's page (yours: My Team).
         href: done ? `/app/games/${encodeURIComponent(g.id)}?from=${from}` : r.oppId === me.team?.id ? '/app/team' : r.oppId ? `/app/teams/${encodeURIComponent(r.oppId)}` : '' };
@@ -10404,9 +10414,10 @@ function appTeamView(me, team, mine) {
     }
   }
   return {
-    me, season, upNext, schedule, roster, links, from, play,
-    // Regular-season record, as the site's standings and team page show it.
-    team: { name: team.name, color, record: regularGames.length ? `${recordIn(regularGames, team.id)} in Season ${season}` : '', standing },
+    me, season, upNext, schedule, roster, links, from, play, resultsWith,
+    // Regular-season record, as the site's standings and team page show it. Your new team's
+    // past record isn't yours, so a moved player sees just the name.
+    team: { name: team.name, color, record: regularGames.length && resultsTeamId === team.id ? `${recordIn(regularGames, team.id)} in Season ${season}` : '', standing: resultsTeamId === team.id ? standing : '' },
   };
 }
 app.get('/app/team', requireApp, (req, res) => {

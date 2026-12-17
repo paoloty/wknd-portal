@@ -19,7 +19,8 @@ const resCell = g => `<span class="res ${g.won ? 'res--w' : 'res--l'}">${g.won ?
 // same layout, its name in place of "My Team" (missing: that team isn't there any more).
 // from: the APP_BACK key profiles opened from the roster go back to.
 // play: Can you play? for the next game (server.js availabilityFor), own team only, or null.
-export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null, other = null, missing = false, from = 'team', play = null }) {
+// resultsWith: your own tab, when you played that season for another team: its name.
+export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [], season = '', links = null, other = null, missing = false, from = 'team', play = null, resultsWith = '' }) {
   if (other && (missing || !team)) return `<div class="navbar"><a class="navbar__back" href="${esc(other.back.href)}" data-hist-back>${backChev}${esc(other.back.label)}</a><span class="navbar__title">Team</span><span></span></div><div class="empty">That team isn't here any more.</div>`;
   if (!team) {
     return `${lt('My Team')}<div class="empty">You're not on a team yet. Teams show up here once rosters are out.</div>`;
@@ -39,7 +40,7 @@ export function appTeamPage({ me, team, roster = [], upNext = null, schedule = [
   ${other && !upNext ? '' : upNextCard(upNext)}
   ${other ? '' : availAsk(play)}
   ${upcoming.length ? `<div class="sec">Coming up</div><div class="group">${rows(upcoming)}</div>` : ''}
-  ${results.length ? `<div class="sec">Season ${esc(season)} results</div><div class="group">${rows(results)}</div>` : ''}
+  ${results.length ? `<div class="sec">Season ${esc(season)} results${resultsWith ? ` · with ${esc(String(resultsWith).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()))}` : ''}</div><div class="group">${rows(results)}</div>` : ''}
   <div class="sec">Roster · ${roster.filter(p => !p.isReserve).length}${roster.some(p => p.isReserve) ? ' + reserve' : ''}</div>
   <div class="group">${roster.map(p => `
     <a class="cell" href="${p.isMe ? '/app/me' : `/app/players/${encodeURIComponent(p.id)}?from=${esc(from)}`}">
