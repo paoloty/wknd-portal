@@ -26189,7 +26189,7 @@ setInterval(runSeasonPaymentJobs, 60 * 60 * 1000);
 // reserve; never given again after that. Season 5 has no cap; a cap of 10 (by when they sent the
 // payment, never refilled) is for the Season 6 sign-up copy.
 // Also not for a bad record (Paolo, 2026-12-17): a Candidates mark for conduct (fines, techs,
-// suspension, DQ), late cancellations or low attendance last season. And if they owe ₱100+ for
+// suspension, DQ) or low attendance last season (late cancellations don't count, Paolo). And if they owe ₱100+ for
 // anything else (runs, fines) the moment the season payment is confirmed, the run is lost, not
 // held: a revoked row "Not given: …" records it so it's never given later.
 const fullPayRunReason = s => `signup:${s.season}:${s.id}`;
@@ -26203,7 +26203,6 @@ function fullPayRunRecordBlock(playerId) {
   if (!c) return '';
   const share = c.attendance?.teamGames ? c.attendance.played / c.attendance.teamGames : null;
   if (c.marks.includes('conduct') || c.discuss) return 'conduct';
-  if (c.marks.includes('lateCancels')) return 'late cancellations';
   if (c.marks.includes('attendance') || (c.playedLast && share != null && share < 0.5)) return 'attendance';
   return '';
 }
