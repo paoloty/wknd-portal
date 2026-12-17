@@ -13,7 +13,7 @@ const peso = n => `₱${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 const checked = c => (c ? ' checked' : '');
 const TICK = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.4 5.8 10 11 4.4"/></svg>';
 
-// d: { shorts_size, pockets, number (on the leg), size_ok }. jerseyNumber: theirs ('' if none).
+// d: { shorts_size, pockets, number (on the leg), size_ok, note (for the maker, 200 max) }. jerseyNumber: theirs ('' if none).
 // signupSize: the size from the sign-up ('' if none). pricing: { shortPrice, step }.
 // charged: the shorts' charge now (0 if none). answered: they've answered before (a size or none).
 // deadline: 'Sat, Jan 2'. gate: the app's last-days ask (no way back).
@@ -51,6 +51,7 @@ export function shortsForm({ action, token = '', hidden = '', d = {}, jerseyNumb
       <label class="sf-opt"><span class="sf-opt__t">Pockets<small>Free</small></span><input type="checkbox" name="pockets" value="1"${checked(d.pockets)} data-sf-pockets><span class="sf-sw" aria-hidden="true"></span></label>
       <label class="sf-opt"><span class="sf-opt__t">Number on the leg<small>${numSub}</small></span><input type="checkbox" name="shorts_number" value="1"${checked(d.number !== false)} data-sf-number><span class="sf-sw" aria-hidden="true"></span></label>
     </div>
+    <label class="sgn-field"><span>Anything else for the maker? <i>Optional</i></span><textarea class="sgn-input" name="shorts_note" rows="2" maxlength="200" placeholder="Shorter length, looser fit, anything">${esc(d.note || '')}</textarea></label>
     <label class="sgn-check"${bad('size_ok')}><input type="checkbox" name="size_ok" value="1"${checked(d.size_ok)}><span class="sgn-cb">${TICK}</span><span data-sf-sizeok>${size ? `${esc(size)} is my shorts size` : 'This is my shorts size'}</span></label>
     ${err('size_ok')}
     <div class="sgn-card jf-cost" aria-live="polite">
@@ -85,6 +86,7 @@ export function shortsDone({ d = {}, jerseyNumber = '', price = 0, owed = 0, pay
       <div class="jf-sum__row"><span>Size</span><b>${esc(size)}</b></div>
       <div class="jf-sum__row"><span>Pockets</span><b>${d.pockets ? 'Yes' : 'No'}</b></div>
       <div class="jf-sum__row"><span>Number</span><b>${d.number !== false ? (jerseyNumber ? `#${esc(jerseyNumber)} on the leg` : 'Your number on the leg') : 'No number'}</b></div>
+      ${d.note ? `<div class="jf-sum__row"><span>Note</span><b>${esc(d.note)}</b></div>` : ''}
       <div class="jf-sum__row"><span>Shorts</span><b class="sgn-num">${peso(price)}</b></div>
       ${updatedLabel ? `<p class="jf-cost__note">${esc(updatedLabel)}</p>` : ''}
     </div>

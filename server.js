@@ -30192,7 +30192,7 @@ app.post('/jersey-request/mine', express.urlencoded({ extended: false }), (req, 
 function shortsView(signup) {
   const answered = !!signup.shorts_submitted_at;
   const signupSize = !answered && JERSEY_SIZES.includes(signup.jersey_shorts) ? signup.jersey_shorts : '';
-  const d = { shorts_size: answered ? (signup.jersey_shorts || '') : signupSize, pockets: !!signup.pockets, number: answered ? !!signup.shorts_number : true, size_ok: false };
+  const d = { shorts_size: answered ? (signup.jersey_shorts || '') : signupSize, pockets: !!signup.pockets, number: answered ? !!signup.shorts_number : true, size_ok: false, note: signup.jersey_shorts_notes || '' };
   const ch = shortsCharge(signup), pricing = shortsPricing(), deadline = jerseyDayLabel(shortsDeadline());
   const jerseyNumber = normalizeJerseyNumber(signup.jersey_number) || '';
   const by = String(signup.shorts_updated_by || '');
@@ -30228,7 +30228,7 @@ function repriceShorts(s, by) {
 function saveShortsRequest(signup, body = {}, { by = 'player' } = {}) {
   const admin = by !== 'player';
   const none = String(body.none ?? '') === '1' || (admin && !body.shorts_size);
-  const prefill = { shorts_size: none ? '' : String(body.shorts_size ?? ''), pockets: !!body.pockets && body.pockets !== '0', number: none ? !!signup.shorts_number : !!body.shorts_number && body.shorts_number !== '0', size_ok: !!body.size_ok };
+  const prefill = { shorts_size: none ? '' : String(body.shorts_size ?? ''), pockets: !!body.pockets && body.pockets !== '0', number: none ? !!signup.shorts_number : !!body.shorts_number && body.shorts_number !== '0', size_ok: !!body.size_ok, note: none ? '' : String(body.shorts_note ?? '').trim().slice(0, 200) };
   const fail = (error, field) => ({ error, field, prefill });
   if (shortsLocked(signup.season)) return fail('The shorts order is in, so they can’t change now. Message an admin if something’s wrong.', '');
   const ph = shortsPhaseFor(signup);
@@ -30237,7 +30237,7 @@ function saveShortsRequest(signup, body = {}, { by = 'player' } = {}) {
     if (!JERSEY_SIZES.includes(prefill.shorts_size)) return fail('Pick your shorts size.', 'shorts_size');
     if (!admin && !prefill.size_ok) return fail(`Tick that ${prefill.shorts_size} is your size.`, 'size_ok');
   }
-  saveShortsConfirmation(signup.id, { shorts: prefill.shorts_size, pockets: prefill.pockets, number: prefill.number, by });
+  saveShortsConfirmation(signup.id, { shorts: prefill.shorts_size, pockets: prefill.pockets, number: prefill.number, note: prefill.note, by });
   const after = getSeasonSignupById(signup.id);
   const who = admin ? by.replace(/^admin:/, '') : displayPlayerName(getRegistration(signup.reg_id)?.full_name || '');
   const diff = repriceShorts(after, who);
@@ -30314,27 +30314,34 @@ function jerseyAdminRows(season) {
           const sp = shortsPhaseFor(full), ch = shortsCharge(full);
           return { eligible: sp.eligible, answered: sp.answered, size: sp.answered ? (full.jersey_shorts || '') : '', signupSize: sp.answered ? '' : (JERSEY_SIZES.includes(full.jersey_shorts) ? full.jersey_shorts : ''),
             pockets: sp.answered && !!full.pockets, number: !!full.shorts_number, asked: full.shorts_asked_at || 0, firstAsked: full.shorts_first_asked_at || 0, reminders: full.shorts_remind_count || 0,
-            updatedAt: full.shorts_updated_at || 0, updatedBy: full.shorts_updated_by || '', charged: ch.amount, owed: ch.owed };
+            updatedAt: full.shorts_updated_at || 0, updatedBy: full.shorts_updated_by || '', charged: ch.amount, owed: ch.owed, note: sp.answered && full.jersey_shorts ? (full.jersey_shorts_notes || '') : '' };
         })(),
       });
     }
   }
   return rows;
 }
-app.get('/admin/season/jerseys', requireAuth, (req, res) => {
+function renderAdminJerseys(req, res, tab) {
   const season = getSetting('signup_target_season', '');
   if (!season) return res.redirect('/admin/season');
+  const currentPath = tab === 'shorts' ? '/admin/season/jerseys/shorts' : '/admin/season/jerseys';
   res.send(renderAdminPage(req, {
-    title: 'Jerseys', currentPath: '/admin/season/jerseys',
+    title: tab === 'shorts' ? 'Shorts' : 'Jerseys', currentPath,
     body: adminJerseysBody({
-      season, rows: jerseyAdminRows(season), query: req.query, deadline: jerseyDeadline(), locked: jerseyLocked(season), shortsOn: jerseyShortsOn(), cutChoice: jerseyCutChoiceOn(),
+      tab, season, rows: jerseyAdminRows(season), query: req.query, deadline: jerseyDeadline(), locked: jerseyLocked(season), shortsOn: jerseyShortsOn(), cutChoice: jerseyCutChoiceOn(),
       shortsDeadline: shortsDeadline(), shortsLocked: shortsLocked(season), shortsPrices: shortsPricing(),
       published: getSetting('season_roster_published', '') === season, sizes: JERSEY_SIZES,
       fmt: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''),
       day: ms => (ms ? manilaFormat(ms, { month: 'short', day: 'numeric' }) : ''),
     }),
   }));
+}
+app.get('/admin/season/jerseys', requireAuth, (req, res) => {
+  // Old ?tab=shorts links (before Shorts had its own address).
+  if (req.query.tab === 'shorts') return res.redirect('/admin/season/jerseys/shorts');
+  renderAdminJerseys(req, res, 'tops');
 });
+app.get('/admin/season/jerseys/shorts', requireAuth, (req, res) => renderAdminJerseys(req, res, 'shorts'));
 app.post('/admin/season/jerseys/settings', requireAuth, express.json(), (req, res) => {
   // The Shorts switch (views/admin/ui.js toggleRow posts { key, on }).
   if (req.body?.key === 'jersey_shorts_on') {
@@ -30442,9 +30449,9 @@ app.post('/admin/season/jerseys/shorts-lock', requireAuth, express.json(), (req,
 app.get('/admin/season/jerseys/export-shorts', requireAuth, (req, res) => {
   const season = req.query.season || getSetting('signup_target_season', '');
   if (!season) return res.status(400).send('No active season.');
-  const rows = [['Team', 'Player', 'Number', 'Shorts size', 'Pockets', 'Number on the leg', 'Last change']];
+  const rows = [['Team', 'Player', 'Number', 'Shorts size', 'Pockets', 'Number on the leg', 'Note', 'Last change']];
   for (const r of jerseyAdminRows(season).filter(r => r.shorts.answered && r.shorts.size).sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name))) {
-    rows.push([r.team, r.name, r.number, r.shorts.size, r.shorts.pockets ? 'Yes' : 'No', r.shorts.number ? (r.number ? `#${r.number}` : 'Yes') : 'No',
+    rows.push([r.team, r.name, r.number, r.shorts.size, r.shorts.pockets ? 'Yes' : 'No', r.shorts.number ? (r.number ? `#${r.number}` : 'Yes') : 'No', r.shorts.note,
       r.shorts.updatedAt ? manilaFormat(r.shorts.updatedAt, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '']);
   }
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');

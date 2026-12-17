@@ -508,9 +508,9 @@ textarea.sgn-input { resize: vertical; min-height: 88px; line-height: 1.4; }
 .sgn--site .jf-pic { max-width: 420px; margin: 0 auto; width: 100%; }
 
 /* ── Shorts form (views/shorts-form.js): the app's /app/shorts and the site's /shorts ── */
-.sf-pic { background: #aab0ba; padding: 3%; }
+.sf-pic { background: #aab0ba; padding: 4% 6%; }
 .sa, .sa svg { display: block; width: 100%; height: auto; }
-.sa svg { aspect-ratio: 320 / 270; }
+.sa svg { aspect-ratio: 316 / 258; }
 .sf-opts { border-radius: var(--sgn-r); background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
 .sf-opt { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 16px; cursor: pointer; }
 .sf-opt + .sf-opt { border-top: 1px solid var(--border); }

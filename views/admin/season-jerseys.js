@@ -8,7 +8,7 @@
 // tab, since they're their own order after the tops were locked: open / deadline, who answered,
 // the size totals for the printer, the charge and what's still owed, Ask, Edit, CSV, Lock.
 import { escHtml } from '../layout.js';
-import { pageHeader, dataGrid, section, badge, button, banner, statStrip, drawer, field, toggleRow, pageTabs } from './ui.js';
+import { pageHeader, dataGrid, section, badge, button, banner, statStrip, drawer, field, toggleRow } from './ui.js';
 
 const attr = s => escHtml(String(s ?? ''));
 const peso = n => `₱${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
@@ -60,14 +60,10 @@ function editDrawer(r, sizes, cutChoice) {
   });
 }
 
+// Tops at /admin/season/jerseys, Shorts at /admin/season/jerseys/shorts: two of the Season
+// link's tabs (views/admin/layout.js), so there's one tab bar, not two.
 export function adminJerseysBody(o) {
-  const { query = {}, locked, shortsOn } = o;
-  const tab = query.tab === 'shorts' || (query.tab !== 'tops' && locked && shortsOn) ? 'shorts' : 'tops';
-  const tabs = pageTabs([
-    { label: 'Tops', href: '/admin/season/jerseys?tab=tops', active: tab === 'tops' },
-    { label: 'Shorts', href: '/admin/season/jerseys?tab=shorts', active: tab === 'shorts' },
-  ]);
-  return tab === 'shorts' ? shortsBody(o, tabs) : topsBody(o, tabs);
+  return o.tab === 'shorts' ? shortsBody(o) : topsBody(o);
 }
 
 function shortsStatus(sh) {
@@ -84,6 +80,7 @@ function shortsDrawer(r, sizes) {
         ${field({ label: 'Shorts size', name: 'shorts_size', id: `ss-${r.signupId}`, type: 'select', value: sh.size || (sh.answered ? '' : sh.signupSize), options: [['', 'No shorts'], ...sizes.map(x => [x, x])], help: !sh.answered && sh.signupSize ? `Sign-up size: ${sh.signupSize}` : '' })}
         ${field({ label: 'Pockets', name: 'pockets', id: `sp-${r.signupId}`, type: 'select', value: sh.pockets ? '1' : '0', options: [['0', 'No'], ['1', 'Yes (free)']] })}
         ${field({ label: 'Number on the leg', name: 'shorts_number', id: `sn-${r.signupId}`, type: 'select', value: sh.number ? '1' : '0', options: [['1', r.number ? `Yes, #${r.number} (free)` : 'Yes (free)'], ['0', 'No number']] })}
+        ${field({ label: 'Note for the maker', name: 'shorts_note', id: `snote-${r.signupId}`, type: 'textarea', value: sh.note || '' })}
       </div>
       <p class="aui-muted ajs-note">Saving counts as their answer, changed by you, and they get a bell. A size change moves their shorts charge; No shorts takes it off.</p>
     </form>`,
@@ -91,7 +88,7 @@ function shortsDrawer(r, sizes) {
   });
 }
 
-function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shortsLocked = false, shortsPrices = {}, sizes, fmt, day }, tabs) {
+function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shortsLocked = false, shortsPrices = {}, sizes, fmt, day }) {
   const list = rows.filter(r => r.shorts.eligible || r.shorts.answered);
   const picked = list.filter(r => r.shorts.answered && r.shorts.size), none = list.filter(r => r.shorts.answered && !r.shorts.size);
   const notYet = list.filter(r => !r.shorts.answered);
@@ -146,13 +143,13 @@ function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shorts
     { key: 'owed', label: 'Still owed', test: r => r.shorts.owed > 0 },
   ];
   const grid = dataGrid({
-    id: 'shorts', baseUrl: '/admin/season/jerseys', keep: { tab: 'shorts' }, query, views, rows: list, noun: ['player', 'players'], perPage: 100, minimal: true,
+    id: 'shorts', baseUrl: '/admin/season/jerseys/shorts', query, views, rows: list, noun: ['player', 'players'], perPage: 100, minimal: true,
     search: { placeholder: 'Search a name', text: r => `${r.name} ${r.backName} ${r.number}` },
     groupBy: r => r.team, rowKey: r => r.signupId,
     columns: [
       { key: 'name', label: 'Player', primary: true, cell: r => `<span class="ajs-who"><b>${escHtml(r.name)}</b><small>${escHtml(r.kind)}${r.number ? ` · #${escHtml(r.number)}` : ''}</small></span>` },
       { key: 'size', label: 'Shorts', nowrap: true, cell: r => (r.shorts.answered ? (r.shorts.size ? `<b>${escHtml(r.shorts.size)}</b>` : '<span class="aui-muted">No shorts</span>') : r.shorts.signupSize ? `<span class="aui-muted">Sign-up: ${escHtml(r.shorts.signupSize)}</span>` : '<span class="aui-muted">—</span>') },
-      { key: 'extras', label: 'Pockets · number', nowrap: true, cell: r => (r.shorts.answered && r.shorts.size ? escHtml([r.shorts.pockets ? 'Pockets' : 'No pockets', r.shorts.number ? (r.number ? `#${r.number}` : 'Number') : 'No number'].join(' · ')) : '<span class="aui-muted">—</span>') },
+      { key: 'extras', label: 'Pockets · number', nowrap: true, cell: r => (r.shorts.answered && r.shorts.size ? escHtml([r.shorts.pockets ? 'Pockets' : 'No pockets', r.shorts.number ? (r.number ? `#${r.number}` : 'Number') : 'No number'].join(' · ')) + (r.shorts.note ? `<div class="aui-muted" title="${attr(r.shorts.note)}">“${escHtml(r.shorts.note.length > 40 ? `${r.shorts.note.slice(0, 39)}…` : r.shorts.note)}”</div>` : '') : '<span class="aui-muted">—</span>') },
       { key: 'status', label: 'Status', bare: true, cell: r => shortsStatus(r.shorts) },
       { key: 'asked', label: 'Asked', phone: false, nowrap: true, sort: r => r.shorts.firstAsked || 0, cell: r => (r.shorts.firstAsked ? `${escHtml(day(r.shorts.firstAsked))}${r.shorts.reminders ? `<small class="ajs-sub">${plural(r.shorts.reminders, 'reminder')}, last ${escHtml(day(r.shorts.asked))}</small>` : ''}` : '<span class="aui-muted">Not yet</span>') },
       { key: 'changed', label: 'Last change', phone: false, nowrap: true, sort: r => r.shorts.updatedAt || 0, cell: r => (r.shorts.updatedAt ? `${escHtml(fmt(r.shorts.updatedAt))}<small class="ajs-sub">${escHtml(byLabel(r.shorts.updatedBy))}</small>` : '<span class="aui-muted">—</span>') },
@@ -166,8 +163,7 @@ function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shorts
     empty: { title: 'Nobody can pick shorts yet', sub: 'Players pick shorts once their jersey is in.' },
   });
 
-  return `${pageHeader({ eyebrow: `Season ${escHtml(season)}`, title: 'Jerseys', sub: 'The shorts order: its own deadline and lock', actionsHtml: actions })}
-  ${tabs}
+  return `${pageHeader({ eyebrow: `Season ${escHtml(season)}`, title: 'Shorts', sub: 'Their own order, deadline and lock. The tops stay as they are.', actionsHtml: actions })}
   ${notes}
   ${stats}
   ${section({ title: 'Open and deadline', bodyHtml: settings })}
@@ -179,7 +175,7 @@ function shortsBody({ season, rows, query, shortsOn, shortsDeadline = '', shorts
 
 const DRAWER_JS = `<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#jedit-"],a[href^="#sedit-"]');if(!a)return;e.preventDefault();var d=document.getElementById(a.getAttribute('href').slice(1));if(d){d.hidden=false;var f=d.querySelector('input,select');if(f)f.focus();}});</script>`;
 
-function topsBody({ season, rows, query, deadline, locked, shortsOn, cutChoice = false, published, sizes, fmt, day }, tabs) {
+function topsBody({ season, rows, query, deadline, locked, shortsOn, cutChoice = false, published, sizes, fmt, day }) {
   const total = rows.length, confirmed = rows.filter(r => r.confirmed).length;
   const notIn = rows.filter(r => !r.confirmed), clashes = rows.filter(r => r.clash === 'change');
   const unpaid = rows.filter(r => r.paid === false).length;
@@ -220,7 +216,7 @@ function topsBody({ season, rows, query, deadline, locked, shortsOn, cutChoice =
     { key: 'unpaid', label: 'First payment unpaid', test: r => r.paid === false },
   ];
   const grid = dataGrid({
-    id: 'jerseys', baseUrl: '/admin/season/jerseys', keep: { tab: 'tops' }, query, views, rows, noun: ['player', 'players'], perPage: 100, minimal: true,
+    id: 'jerseys', baseUrl: '/admin/season/jerseys', query, views, rows, noun: ['player', 'players'], perPage: 100, minimal: true,
     search: { placeholder: 'Search a name', text: r => `${r.name} ${r.backName} ${r.number}` },
     groupBy: r => r.team, rowKey: r => r.signupId,
     columns: [
@@ -241,7 +237,6 @@ function topsBody({ season, rows, query, deadline, locked, shortsOn, cutChoice =
   });
 
   return `${pageHeader({ eyebrow: `Season ${escHtml(season)}`, title: 'Jerseys', sub: 'Numbers, back names and sizes for the order', actionsHtml: actions })}
-  ${tabs}
   ${notes}
   ${stats}
   ${section({ title: 'Deadline', bodyHtml: settings })}
