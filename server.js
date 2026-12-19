@@ -26960,11 +26960,13 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
   const categoryTrimmed = suggestPaymentCategory(playerId, amt, String(category || '').trim(), targetIds);
   // "Season Fee" is the one category tied to a specific season — auto-tag it with
   // whatever season is currently active rather than asking the player to know/pick it.
-  // Once a player is confirmed for the season being signed up for (Season 5 on), their fee
-  // payments go to that season, not the one still being played.
+  // Once a player has signed up for the season being signed up for (Season 5 on), confirmed or
+  // still waiting, their fee payments go to that season, not the one still being played (Paolo,
+  // 2026-12-19: waiting Season 5 players' fee money was filed as Season 4).
   const target = getSetting('signup_target_season', '');
   const onPlan = target && req.session.playerRegId ? getSeasonSignup(req.session.playerRegId, target) : null;
-  const season = categoryTrimmed === 'Season Fee' ? (onPlan?.status === 'confirmed' && onPlan.confirmed_at ? String(target) : getPortalCurrentSeason()) : '';
+  const signedUp = onPlan && ['confirmed', 'waitlisted'].includes(onPlan.status);
+  const season = categoryTrimmed === 'Season Fee' ? (signedUp ? String(target) : getPortalCurrentSeason()) : '';
 
   let screenshotDataUrl = '';
   try {
