@@ -159,7 +159,7 @@ import {
   setGamePick, setGamePickMargin, getGamePickMargin, getGamePickCounts, getPlayerGamePicks,
   getAllGamePicks, getGamePicksWithPlayers, getAllGamePickSettings, setGamePickClosed, setGamePickHideOdds, claimGamePickSettle,
   getGamePreview, saveGamePreview, getGamePreviewIds,
-  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney, reallocateAll, getElevatedAdminRegistrations,
+  getPapawisSignupById, markPapawisSignupPaid, getPendingRunPayments, settlePlayerMoney, papawisSlotCharges, reallocateAll, getElevatedAdminRegistrations,
   getPapawisSignupsByTxId, getAllUnpaidCompletedPapawisSignups,
   createNotification, getNotificationsForPlayer, getUnreadNotificationCount, markNotificationsRead,
   bumpPageView, prunePageViews, bumpCtaClick, getCtaClickTotals, getGuestPageViews,
@@ -11967,6 +11967,7 @@ app.get('/app/papawis', requireApp, (req, res) => {
     ...(on ? (() => { const all = appPapawisPast(me); return { past: all.slice(0, 3), pastCount: all.length }; })() : {}),
     cutoffDays: PAPAWIS_CUTOFF_DAYS, canCreate: on && appPapawisAdmin(req),
     freeRun: on ? getVouchersForPlayer(me.playerId).find(v => v.status === 'active') || null : null,
+    freeRunFor: on ? pwFreeRunTarget(me.playerId) : null,
   }) });
 });
 
@@ -29336,7 +29337,8 @@ app.get('/papawis', (req, res) => {
       // Rate & Win free run: whether they have one to use, and which spots already carry one.
       voucher: viewerPlayerId ? (() => {
         const vs = getVouchersForPlayer(viewerPlayerId);
-        return { free: vs.find(v => v.status === 'active') || null, applied: new Set(vs.filter(v => v.status === 'reserved').map(v => v.signup_id)) };
+        // target: an unpaid closed-out run the free run can still pay (pwFreeRunTarget).
+        return { free: vs.find(v => v.status === 'active') || null, applied: new Set(vs.filter(v => v.status === 'reserved').map(v => v.signup_id)), target: pwFreeRunTarget(viewerPlayerId) };
       })() : null }),
   }));
 });
@@ -29531,12 +29533,51 @@ app.post('/papawis/:id/join', (req, res) => {
   res.json({ ok: true, status: result.status, held: held && result.status === 'waitlist' });
 });
 
+// A free run can also pay a run already closed out (Paolo, 2026-12-19: a player who forgot to
+// tap it before close-out should still be able to pay with it). → the player's latest unpaid
+// run they played (own spot, charged, not paid), while they have a free run to use, or null.
+function pwFreeRunTarget(playerId) {
+  if (!playerId || !getActiveVoucher(playerId)) return null;
+  const slots = papawisSlotCharges(playerId);
+  let best = null;
+  for (const { slot, chargeId } of slots.values()) {
+    if (slot.guest_name || slot.paid_at || !chargeId) continue;
+    const g = getPapawisGame(slot.game_id);
+    const s = g && getPapawisActiveSignupForPlayer(g.id, playerId);
+    if (!s || s.id !== slot.id || s.status !== 'confirmed') continue;
+    if (!best || g.date > best.date) best = { id: g.id, date: g.date, day: pwDay(g.date), signupId: s.id, chargeId };
+  }
+  return best;
+}
+// Puts the free run on a closed-out run's unpaid spot: its charge is voided (the run is on us),
+// the free run is used, the spot shows Free run. → true when done.
+function useFreeRunOnClosedRun(playerId, gameId, by) {
+  const t = pwFreeRunTarget(playerId);
+  const v = getActiveVoucher(playerId);
+  if (!t || t.id !== gameId || !v) return false;
+  if (!reserveVoucher(v.id, { signupId: t.signupId, gameId })) return false;
+  useVoucherForSignup(t.signupId);
+  voidTransaction(t.chargeId, { reason: 'Free Papawis run used on this run', by });
+  markPapawisSignupPaid(t.signupId, '');
+  settlePlayerMoney(playerId);
+  logPapawisActivity({ gameId, eventType: 'voucher_used', playerId, playerName: getPlayerById(playerId)?.name || '', notes: 'Free run used after close-out' });
+  return true;
+}
+
 // Rate & Win free run (lib/raffle.js): put it on (use: true) or take it off a confirmed spot
-// in an upcoming run. Close-out then skips that spot's charge and marks the voucher used.
+// in an upcoming run. Close-out then skips that spot's charge and marks the voucher used. On a
+// closed-out run it pays the player's unpaid spot instead (useFreeRunOnClosedRun), no undo.
 app.post('/papawis/:id/voucher', express.json(), (req, res) => {
   const playerId = req.session?.playerPlayerId;
   if (!playerId) return res.status(401).json({ error: 'Please log in.' });
   const game = getPapawisGame(req.params.id);
+  if (game?.status === 'completed' && req.body?.use) {
+    if (!getActiveVoucher(playerId)) return res.status(400).json({ error: 'You have no free run to use.' });
+    if (pwFreeRunTarget(playerId)?.id !== game.id) return res.status(400).json({ error: 'There’s nothing left to pay on that run.' });
+    if (!useFreeRunOnClosedRun(playerId, game.id, displayPlayerName(getPlayerById(playerId)?.name || '') || 'Player')) return res.status(400).json({ error: 'That didn’t go through. Try again.' });
+    bkCardChanged(`pw:${game.id}`);
+    return res.json({ ok: true, message: `Free run used: your ${pwDay(game.date)} run is paid.` });
+  }
   if (!game || game.status === 'completed' || game.status === 'cancelled') return res.status(400).json({ error: 'That run is closed.' });
   const signup = getPapawisActiveSignupForPlayer(game.id, playerId);
   if (!signup || signup.status !== 'confirmed' || signup.guest_name) return res.status(400).json({ error: 'Claim a spot first, then use your free run on it.' });

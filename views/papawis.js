@@ -507,7 +507,11 @@ export function papawisPage({ games = [], signupsByGame = {}, viewerPlayerId = n
       ? `Run updates and last-minute slots are in the <a href="${COMMUNITY_GC_URL}" target="_blank" rel="noopener" data-cta="papawis-gc">community chat</a>.`
       : 'Questions? <a href="https://m.me/wkndbasketball" target="_blank" rel="noopener" data-cta="papawis-messenger">Message us on Messenger</a>.'}</p>
 
-    ${voucher?.free ? `<p class="pwx-free" role="status">${ICON.check}<span><b>You have a free Papawis run</b> · ${escHtml(voucherSource(voucher.free))}${voucher.free.expires_season ? ` · good through Season ${escHtml(voucher.free.expires_season)}` : ''}. Join a run, then tap “Use my free run here”.</span></p>` : ''}
+    ${voucher?.free ? `<p class="pwx-free" role="status">${ICON.check}<span><b>You have a free Papawis run</b> · ${escHtml(voucherSource(voucher.free))}${voucher.free.expires_season ? ` · good through Season ${escHtml(voucher.free.expires_season)}` : ''}. ${voucher.target
+      // An unpaid run already closed out: the free run pays it (server.js useFreeRunOnClosedRun).
+      ? `Use it to pay your unpaid ${escHtml(voucher.target.day)} run. <button type="button" class="pwx-linkbtn" data-pwx-act="voucher" data-use="1" data-game="${escHtml(voucher.target.id)}">Use my free run</button>`
+      : 'Join a run, then tap “Use my free run here”.'}</span></p>
+    ${voucher.target ? `<p class="pwx-err" data-err-for="${escHtml(voucher.target.id)}" role="alert" hidden></p>` : ''}` : ''}
     <div class="pwx-runs">${runs}</div>
 
     ${past.length ? `<section class="pwx-past-sec">
