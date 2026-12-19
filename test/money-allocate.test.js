@@ -33,13 +33,21 @@ test('a named charge is paid even when an earlier payment aimed by category coul
   assert.deepEqual(pairs(r), ['early>run2:350', 'late>run1:350']);
 });
 
-test('a season fee payment pays its own season, then other fees and kit, never a run', () => {
+test('a season fee payment pays its own season, then kit and other fees, never a run from Dec 19 on', () => {
   const r = allocate(
-    [c('fee4', 1500, '2026-06-01', 'Season Fee', '4'), c('fee5', 5000, '2026-10-01', 'Season Fee', '5'), c('run', 350, '2026-10-05', 'Papawis'), c('kit', 1200, '2026-10-01', 'Equipment', '5')],
-    [p('pay', 6700, '2026-10-06', 'Season Fee', { season: '5' })],
+    [c('fee4', 1500, '2026-06-01', 'Season Fee', '4'), c('fee5', 5000, '2026-12-01', 'Season Fee', '5'), c('run', 350, '2026-12-20', 'Papawis', '', '2026-12-20'), c('kit', 1200, '2026-12-01', 'Equipment', '5')],
+    [p('pay', 6700, '2026-12-21', 'Season Fee', { season: '5' })],
   );
-  assert.deepEqual(pairs(r), ['pay>fee4:1500', 'pay>fee5:5000', 'pay>kit:200']);
+  assert.deepEqual(pairs(r), ['pay>fee4:500', 'pay>fee5:5000', 'pay>kit:1200']);
   assert.equal(r.open.run, 350);
+});
+
+test('runs before Dec 19 keep the old rules: credit sent ahead and Season Fee leftovers still pay them', () => {
+  const r = allocate(
+    [c('fee', 5000, '2026-08-31', 'Season Fee', '4'), c('run1', 250, '2026-09-05', 'Papawis', '', '2026-09-05'), c('run2', 320, '2026-12-08', 'Papawis', '', '2026-12-08')],
+    [p('fee+run', 5250, '2026-09-05', 'Season Fee', { season: '4' }), p('ahead', 3000, '2026-11-15', 'Other')],
+  );
+  assert.deepEqual(pairs(r), ['ahead>run2:320', 'fee+run>fee:5000', 'fee+run>run1:250']);
 });
 
 test('season fee money filed under last season waits for the new fee instead of paying runs', () => {
