@@ -233,6 +233,7 @@ export function appPapawisRunsPage({ totals = null }) {
 export function appPapawisPastRows(items) {
   const tag = x => x.mine === 'unpaid' ? '<span class="pw-chip pw-chip--due">Unpaid</span>'
     : x.mine === 'paid' ? '<span class="pw-chip pw-chip--ok">Paid</span>'
+    : x.mine === 'free' ? '<span class="pw-chip pw-chip--ok">Free run</span>'
     : x.mine === 'played' ? '<span class="pw-chip pw-chip--ok">You played</span>'
     : x.mine === 'listed' ? '<span class="pw-chip">Listed</span>'
     : `<span class="cell__v">${x.kind === 'cancelled' ? 'Cancelled' : x.kind === 'pending' ? 'Price pending' : 'Played'}</span>`;
@@ -255,9 +256,9 @@ export function appPapawisRunPage({ missing = false, run = null, back = { href: 
   const m = run.mine;
   const mine = !m ? '' : m.status === 'unpaid'
     ? `<div class="pw-status pw-status--due" role="status"><i>${icons.wallet}</i><span><b>You owe ${peso(m.amount)} for this run</b><small>Settle it to keep joining runs</small></span></div><a class="btn" href="/app/settle?from=papawis">Settle ${peso(m.amount)}</a>`
-    : m.att ? `<div class="pw-status pw-status--plain" role="status"><i>${icons.check}</i><span><b>${m.att === 'noshow' ? 'Marked as a no-show' : 'Marked DNP: you didn’t play'}</b><small>${m.status === 'paid' ? `${peso(m.amount)} · paid` : m.status === 'unpaid' ? `${peso(m.amount)} still owed` : 'Not counted as a run played'}</small></span></div>${m.status === 'unpaid' ? `<a class="btn" href="/app/settle?from=papawis">Settle ${peso(m.amount)}</a>` : ''}`
+    : m.att ? `<div class="pw-status pw-status--plain" role="status"><i>${icons.check}</i><span><b>${m.att === 'noshow' ? 'Marked as a no-show' : 'Marked DNP: you didn’t play'}</b><small>${m.status === 'paid' ? `${peso(m.amount)} · paid` : m.status === 'free' ? 'Free run · on us' : m.status === 'unpaid' ? `${peso(m.amount)} still owed` : 'Not counted as a run played'}</small></span></div>${m.status === 'unpaid' ? `<a class="btn" href="/app/settle?from=papawis">Settle ${peso(m.amount)}</a>` : ''}`
     : m.status === 'listed' ? `<div class="pw-status pw-status--plain" role="status"><i>${icons.check}</i><span><b>You were listed</b><small>Nobody was charged</small></span></div>`
-    : `<div class="pw-status" role="status"><i>${icons.check}</i><span><b>You played${m.team ? ` on ${m.team === 'light' ? 'Light' : 'Dark'}` : ''}</b><small>${m.status === 'paid' ? `${peso(m.amount)} · paid` : run.kind === 'pending' ? 'Price being set' : 'Nothing owed'}</small></span></div>`;
+    : `<div class="pw-status" role="status"><i>${icons.check}</i><span><b>You played${m.team ? ` on ${m.team === 'light' ? 'Light' : 'Dark'}` : ''}</b><small>${m.status === 'paid' ? `${peso(m.amount)} · paid` : m.status === 'free' ? 'Free run · on us' : run.kind === 'pending' ? 'Price being set' : 'Nothing owed'}</small></span></div>`;
   return `${nav}
   <section class="sx pw-run">
     ${hero({ ...run, scheduled: false, today: false }, { chip: `<span class="pw-glass">${esc(label)}</span>`, cd: false })}

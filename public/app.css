@@ -193,7 +193,8 @@ button.cell { width: 100%; text-align: left; }
 .pw-free svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 .pw-free b { font-weight: 600; }
 /* Free run that can pay an unpaid closed-out run: the notice, then its button under it. */
-.pw-free-pay { display: grid; gap: 10px; }
+.pw-free-pay { display: grid; gap: 10px; margin: 12px 16px 14px; }
+.pw-free-pay .msg { margin: 0; }
 .msg--warn { background: rgba(245,147,50,0.16); color: var(--amber-text); }
 
 /* ── Sign in ── */

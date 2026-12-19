@@ -11609,22 +11609,24 @@ function appPapawisRuns(me) {
 // Every past run, newest first (everything that isn't upcoming, as the site's "Past runs"),
 // with the player's own result on each: played / paid / unpaid, or listed on a called-off run.
 const pwKind = g => (g.status === 'cancelled' ? 'cancelled' : g.status === 'completed' ? 'played' : 'pending');
-function pwMine(kind, signup, price) {
+// free: the spot was paid with a free run (voucher used), so it reads Free run, not Paid.
+function pwMine(kind, signup, price, free = false) {
   if (!signup || signup.status !== 'confirmed') return null;
   if (kind === 'cancelled') return 'listed';
-  return kind === 'played' && price ? (signup.paid_at ? 'paid' : 'unpaid') : 'played';
+  return kind === 'played' && price ? (free ? 'free' : signup.paid_at ? 'paid' : 'unpaid') : 'played';
 }
 function appPapawisPast(me) {
   const key = g => `${g.date}T${g.start_time || '00:00'}`;
   const mine = new Map();
   for (const h of getPapawisHistoryForPlayer(me.playerId, 500)) if (!h.guest_name && h.status === 'confirmed') mine.set(h.game_id, h);
+  const freeSpots = new Set(getVouchersForPlayer(me.playerId).filter(v => v.status === 'used').map(v => v.signup_id));
   return getPapawisGames()
     .filter(g => !(g.status === 'open' && pwDaysUntil(g.date) >= 0))
     .sort((a, b) => (key(a) < key(b) ? 1 : -1))
     .map(g => {
       const kind = pwKind(g), price = Number(g.price_per_player) || 0;
       return { id: g.id, title: g.title || 'Papawis run', place: g.location || '', ...pwCal(g.date), kind,
-        count: g.confirmed_count || 0, max: g.max_slots || 0, price, mine: pwMine(kind, mine.get(g.id), price) };
+        count: g.confirmed_count || 0, max: g.max_slots || 0, price, mine: pwMine(kind, mine.get(g.id), price, freeSpots.has(mine.get(g.id)?.id)) };
     });
 }
 
@@ -11935,7 +11937,7 @@ app.get('/app/papawis/:id', requireApp, (req, res) => {
   const confirmed = getPapawisSignups(g.id).filter(s => s.status === 'confirmed');
   const kind = pwKind(g), price = Number(g.price_per_player) || 0;
   const mineS = confirmed.find(s => s.player_id === me.playerId && !s.guest_name) || null;
-  const status = pwMine(kind, mineS, price);
+  const status = pwMine(kind, mineS, price, !!mineS && getVoucherForSignup(mineS.id)?.status === 'used');
   // No-shows and DNPs sit apart, under "Didn't play" (they're still on the bill).
   const played = confirmed.filter(s => !s.attendance), absent = confirmed.filter(s => s.attendance);
   const onSide = s => s.team === 'light' || s.team === 'dark', sidesOut = played.some(onSide);
