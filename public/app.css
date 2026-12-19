@@ -1380,6 +1380,8 @@ html.tk-lock { overflow: hidden; }
 .adm-pill svg { width: 14px; height: 14px; }
 .adm-pill--quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--field-border); }
 .adm-pill--done { background: color-mix(in srgb, var(--win) 14%, transparent); color: var(--win); }
+/* Paid recorded on this row (tap to remove): the Paid pill inverted. --bg reads on --win in both themes. */
+.adm-pill--done.adm-pill--solid { background: var(--win); color: var(--bg); }
 .adm-pill.is-busy, .adm-pill:disabled { opacity: .6; pointer-events: none; }
 /* Payments (views/app/admin-payments.js): Confirm + Not received side by side; a Banned tag. */
 .adm-pay__acts { flex: none; display: flex; flex-direction: column; gap: 6px; }

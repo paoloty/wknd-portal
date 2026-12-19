@@ -1596,6 +1596,9 @@ a.aui-kpi:hover { border-color: var(--aui-line-2); }
 .aui-btn--ghost { background: transparent; color: var(--text-2) !important; }
 .aui-btn--danger { border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); color: var(--aui-red) !important; font-weight: 700; }
 .aui-btn--done { border-color: rgba(52,211,153,.3); background: transparent; color: var(--aui-green) !important; cursor: default; }
+/* Papawis run "Paid" recorded on this row: the green Paid badge inverted, and tappable (remove). */
+.aui-btn.aui-btn--paid { height: auto; padding: 2px 8px; border: 0; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1.4; background: var(--aui-green); color: #0a0e16 !important; }
+.aui-btn.aui-btn--paid:hover { filter: brightness(1.08); }
 .aui-btn[disabled] { opacity: .5; cursor: not-allowed; filter: none; }
 .aui-link { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--amber-ink) !important; cursor: pointer; text-decoration: none; }
 .aui-link:hover { color: #ffb066 !important; }

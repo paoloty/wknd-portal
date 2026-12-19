@@ -217,7 +217,7 @@ function moneyTab(run, d) {
     if (s.free) sub = 'Free run (voucher)';
     else if (s.paid) {
       sub = s.teamName;
-      if (s.undoable) right = postBtn(`${icons.check}Paid`, `${base}/paid`, { cls: 'adm-pill adm-pill--done', body: { paid: false }, done: 'Payment removed',
+      if (s.undoable) right = postBtn(`${icons.check}Paid`, `${base}/paid`, { cls: 'adm-pill adm-pill--done adm-pill--solid', body: { paid: false }, done: 'Payment removed',
         ask: `Remove the ${peso(run.price)} payment recorded for ${s.name}? It's voided in the ledger and the run shows unpaid again.` });
       else right = `<span class="adm-pill adm-pill--done">${icons.check}Paid</span>`;
     } else if (s.pendingId) {

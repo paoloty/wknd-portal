@@ -47,7 +47,8 @@ export function paidCell(game, s, money = {}, { unpaidBadge = true } = {}) {
   if (money.free) return badge('Free run', 'gray');
   if (s.paid_at) {
     if (!money.undoable) return badge('Paid', 'green');
-    return postBtn('Paid ✓', `${base}/paid`, { kind: 'done', data: { paid: false }, done: 'Payment removed.',
+    // Same pill as the Paid badge, inverted (solid green): recorded on this row, tap to remove.
+    return postBtn('Paid', `${base}/paid`, { kind: 'paid', data: { paid: false }, done: 'Payment removed.',
       confirm: { title: 'Remove this payment?', body: `The ${peso(game.price_per_player)} payment recorded here is voided in the ledger and the run shows unpaid again.`, send: 'Remove payment' } });
   }
   const unpaid = unpaidBadge ? badge('Unpaid', 'red') : '';
