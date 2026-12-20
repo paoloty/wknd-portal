@@ -2124,7 +2124,7 @@
           checkAmount();
           if (d.to_us === false) return say('is-err', ICON_INFO, 'This went to ' + esc(d.recipient) + ', not our GCash. If that was a mistake, GCash can help you get it back. You can still send it and an admin will look.');
           if (d.status === 'failed') return say('is-err', ICON_INFO, 'The receipt says this transfer failed. You can still send it and an admin will look.');
-          say('is-ok', ICON_OK, 'Read your screenshot' + (d.sent_label ? ' · sent ' + esc(d.sent_label) : '') + (d.to_us ? ' · to our GCash' : ''));
+          say('is-ok', ICON_OK, 'Read your screenshot' + (d.source && d.app !== 'GCash' ? ' · ' + esc(d.source) : '') + (d.sent_label ? ' · sent ' + esc(d.sent_label) : '') + (d.to_us ? ' · to our GCash' : ''));
         });
     }
     // The picker opens from its <label> alone (as the setup photo does): a file.click() here

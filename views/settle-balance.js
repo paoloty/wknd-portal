@@ -317,7 +317,7 @@ ${SB_STYLES}
         checkAmount();
         if (d.to_us === false) return say('err', 'This went to ' + d.recipient + ', not our GCash. If that was a mistake, GCash can help you get it back. You can still send it and an admin will look.');
         if (d.status === 'failed') return say('err', 'The receipt says this transfer failed. You can still send it and an admin will look.');
-        say('ok', '\u2713 Read your screenshot' + (d.sent_label ? ' \u00b7 sent ' + d.sent_label : '') + (d.to_us ? ' \u00b7 to our GCash' : ''));
+        say('ok', '\u2713 Read your screenshot' + (d.source && d.app !== 'GCash' ? ' \u00b7 ' + d.source : '') + (d.sent_label ? ' \u00b7 sent ' + d.sent_label : '') + (d.to_us ? ' \u00b7 to our GCash' : ''));
       });
   }
 

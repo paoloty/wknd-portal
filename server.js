@@ -26947,6 +26947,11 @@ app.get('/settle-balance', (req, res) => {
 // What the admin sees about each waiting payment (2026-12-21): the screenshot's reading and its
 // flags (lib/receipt-check.js), and what confirming it would pay (previewPayment, a dry run).
 // txs: ledger rows → Map(tx id → { state, flags, reading, readLines, pays, owesAfter, credit }).
+// "BPI · bank transfer", "GCash", "MariBank · bank transfer": the screenshot's bank or app by name.
+const paidWithLabel = r => {
+  const kind = { GCash: 'GCash', Maya: 'Maya', Bank: 'bank transfer', Other: 'other app' }[r.app] || '';
+  return r.source && r.source.toLowerCase() !== kind.toLowerCase() ? [r.source, kind].filter(Boolean).join(' · ') : kind || r.source;
+};
 const withReceiptInfo = list => { const m = receiptInfo(list); return list.map(t => ({ ...t, rcpt: m.get(t.id) || null })); };
 function receiptInfo(txs) {
   const pays = (txs || []).filter(t => t.type === 'payment');
@@ -26962,6 +26967,7 @@ function receiptInfo(txs) {
     const used = check.flags.some(f => f.key === 'ref');
     const readLines = reading?.readable ? [
       ['Amount', peso(reading.amount)],
+      reading.app || reading.source ? ['Paid with', paidWithLabel(reading)] : null,
       reading.reference_no ? ['Reference', `${reading.reference_no}${used ? '' : ' · new'}`] : null,
       reading.sent_date ? ['Sent', `${moneyDay(reading.sent_date)}${reading.sent_time ? ` · ${clock12(reading.sent_time)}` : ''}`] : null,
       reading.recipient_number || reading.recipient_name ? ['To', check.toUs ? `Our GCash (${reading.recipient_number || reading.recipient_name})` : [reading.recipient_name, reading.recipient_number].filter(Boolean).join(' · ')] : null,
@@ -26993,7 +26999,7 @@ app.post('/settle-balance/read', express.json({ limit: '20mb' }), async (req, re
   const rd = r.reading;
   res.json({ state: 'read', amount: rd.amount, reference_no: rd.reference_no, sent_date: rd.sent_date, sent_time: rd.sent_time,
     sent_label: rd.sent_date ? `${moneyDay(rd.sent_date)}${rd.sent_time ? ` · ${clock12(rd.sent_time)}` : ''}` : '',
-    app: rd.app, status: rd.status, to_us: toOurGcash(rd, getSetting('gcash_number', '')), recipient: rd.recipient_number });
+    app: rd.app, source: rd.source || '', status: rd.status, to_us: toOurGcash(rd, getSetting('gcash_number', '')), recipient: rd.recipient_number });
 });
 
 app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) => {
