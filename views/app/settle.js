@@ -1,7 +1,7 @@
 // Settle a balance (/app/settle): what's owed, how to pay with GCash (copy the number, save
 // the QR with the amount in it, open GCash), then send the receipt. The form posts to the
 // site's own /settle-balance (public/app.js initSettle); an admin confirms it in the ledger.
-import { esc, backChev } from './layout.js';
+import { esc, backChev, icons } from './layout.js';
 
 const peso = n => `₱${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
@@ -39,14 +39,16 @@ export function appSettlePage({ back, balance = 0, owed = [], pending = [], hist
   const form = `<div class="sec">2 · Send the receipt</div>
   <form class="card st__form" data-st-form novalidate>
     ${presets.length ? `<div class="st__presets">${presets.map(p => `<button type="button" class="chip${Number(p.amount) === Number(amount) ? ' is-on' : ''}" data-st-preset="${p.amount}"><span>${peso(p.amount)}${p.detail ? ` · ${esc(p.detail)}` : ''}</span></button>`).join('')}</div>` : ''}
-    <label class="st__field"><span>Amount paid</span><input name="amount" type="number" inputmode="decimal" min="1" step="0.01" value="${esc(amount)}" required></label>
+    <label class="st__file"><input type="file" accept="image/*" data-st-file hidden><span class="st__pick" data-st-pick>${icons.image}<span data-st-picktext>Add the receipt screenshot</span></span><img data-st-preview hidden alt=""></label>
+    <div class="st__read" data-st-read hidden role="status"></div>
+    <label class="st__field"><span class="st__lbl">Amount paid<em class="st__tag" data-st-tag="amount" hidden>From screenshot</em></span><input name="amount" type="number" inputmode="decimal" min="1" step="0.01" value="${esc(amount)}" required></label>
+    <div class="msg msg--warn st__diff" data-st-diff hidden><span data-st-difftext></span><span class="st__diffbtns"><button type="button" class="btn" data-st-use></button><button type="button" class="btn btn--ghost" data-st-keep>Keep mine</button></span></div>
     ${deposit ? '<input type="hidden" name="category" value="Papawis Deposit">' : `<input type="hidden" name="target" value="" data-st-balance="${balance}">`}
-    <label class="st__field"><span>Paid with</span><select name="payment_method">${['GCash', 'Bank Transfer', 'Cash', 'Other'].map(m => `<option>${m}</option>`).join('')}</select></label>
-    <label class="st__field"><span>Reference no. <i>optional</i></span><input name="reference_no" type="text" inputmode="numeric" autocomplete="off" placeholder="From the GCash receipt"></label>
-    <label class="st__file"><input type="file" accept="image/*" data-st-file hidden><span class="st__pick" data-st-pick>📎 Add the receipt screenshot</span><img data-st-preview hidden alt=""></label>
+    <label class="st__field"><span class="st__lbl">Paid with<em class="st__tag" data-st-tag="method" hidden>From screenshot</em></span><select name="payment_method">${['GCash', 'Maya', 'Bank Transfer', 'Cash', 'Other'].map(m => `<option>${m}</option>`).join('')}</select></label>
+    <label class="st__field"><span class="st__lbl"><span>Reference no. <i>optional</i></span><em class="st__tag" data-st-tag="ref" hidden>From screenshot</em></span><input name="reference_no" type="text" inputmode="numeric" autocomplete="off" placeholder="From the GCash receipt"></label>
     <p class="msg msg--err" data-st-msg hidden></p>
     <button type="submit" class="btn" data-st-send>Send receipt</button>
-    <p class="st__hint" style="text-align:center">An admin checks it against GCash, then your balance updates.</p>
+    <p class="st__hint" style="text-align:center">An admin checks it against GCash, then your balance updates. We read the screenshot automatically to fill this in.</p>
   </form>`;
   return `<div class="navbar"><a class="navbar__back" href="${esc(back.href)}">${backChev}${esc(back.label)}</a><span class="navbar__title">${deposit ? 'Deposit' : 'Settle'}</span><span></span></div>
   <div style="margin-top:6px">${head}</div>

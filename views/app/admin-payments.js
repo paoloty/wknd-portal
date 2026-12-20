@@ -20,8 +20,27 @@ const face = f => appAvatar({ playerId: f.playerId, initials: f.ini, ring: f.col
 // "Bong C.", "Bong C. and Luis P.", "Bong C., Luis P. and 3 more"
 const nameList = names => names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 
+// The screenshot's reading and what confirming pays (2026-12-21, server.js receiptInfo): one tag
+// by the name (Screenshot matches / the first flag / Couldn't read), the flags' notes, the
+// reading's lines and the charges this payment would settle.
+const TAG_TONE = { warn: 'adm-tag--amber', err: 'adm-tag--red', info: 'adm-tag--gray' };
+function rcptTag(r) {
+  if (!r || r.state === 'none') return '';
+  if (r.state === 'match') return ' <span class="adm-tag adm-tag--ok">Screenshot matches</span>';
+  const f = r.flags[0];
+  return f ? ` <span class="adm-tag ${TAG_TONE[f.tone]}">${esc(f.label)}${r.flags.length > 1 ? ` +${r.flags.length - 1}` : ''}</span>` : '';
+}
+function rcptBlock(r) {
+  if (!r) return '';
+  const notes = r.state === 'flag' ? r.flags.map(f => `<p class="adm-rc__note adm-rc__note--${f.tone}">${esc(f.text)}</p>`).join('') : '';
+  const lines = r.readLines?.length ? `<div class="adm-rc__box"><span class="adm-rc__h">The screenshot says</span>${r.readLines.map(([k, v]) => `<span class="adm-rc__line"><span>${esc(k)}</span><b>${esc(v)}</b></span>`).join('')}</div>` : '';
+  const pays = r.pays?.length ? `<div class="adm-rc__pays"><span class="adm-rc__h">Confirming pays</span>${r.pays.map(p => `<span class="adm-rc__line"><span>${esc(p.label)}</span><b class="num">${peso(p.amount)}</b></span>`).join('')}
+      <span class="adm-rc__line adm-rc__after"><span>${r.credit ? 'Credit after' : 'Owes after'}</span><b class="num${!r.credit && r.owesAfter === 0 ? ' adm-rc__zero' : ''}">${peso(r.credit || r.owesAfter)}</b></span></div>` : '';
+  return notes || lines || pays ? `<div class="adm-rc">${notes}${lines}${pays}</div>` : '';
+}
+
 // d: { tab: 'confirm' | 'owe',
-//      toConfirm: [{ id, name, face, amount, when, what, method, receipt }],
+//      toConfirm: [{ id, name, face, amount, when, what, method, receipt, rcpt }] (rcpt: receiptInfo, flagged first),
 //      owe: [{ playerId, name, face, balance, banned, warnedUntil, remindedWhen, lastPaidWhen }] (the filter applied),
 //      kinds: [{ key, label, n }], kind, totals: { n, owed } (everyone, unfiltered),
 //      bulk: { n, warned, recent: [names], noEmail: [names] } (Remind all, for the rows shown) }
@@ -29,7 +48,8 @@ export function appAdminPaymentsPage(d) {
   const tabs = [['confirm', 'To confirm', d.toConfirm.length], ['owe', 'Owe', d.totals.n]];
   const confirmRows = d.toConfirm.map(t => `<div class="cell adm-pay adm-pay--confirm">
       ${face(t.face)}
-      <span class="cell__t"><span class="adm-name">${esc(t.name)}</span><small class="adm-amber">${esc([`Sent ${peso(t.amount)}`, t.when, t.method, t.what].filter(Boolean).join(' · '))}</small></span>
+      <span class="cell__t"><span class="adm-name">${esc(t.name)}${rcptTag(t.rcpt)}</span><small class="adm-amber">${esc([`Sent ${peso(t.amount)}`, t.when, t.method, t.what].filter(Boolean).join(' · '))}</small></span>
+      ${rcptBlock(t.rcpt)}
       <span class="adm-pay__row">
         ${t.receipt ? `<button type="button" class="adm-pill adm-pill--quiet" data-adm-receipt="${esc(t.receipt)}" data-adm-title="${esc(`${t.name} · ${peso(t.amount)}`)}">Receipt</button>` : ''}
         ${postBtn('Not received', `/admin/ledger/transaction/${t.id}/void`, { cls: 'adm-pill adm-pill--quiet', done: 'Marked not received', ask: `Didn't get ${t.name}'s ${peso(t.amount)}? We'll tell them we couldn't find it.` })}

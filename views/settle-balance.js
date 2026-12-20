@@ -1,7 +1,7 @@
 import { escHtml } from './layout.js';
 import { depositPresets } from './utils.js';
 
-const PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash', 'Other'];
+const PAYMENT_METHODS = ['GCash', 'Maya', 'Bank Transfer', 'Cash', 'Other'];
 
 // Shared by both the success branch and the form branch below — each returns its own
 // complete fragment early, so the styles have to travel with whichever one renders.
@@ -65,6 +65,17 @@ const SB_STYLES = `<style>
    shouldn't jump around based on whatever screenshot someone picks. */
 .sb-preview-wrap { margin-top: 10px; height: 180px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .sb-preview-wrap__img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* Reading the screenshot (2026-12-21, lib/receipt-read.js), same as the app's Settle. */
+.sb-read { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.45; background: var(--surface-2); color: var(--text-muted); }
+.sb-read--ok { background: rgba(52,211,153,.12); color: #34d399; }
+.sb-read--err { background: rgba(248,113,113,.12); color: #f87171; }
+.sb-diff { margin: -6px 0 16px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; background: rgba(245,147,50,.14); color: var(--amber); }
+.sb-diff b { color: var(--text); }
+.sb-diff__btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sb-diff__btns button { height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text); }
+.sb-diff__btns button:first-child { background: var(--amber); border-color: var(--amber); color: #0a0e16; }
+.sb-tag { margin-left: 6px; font-family: 'Saira Condensed', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); background: var(--surface-2); border-radius: 999px; padding: 2px 7px; }
+.sb-note { margin: 0 0 16px; font-size: 12px; color: var(--text-muted); }
 
 .sb-success { max-width: 420px; margin: 60px auto 0; text-align: center; padding: 48px 32px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .sb-success__icon { font-size: 44px; margin-bottom: 16px; }
@@ -144,9 +155,17 @@ ${SB_STYLES}`;
       <div class="sb-form-card__body">
         ${error ? `<div class="login-error">${escHtml(error)}</div>` : ''}
         <form id="sb-form" class="sb-form">
+          <div class="login-field" style="margin-bottom:16px">
+            <label for="sb-screenshot">Screenshot of Payment <span class="reg-req">*</span></label>
+            <input id="sb-screenshot" type="file" accept="image/*" required>
+            <div id="sb-screenshot-preview-wrap" class="sb-preview-wrap" style="display:none">
+              <img id="sb-screenshot-preview" class="sb-preview-wrap__img">
+            </div>
+            <div id="sb-read" class="sb-read" role="status" hidden></div>
+          </div>
           <div class="sb-field-row">
             <div class="login-field" id="sb-amount-field">
-              <label for="sb-amount" id="sb-amount-label">Amount Paid (₱) <span class="reg-req">*</span></label>
+              <label for="sb-amount" id="sb-amount-label">Amount Paid (₱) <span class="reg-req">*</span></label><span class="sb-tag" id="sb-tag-amount" hidden>From screenshot</span>
               <select id="sb-deposit-select" class="login-field__input" style="display:none">
                 ${depositPresets(minDeposit).map(p =>
                   `<option value="${p.amount}">₱${p.amount.toLocaleString()}${p.detail ? ' — ' + p.detail : ''}</option>`
@@ -157,28 +176,23 @@ ${SB_STYLES}`;
               <p id="sb-deposit-hint" class="sb-season-hint" style="display:none"></p>
             </div>
             <div class="login-field">
-              <label for="sb-method">Paid with <span class="reg-req">*</span></label>
+              <label for="sb-method">Paid with <span class="reg-req">*</span><span class="sb-tag" id="sb-tag-method" hidden>From screenshot</span></label>
               <select id="sb-method" class="login-field__input" name="payment_method" required>
                 ${PAYMENT_METHODS.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')}
               </select>
             </div>
             <input type="hidden" id="sb-category" name="category" value="${presetCategory === 'Papawis Deposit' ? 'Papawis Deposit' : ''}">
           </div>
+          <div id="sb-diff" class="sb-diff" hidden><span id="sb-diff-text"></span><div class="sb-diff__btns"><button type="button" id="sb-diff-use"></button><button type="button" id="sb-diff-keep">Keep mine</button></div></div>
 
           <div>
             <div class="login-field">
-              <label for="sb-reference">Reference Number <span style="opacity:.5;font-size:11px">(optional)</span></label>
+              <label for="sb-reference">Reference Number <span style="opacity:.5;font-size:11px">(optional)</span><span class="sb-tag" id="sb-tag-ref" hidden>From screenshot</span></label>
               <input id="sb-reference" class="login-field__input" type="text" name="reference_no" placeholder="e.g. GCash reference number">
             </div>
           </div>
 
-          <div class="login-field" style="margin-bottom:24px">
-            <label for="sb-screenshot">Screenshot of Payment <span class="reg-req">*</span></label>
-            <input id="sb-screenshot" type="file" accept="image/*" required>
-            <div id="sb-screenshot-preview-wrap" class="sb-preview-wrap" style="display:none">
-              <img id="sb-screenshot-preview" class="sb-preview-wrap__img">
-            </div>
-          </div>
+          <p class="sb-note">We read the screenshot automatically to fill this in. An admin still checks it against GCash.</p>
           <button type="submit" class="login-submit" id="sb-submit">SUBMIT PAYMENT</button>
         </form>
       </div>
@@ -263,16 +277,67 @@ ${SB_STYLES}
   var previewWrap = document.getElementById('sb-screenshot-preview-wrap');
   var screenshotDataUrl = '';
 
+  // Reading the screenshot (lib/receipt-read.js): fill what wasn't touched, never overwrite the
+  // amount (a different one asks Use / Keep). Reader off or failed: nothing changes.
+  var readBox = document.getElementById('sb-read'), diffBox = document.getElementById('sb-diff');
+  var amountEl = document.getElementById('sb-amount'), methodEl = document.getElementById('sb-method'), refEl = document.getElementById('sb-reference');
+  var reading = null, touched = {};
+  var peso = function(n) { return '₱' + Number(n).toLocaleString('en-PH', { maximumFractionDigits: 2 }); };
+  var tag = function(k, on) { document.getElementById('sb-tag-' + k).hidden = !on; };
+  var say = function(tone, text) { readBox.className = 'sb-read' + (tone ? ' sb-read--' + tone : ''); readBox.textContent = text; readBox.hidden = false; };
+  refEl.addEventListener('input', function() { touched.ref = true; tag('ref', false); });
+  methodEl.addEventListener('change', function() { touched.method = true; tag('method', false); });
+  function checkAmount() {
+    if (!reading) { diffBox.hidden = true; tag('amount', false); return; }
+    var cur = Number(amountEl.value);
+    if (!(cur > 0)) { amountEl.value = reading.amount; cur = reading.amount; }
+    var same = Math.abs(cur - reading.amount) <= 0.5;
+    tag('amount', same); diffBox.hidden = same;
+    if (!same) {
+      document.getElementById('sb-diff-text').innerHTML = 'Your screenshot says <b>' + peso(reading.amount) + '</b>. You put ' + peso(cur) + '. Which one did you send?';
+      document.getElementById('sb-diff-use').textContent = 'Use ' + peso(reading.amount);
+    }
+  }
+  document.getElementById('sb-diff-use').addEventListener('click', function() { if (reading) { amountEl.value = reading.amount; checkAmount(); } });
+  document.getElementById('sb-diff-keep').addEventListener('click', function() { diffBox.hidden = true; });
+  amountEl.addEventListener('change', checkAmount);
+  function readShot(dataUrl) {
+    reading = null; diffBox.hidden = true; tag('amount', false);
+    say('', 'Reading your screenshot…');
+    fetch('/settle-balance/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ screenshot: dataUrl }) })
+      .then(function(r) { return r.ok ? r.json() : { state: 'off' }; }, function() { return { state: 'off' }; })
+      .then(function(d) {
+        if (dataUrl !== screenshotDataUrl) return;
+        if (d.state === 'unreadable') return say('', 'We couldn\u2019t read this one (cropped or blurry). Type the amount and reference yourself, or pick a clearer screenshot.');
+        if (d.state !== 'read') { readBox.hidden = true; return; }
+        reading = d;
+        if (d.reference_no && !touched.ref && !refEl.value) { refEl.value = d.reference_no; tag('ref', true); }
+        var m = { GCash: 'GCash', Maya: 'Maya', Bank: 'Bank Transfer' }[d.app];
+        if (m && !touched.method) { methodEl.value = m; tag('method', true); }
+        checkAmount();
+        if (d.to_us === false) return say('err', 'This went to ' + d.recipient + ', not our GCash. If that was a mistake, GCash can help you get it back. You can still send it and an admin will look.');
+        if (d.status === 'failed') return say('err', 'The receipt says this transfer failed. You can still send it and an admin will look.');
+        say('ok', '\u2713 Read your screenshot' + (d.sent_label ? ' \u00b7 sent ' + d.sent_label : '') + (d.to_us ? ' \u00b7 to our GCash' : ''));
+      });
+  }
+
+  // Downscaled on the phone (as the app does): a full-size photo is slow to send and to read.
   fileInput.addEventListener('change', function() {
     var file = fileInput.files[0];
-    if (!file) { screenshotDataUrl = ''; previewWrap.style.display = 'none'; return; }
-    var reader = new FileReader();
-    reader.onload = function(e) {
-      screenshotDataUrl = e.target.result;
+    if (!file) { screenshotDataUrl = ''; previewWrap.style.display = 'none'; readBox.hidden = true; reading = null; checkAmount(); return; }
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function() {
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight, 1)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      screenshotDataUrl = c.toDataURL('image/jpeg', 0.85);
       preview.src = screenshotDataUrl;
       previewWrap.style.display = 'flex';
+      readShot(screenshotDataUrl);
     };
-    reader.readAsDataURL(file);
+    img.onerror = function() { URL.revokeObjectURL(url); alert('That file isn\u2019t a picture we can read. Try the screenshot again.'); };
+    img.src = url;
   });
 
   document.getElementById('sb-form').addEventListener('submit', function(e) {

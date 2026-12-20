@@ -6389,7 +6389,7 @@ import { appSignInCodeEmail } from './lib/mailer.js';
 // resumed app compares against (/app/version): a change reloads every open app.
 const APP_VER = (() => {
   const h = createHash('sha1');
-  for (const f of ['public/app.css', 'public/fonts/fonts.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'views/shorts-form.js', 'views/shorts-art.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
+  for (const f of ['public/app.css', 'public/fonts/fonts.css', 'public/app.js', 'public/table-scroll.js', 'public/player-cards.js', 'views/player-cards.js', 'views/app/papawis-score.js', 'views/app/table.js', 'public/table/table.js', 'public/table/index.html', 'public/app-sw.js', 'public/share-cards.js', 'public/scorer.js', 'public/score-engine.js', 'public/live-score.js', 'public/live-chat.js', 'public/barkadahan.js', 'lib/live-score.js', 'views/live-chat.js', 'views/app/score.js', 'views/app/layout.js', 'views/app/auth.js', 'views/app/home.js', 'views/app/setup.js', 'views/app/tabs.js', 'views/app/feed.js', 'views/app/game.js', 'views/app/picks.js', 'views/app/passkeys.js', 'views/app/papawis.js', 'views/app/admin-papawis.js', 'views/app/settle.js', 'views/app/admin-payments.js', 'views/app/comments.js', 'views/app/share.js', 'views/app/rate.js', 'views/app/poll.js', 'views/app/new-faces.js', 'views/app/jersey.js', 'views/app/rules.js', 'views/app/kickoff.js', 'views/jersey-back.js', 'views/conduct-rules.js', 'views/app/conduct.js', 'views/jersey-form.js', 'views/jersey-back.js', 'views/shorts-form.js', 'views/shorts-art.js', 'public/jersey-form.js', 'lib/jersey.js', 'views/app/barkadahan.js', 'views/app/help.js', 'views/app/practice.js', 'views/app/finish.js', 'views/app/retrack.js', 'views/app/season.js', 'views/app/race.js', 'views/feed-admin.js', 'public/feed-admin.js', 'public/signup.css', 'public/signup.js', 'views/season-signup-flow.js', 'lib/season-signup.js']) {
     try { h.update(f).update(readFileSync(path.join(__dirname, f))); } catch {}
   }
   return h.digest('hex').slice(0, 10);
@@ -11285,11 +11285,14 @@ app.get('/app/admin/payments', requireApp, (req, res) => {
   const banned = new Set(getBannedPlayerIds());
   const reminders = getLastBalanceReminders();
   const faceFor = id => pwFace({ player_id: id, player_name: players[id]?.name || '', team_id: players[id]?.team_id || '' }, teams, '');
-  const toConfirm = getPendingTransactions().filter(t => t.type === 'payment').reverse().map(t => ({
+  const pendingPays = getPendingTransactions().filter(t => t.type === 'payment').reverse();
+  const rcpt = receiptInfo(pendingPays);
+  const toConfirm = pendingPays.map(t => ({
     id: t.id, name: displayPlayerName(t.player_name || ''), face: faceFor(t.player_id), amount: Number(t.amount) || 0,
     when: pwDay(t.date), method: t.payment_method || '', what: t.category === 'Papawis Deposit' ? 'deposit' : '',
     receipt: String(t.screenshot_url || '').trim() ? `/admin/ledger/transaction/${encodeURIComponent(t.id)}/screenshot` : '',
-  }));
+    rcpt: rcpt.get(t.id) || null,
+  })).sort((a, b) => (b.rcpt?.state === 'flag') - (a.rcpt?.state === 'flag'));
   const owing = appOwing(players, reminders);
   const kinds = PAY_KINDS.map(([key, label]) => ({ key, label, n: key === 'all' ? owing.length : owing.filter(r => r.kinds.has(key)).length })).filter(k => k.key === 'all' || k.n);
   const kind = kinds.some(k => k.key === req.query.kind) ? req.query.kind : 'all';
@@ -15004,7 +15007,7 @@ app.get('/admin/ledger', requireAuth, (req, res) => {
       players, allPlayers, balMap, lastActivityMap: getLastTransactionDates(), seasons, season, quota, feePaidByPlayer,
       standingById: Object.fromEntries(Object.values(balMap).map(b => [b.player_id, balanceStanding(b, reminders[b.player_id])])), remindedById: reminders, overdueDays: OVERDUE_DAYS,
       bannedIds: getBannedPlayerIds(), reserveIds: season ? getSeasonReservePlayerIds(season) : new Set(),
-      pending: [...pendingNewest].reverse(), latestRefByPlayer, collected, colorById: adminTeamColorByPlayer(), query: req.query, open,
+      pending: withReceiptInfo([...pendingNewest].reverse()), latestRefByPlayer, collected, colorById: adminTeamColorByPlayer(), query: req.query, open,
     }),
   }));
 });
@@ -15026,7 +15029,7 @@ app.get('/admin/ledger/:id', requireAuth, (req, res) => {
   res.send(renderAdminPage(req, {
     title: `${displayPlayerName(player.name)} · Ledger`,
     currentPath: '/admin/ledger',
-    body: adminLedgerPlayerBody({ player, fin, transactions: txs, seasons, season, quota, feePaid, pending, colorById: adminTeamColorByPlayer(), query: req.query }),
+    body: adminLedgerPlayerBody({ player, fin, transactions: txs, seasons, season, quota, feePaid, pending: withReceiptInfo(pending), colorById: adminTeamColorByPlayer(), query: req.query }),
   }));
 });
 
@@ -26908,7 +26911,8 @@ import { appWhosPlayingPage } from './views/app/availability.js';
 import { addPlayedPlayer, removeUncharged, guestToPlayer, runGuests } from './lib/papawis-after.js';
 import { sendMoneyDigest } from './lib/money-digest.js';
 import { confirmPayment, rejectPayment, notifyLedgerEvent } from './lib/money-actions.js';
-import { playerMoneyView, suggestPaymentCategory, cleanTarget, openCharges } from './lib/money-view.js';
+import { playerMoneyView, suggestPaymentCategory, cleanTarget, openCharges, moneyDay, previewPayment } from './lib/money-view.js';
+import { cachedRead, attachRead, receiptReaderOn, toOurGcash, readingsFor, referenceIndex, receiptFlags } from './lib/receipt-read.js';
 
 app.get('/settle-balance', (req, res) => {
   if (!req.session?.playerRegId || !req.session?.playerPlayerId) return res.redirect(loginUrl(req));
@@ -26938,6 +26942,58 @@ app.get('/settle-balance', (req, res) => {
       ...(({ pending, owed, history }) => ({ pending, owed, history }))(playerMoneyView(req.session.playerPlayerId)),
     }),
   }));
+});
+
+// What the admin sees about each waiting payment (2026-12-21): the screenshot's reading and its
+// flags (lib/receipt-check.js), and what confirming it would pay (previewPayment, a dry run).
+// txs: ledger rows → Map(tx id → { state, flags, reading, readLines, pays, owesAfter, credit }).
+const withReceiptInfo = list => { const m = receiptInfo(list); return list.map(t => ({ ...t, rcpt: m.get(t.id) || null })); };
+function receiptInfo(txs) {
+  const pays = (txs || []).filter(t => t.type === 'payment');
+  const readings = readingsFor(pays.map(t => t.id));
+  const refIndex = referenceIndex([...pays.map(t => t.reference_no), ...[...readings.values()].map(r => r.reference_no)]);
+  const gcashNumber = getSetting('gcash_number', '');
+  const nameOf = id => displayPlayerName(getPlayerById(id)?.name || '') || 'another player';
+  const peso = n => `₱${Number(n).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
+  const out = new Map();
+  for (const t of pays) {
+    const reading = readings.get(t.id) || null;
+    const check = receiptFlags(t, reading, { gcashNumber, refIndex, nameOf, dayLabel: moneyDay });
+    const used = check.flags.some(f => f.key === 'ref');
+    const readLines = reading?.readable ? [
+      ['Amount', peso(reading.amount)],
+      reading.reference_no ? ['Reference', `${reading.reference_no}${used ? '' : ' · new'}`] : null,
+      reading.sent_date ? ['Sent', `${moneyDay(reading.sent_date)}${reading.sent_time ? ` · ${clock12(reading.sent_time)}` : ''}`] : null,
+      reading.recipient_number || reading.recipient_name ? ['To', check.toUs ? `Our GCash (${reading.recipient_number || reading.recipient_name})` : [reading.recipient_name, reading.recipient_number].filter(Boolean).join(' · ')] : null,
+    ].filter(Boolean) : [];
+    let preview = null;
+    try { preview = previewPayment(t); } catch (e) { console.error('[receipt] preview', t.id, e.message); }
+    out.set(t.id, { ...check, reading, readLines, pays: preview?.pays || [], owesAfter: preview?.owesAfter ?? null, credit: preview?.credit || 0 });
+  }
+  return out;
+}
+
+// Reading the receipt screenshot (lib/receipt-read.js, 2026-12-21): called when a player picks
+// one, to fill the form. Advisory only; the submit ties the same reading to the payment by the
+// upload's hash. Reader off or failed → { state: 'off' } and the form stays as it is.
+const receiptReadsBy = new Map(); // player → read times this hour
+const clock12 = hm => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+app.post('/settle-balance/read', express.json({ limit: '20mb' }), async (req, res) => {
+  if (!req.session?.playerRegId || !req.session?.playerPlayerId) return res.status(401).json({ error: 'Please log in.' });
+  const playerId = req.session.playerPlayerId;
+  const buf = parseDataUrl(req.body?.screenshot);
+  if (!buf) return res.status(400).json({ error: 'No screenshot.' });
+  if (!receiptReaderOn()) return res.json({ state: 'off' });
+  const recent = (receiptReadsBy.get(playerId) || []).filter(t => Date.now() - t < 3600e3);
+  if (recent.length >= 10) return res.json({ state: 'off' });
+  receiptReadsBy.set(playerId, [...recent, Date.now()]);
+  const r = await cachedRead(playerId, req.body.screenshot, buf).catch(() => ({ off: 'error' }));
+  if (!r.reading) return res.json({ state: 'off' });
+  if (!r.reading.readable) return res.json({ state: 'unreadable' });
+  const rd = r.reading;
+  res.json({ state: 'read', amount: rd.amount, reference_no: rd.reference_no, sent_date: rd.sent_date, sent_time: rd.sent_time,
+    sent_label: rd.sent_date ? `${moneyDay(rd.sent_date)}${rd.sent_time ? ` · ${clock12(rd.sent_time)}` : ''}` : '',
+    app: rd.app, status: rd.status, to_us: toOurGcash(rd, getSetting('gcash_number', '')), recipient: rd.recipient_number });
 });
 
 app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) => {
@@ -26987,6 +27043,8 @@ app.post('/settle-balance', express.json({ limit: '20mb' }), async (req, res) =>
     notes: '', reference_no: reference_no.trim(), season, category: categoryTrimmed,
     screenshot_url: screenshotDataUrl, target: targetIds.join(','),
   });
+  // The screenshot's reading (read when it was picked, else now in the background).
+  if (receiptReaderOn()) attachRead(playerId, screenshot, screenshotBuf, txId);
 
   notifyFinanceAdmins({ playerId, amount: amt });
   const origin = getRequestOrigin(req);

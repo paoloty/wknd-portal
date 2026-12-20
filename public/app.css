@@ -1110,6 +1110,19 @@ a.sx:active { transform: scale(.99); }
 .st__file { display: flex; flex-direction: column; gap: 8px; }
 .st__pick { display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: var(--r-in); border: 1.5px dashed var(--field-border); color: var(--amber-text); font-weight: 600; font-size: 14px; cursor: pointer; }
 .st__file img { max-height: 220px; width: auto; margin: 0 auto; border-radius: 10px; }
+/* Reading the screenshot (2026-12-21, lib/receipt-read.js): what it filled, and what disagrees. */
+.st__pick { gap: 8px; }
+.st__pick svg { width: 20px; height: 20px; }
+.st__lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st__tag { font: 600 11px/1 var(--font-num); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 4px 8px; }
+.st__read { display: flex; align-items: flex-start; gap: 8px; padding: 11px 13px; border-radius: var(--r-in); font-size: 12px; line-height: 1.4; background: var(--surface-2); color: var(--muted); }
+.st__read svg { width: 16px; height: 16px; flex: none; }
+.st__read.is-ok { background: color-mix(in srgb, var(--win) 12%, transparent); color: var(--win); }
+.st__read.is-err { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.st__read.is-busy { opacity: .8; }
+.st__diff { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.st__diffbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.st__diffbtns .btn { flex: 1 1 120px; height: 44px; font-size: 15px; }
 
 .pill, .sx__chip, .tag-muted { white-space: nowrap; }
 .st__num > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1392,6 +1405,22 @@ html.tk-lock { overflow: hidden; }
 .adm-pay--confirm { flex-wrap: wrap; row-gap: 10px; }
 .adm-pay__row { width: 100%; display: flex; justify-content: flex-end; gap: 6px; }
 .adm-pay__row .adm-pill { padding: 0 12px; }
+.adm-tag--ok { background: color-mix(in srgb, var(--win) 16%, transparent); color: var(--win); }
+.adm-tag--gray { background: var(--surface-2); color: var(--muted); }
+/* The screenshot's reading + "Confirming pays" (2026-12-21, server.js receiptInfo). */
+.adm-rc { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.adm-rc__note { margin: 0; padding: 9px 12px; border-radius: var(--r-in); font-size: 12px; line-height: 1.4; }
+.adm-rc__note--warn { background: rgba(245,147,50,.14); color: var(--amber-text); }
+.adm-rc__note--err { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.adm-rc__note--info { background: var(--surface-2); color: var(--muted); }
+.adm-rc__box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-in); background: var(--surface-2); }
+.adm-rc__pays { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 0; }
+.adm-rc__h { font: 600 11px/1 var(--font-num); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.adm-rc__line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12px; color: var(--muted); }
+.adm-rc__line b { font-weight: 600; color: var(--text); text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.adm-rc__line b.num { font-size: 15px; }
+.adm-rc__after { padding-top: 6px; border-top: 1px solid var(--hair); }
+.adm-rc__zero { color: var(--win) !important; }
 .adm-tag--amber { background: var(--warn-bg); color: var(--on-warn); }
 /* Owe: what they owe for. Swipes sideways when it doesn't fit. */
 .adm-filters { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; scrollbar-width: none; }

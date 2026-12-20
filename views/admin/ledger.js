@@ -84,7 +84,7 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
     const opts = [['', 'No category (pays oldest first)'], ...PAYMENT_CATEGORIES.map(c => [c, c])];
     return `<form class="alg-q" data-json-action="/admin/ledger/transaction/${attr(tx.id)}/confirm" data-done="${attr(`Confirmed ${name}’s ${peso(tx.amount)}.`)}">
       ${showName ? avatar(name, colorById[tx.player_id] || '', { size: 34, playerId: tx.player_id }) : ''}
-      <span class="alg-q__who">${showName ? `<a class="alg-q__name" href="/admin/ledger?season=${encodeURIComponent(seasonParam(season))}&player=${encodeURIComponent(tx.player_id)}">${escHtml(name)}</a>` : ''}<span class="alg-q__sub">${escHtml(what)}</span></span>
+      <span class="alg-q__who">${showName ? `<a class="alg-q__name" href="/admin/ledger?season=${encodeURIComponent(seasonParam(season))}&player=${encodeURIComponent(tx.player_id)}">${escHtml(name)}</a>` : ''}<span class="alg-q__sub">${escHtml(what)}</span>${rcptBadges(tx.rcpt)}</span>
       <span class="alg-q__meta">
         <select class="aui-input alg-q__cat" name="category" aria-label="Category for ${attr(name)}’s ${attr(peso(tx.amount))}">${opts.map(([v, l]) => `<option value="${attr(v)}"${v === cat ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>
         <span class="alg-q__shot">${shotLink(tx)}</span>
@@ -96,8 +96,27 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
           ? button('Not received', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(tx.id)}/void" data-done="Marked not received." data-confirm data-confirm-title="${attr(`Didn’t get ${name}’s ${peso(tx.amount)}?`)}" data-confirm-body="${attr(`We’ll tell ${name} we couldn’t find it. It stays in the history but never counts.`)}" data-confirm-send="Not received"` })
           : button('Void', { kind: 'ghost', size: 'sm', attrs: `data-post-json="/admin/ledger/transaction/${attr(tx.id)}/void" data-done="Voided." data-confirm data-confirm-title="${attr(`Void ${name}’s ${peso(tx.amount)}?`)}" data-confirm-body="It stays in the history but never counts toward the balance." data-confirm-send="Void"` })}
       </span>
+      ${rcptPanel(tx.rcpt)}
     </form>`;
   }).join('')}</div>`;
+}
+
+// The screenshot's reading and what confirming pays (2026-12-21, server.js receiptInfo), the
+// same as the app's Payments screen. Never blocks Confirm: a screenshot can be edited.
+const RC_TONE = { warn: 'amber', err: 'red', info: 'gray' };
+function rcptBadges(r) {
+  if (!r || r.state === 'none') return '';
+  if (r.state === 'match') return `<span class="alg-rc__badges">${badge('Screenshot matches', 'green')}</span>`;
+  return `<span class="alg-rc__badges">${r.flags.map(f => badge(f.label, RC_TONE[f.tone])).join('')}</span>`;
+}
+function rcptPanel(r) {
+  if (!r) return '';
+  const notes = r.state === 'flag' ? r.flags.map(f => `<p class="alg-rc__note alg-rc__note--${f.tone}">${escHtml(f.text)}</p>`).join('') : '';
+  const read = r.readLines?.length ? `<div class="alg-rc__col"><span class="alg-rc__h">The screenshot says</span>${r.readLines.map(([k, v]) => `<span class="alg-rc__line"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></span>`).join('')}</div>` : '';
+  const pays = r.pays?.length ? `<div class="alg-rc__col"><span class="alg-rc__h">Confirming pays <i>(as filed now)</i></span>${r.pays.map(p => `<span class="alg-rc__line"><span>${escHtml(p.label)}</span><b>${peso(p.amount)}</b></span>`).join('')}
+      <span class="alg-rc__line alg-rc__after"><span>${r.credit ? 'Credit after' : 'Owes after'}</span><b>${peso(r.credit || r.owesAfter)}</b></span></div>` : '';
+  if (!notes && !read && !pays) return '';
+  return `<div class="alg-rc">${notes}${read || pays ? `<div class="alg-rc__cols">${read}${pays}</div>` : ''}</div>`;
 }
 
 // reference_no holds a run id on Papawis rows (the notes already name the run), a listing or

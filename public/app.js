@@ -2080,6 +2080,53 @@
         if (qa && amt) qa.textContent = '₱' + amt.toLocaleString();
       });
     });
+    // Reading the screenshot (lib/receipt-read.js): the server reads it and we fill what the player
+    // hasn't touched. Never overwrites a typed or ticked amount: a different amount asks Use / Keep.
+    // Reader off or failed: the form stays as it is, nothing said.
+    var readBox = $('[data-st-read]', form), diff = $('[data-st-diff]', form), reading = null;
+    var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+    var ICON_OK = SVG('M5 12.5l4.5 4.5L19 7.5'), ICON_INFO = SVG('M12 8v.01M12 11v5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z');
+    var peso = function (n) { return '₱' + Number(n).toLocaleString('en-PH', { maximumFractionDigits: 2 }); };
+    var tag = function (k, on) { var t = $('[data-st-tag="' + k + '"]', form); if (t) t.hidden = !on; };
+    var touched = {};
+    ['reference_no', 'payment_method'].forEach(function (n) { var el = form.elements[n]; if (el) el.addEventListener('input', function () { touched[n] = true; tag(n === 'reference_no' ? 'ref' : 'method', false); }); });
+    var say = function (cls, icon, html) { readBox.className = 'st__read' + (cls ? ' ' + cls : ''); readBox.innerHTML = icon + '<span>' + html + '</span>'; readBox.hidden = false; };
+    var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+    function checkAmount() {
+      if (!reading) { diff.hidden = true; tag('amount', false); return; }
+      var cur = Number(form.elements.amount.value);
+      if (!(cur > 0)) { form.elements.amount.value = reading.amount; cur = reading.amount; }
+      var same = Math.abs(cur - reading.amount) <= 0.5;
+      tag('amount', same);
+      diff.hidden = same;
+      if (!same) {
+        $('[data-st-difftext]', diff).innerHTML = 'Your screenshot says <b>' + peso(reading.amount) + '</b>. You put ' + peso(cur) + '. Which one did you send?';
+        $('[data-st-use]', diff).textContent = 'Use ' + peso(reading.amount);
+      }
+    }
+    $('[data-st-use]', diff).addEventListener('click', function () { if (reading) { form.elements.amount.value = reading.amount; checkAmount(); } });
+    $('[data-st-keep]', diff).addEventListener('click', function () { diff.hidden = true; });
+    form.elements.amount.addEventListener('change', checkAmount);
+    function readShot(dataUrl) {
+      reading = null; diff.hidden = true; tag('amount', false);
+      say('is-busy', ICON_INFO, 'Reading your screenshot…');
+      fetch('/settle-balance/read', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ screenshot: dataUrl }) })
+        .then(function (r) { return r.ok ? r.json() : { state: 'off' }; }, function () { return { state: 'off' }; })
+        .then(function (d) {
+          if (dataUrl !== shot) return; // a newer screenshot was picked meanwhile
+          if (d.state === 'unreadable') return say('', ICON_INFO, 'We couldn\u2019t read this one (cropped or blurry). Type the amount and reference yourself, or pick a clearer screenshot.');
+          if (d.state !== 'read') { readBox.hidden = true; return; }
+          reading = d;
+          var el = form.elements;
+          if (d.reference_no && !touched.reference_no && !el.reference_no.value) { el.reference_no.value = d.reference_no; tag('ref', true); }
+          var m = { GCash: 'GCash', Maya: 'Maya', Bank: 'Bank Transfer' }[d.app];
+          if (m && !touched.payment_method) { el.payment_method.value = m; tag('method', true); }
+          checkAmount();
+          if (d.to_us === false) return say('is-err', ICON_INFO, 'This went to ' + esc(d.recipient) + ', not our GCash. If that was a mistake, GCash can help you get it back. You can still send it and an admin will look.');
+          if (d.status === 'failed') return say('is-err', ICON_INFO, 'The receipt says this transfer failed. You can still send it and an admin will look.');
+          say('is-ok', ICON_OK, 'Read your screenshot' + (d.sent_label ? ' · sent ' + esc(d.sent_label) : '') + (d.to_us ? ' · to our GCash' : ''));
+        });
+    }
     // The picker opens from its <label> alone (as the setup photo does): a file.click() here
     // too opened it twice, and on iPhone the second open dropped the picked screenshot.
     file.addEventListener('change', function () {
@@ -2091,7 +2138,8 @@
         c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         shot = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
-        prev.src = shot; prev.hidden = false; pick.textContent = '📎 Change screenshot'; msg.hidden = true;
+        prev.src = shot; prev.hidden = false; $('[data-st-picktext]', form).textContent = 'Change screenshot'; msg.hidden = true;
+        readShot(shot);
       };
       img.onerror = function () { URL.revokeObjectURL(url); msg.textContent = 'That file isn\'t a picture we can read. Try the screenshot again.'; msg.hidden = false; };
       img.src = url;

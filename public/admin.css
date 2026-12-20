@@ -2435,6 +2435,20 @@ a.agd-name:hover { color: var(--amber-ink); }
 .alg-q__shot { min-width: 76px; display: inline-flex; align-items: center; }
 .alg-q__amt { font-family: inherit; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; color: var(--text); min-width: 76px; text-align: right; }
 .alg-q__actions { display: flex; gap: 6px; }
+/* The screenshot's reading + "Confirming pays" under a waiting payment (2026-12-21). */
+.alg-rc__badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.alg-rc { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; }
+.alg-rc__note { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 12px; line-height: 1.45; }
+.alg-rc__note--warn { background: rgba(245,147,50,.12); color: var(--amber-ink); }
+.alg-rc__note--err { background: var(--aui-red-bg); color: var(--aui-red); }
+.alg-rc__note--info { background: var(--surface-2); color: var(--text-2); }
+.alg-rc__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 24px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.alg-rc__col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.alg-rc__h { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.alg-rc__h i { font-style: normal; font-weight: 400; }
+.alg-rc__line { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-2); }
+.alg-rc__line b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.alg-rc__after { padding-top: 5px; border-top: 1px solid rgba(var(--ink),.08); }
 /* Amounts and the small transaction list in the player drawer. */
 .alg-amt { font-family: inherit; font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 700; white-space: nowrap; }
 .alg-amt.is-void { color: var(--text-muted); text-decoration: line-through; }
