@@ -95,3 +95,13 @@ test('centavos add up exactly', () => {
   assert.equal(r.open.b, 0);
   assert.equal(r.left.x, 0);
 });
+
+test('run money sent from Dec 19 pays the new run first, not an old run older money covers (JM, 2026-12-21)', () => {
+  const r = allocate(
+    [c('jersey', 600, '2026-07-08', 'Other'), c('nov14', 320, '2026-11-14', 'Papawis', '4', '2026-11-14'), c('fee', 3400, '2026-12-16', 'Season Fee', '5'), c('dec19', 320, '2026-12-19', 'Papawis', '4', '2026-12-19')],
+    [p('july', 920, '2026-07-08'), p('dec20', 320, '2026-12-20', 'Papawis')],
+  );
+  assert.equal(r.open.dec19, 0, 'the Dec 19 run is paid');
+  assert.equal(r.open.nov14, 0, 'the Nov 14 run stays paid by the older money');
+  assert.ok(pairs(r).includes('dec20>dec19:320'));
+});
