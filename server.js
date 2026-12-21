@@ -15190,7 +15190,7 @@ app.get('/admin/finance', requireAuth, (req, res) => {
   res.send(renderAdminPage(req, {
     title: 'Money',
     currentPath: '/admin/finance',
-    body: adminFinanceDashBody({ seasons, season, summary, noSeason, quota, quotaPlayerCount, quotaPaid, balMap, players, allPlayers, pending, categoryTotals, teamTotals, recentTx, colorById: adminTeamColorByPlayer() }),
+    body: adminFinanceDashBody({ seasons, season, summary, noSeason, quota, quotaPlayerCount, quotaPaid, balMap, players, allPlayers, pending: withReceiptInfo(pending), categoryTotals, teamTotals, recentTx, colorById: adminTeamColorByPlayer() }),
   }));
 });
 
