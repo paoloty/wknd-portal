@@ -1403,7 +1403,7 @@ html.tk-lock { overflow: hidden; }
 .adm-pay__acts { flex: none; display: flex; flex-direction: column; gap: 6px; }
 /* To confirm: the buttons on a row of their own under the name (Receipt, Not received, Confirm). */
 .adm-pay--confirm { flex-wrap: wrap; row-gap: 10px; }
-.adm-pay__row { width: 100%; display: flex; justify-content: flex-end; gap: 6px; }
+.adm-pay__row { width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .adm-pay__row .adm-pill { padding: 0 12px; }
 .adm-tag--ok { background: color-mix(in srgb, var(--win) 16%, transparent); color: var(--win); }
 .adm-tag--gray { background: var(--surface-2); color: var(--muted); }

@@ -138,6 +138,23 @@
     return u.pathname + u.search + u.hash;
   }
 
+  // data-use-amount (ledger To confirm, 2026-12-21): puts the screenshot's amount in the row's box.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-use-amount]');
+    if (!b) return;
+    var box = b.form && b.form.querySelector('[name="amount"]');
+    if (!box) return;
+    box.value = b.getAttribute('data-use-amount');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.focus();
+  });
+  // A changed amount is marked, so a fixed amount never goes through unnoticed.
+  document.addEventListener('input', function (e) {
+    var box = e.target;
+    if (!box.matches || !box.matches('.alg-q__amtin')) return;
+    box.classList.toggle('is-changed', Math.abs(Number(box.value) - Number(box.getAttribute('data-was'))) > 0.005);
+  });
+
   // Forms that post JSON (drawers on grid pages): <form data-json-action="/url" data-done="…">.
   // Repeated names become arrays; a name ending in [] is always an array (even with one or
   // no values). data-confirm on the form asks first. On success: go to data-then (default:

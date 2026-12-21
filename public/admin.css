@@ -2434,6 +2434,11 @@ a.agd-name:hover { color: var(--amber-ink); }
 .alg-q__cat.aui-input { width: 160px; }
 .alg-q__shot { min-width: 76px; display: inline-flex; align-items: center; }
 .alg-q__amt { font-family: inherit; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; color: var(--text); min-width: 76px; text-align: right; }
+.alg-q__amtbox { display: inline-flex; align-items: center; gap: 4px; }
+.alg-q__amtin.aui-input { width: 104px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.alg-q__amtin.is-changed { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.alg-rc__use { margin-left: 8px; padding: 3px 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 12px; line-height: 1.4; cursor: pointer; vertical-align: middle; }
+.alg-rc__use:hover { background: rgba(245,147,50,.12); }
 .alg-q__actions { display: flex; gap: 6px; }
 /* The screenshot's reading + "Confirming pays" under a waiting payment (2026-12-21). */
 .alg-rc__badges { display: flex; flex-wrap: wrap; gap: 4px; }

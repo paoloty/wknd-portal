@@ -82,6 +82,10 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
     const cat = canonCategory(tx.category);
     const what = [tx.type === 'charge' ? 'Charge' : methodLabel(tx.payment_method) || 'Payment', fmtDate(tx.date), refLabel(tx)].filter(Boolean).join(' · ');
     const opts = [['', 'No category (pays oldest first)'], ...PAYMENT_CATEGORIES.map(c => [c, c])];
+    // A payment's amount can be fixed before confirming (2026-12-21): what actually arrived.
+    const amt = tx.type === 'payment'
+      ? `<label class="alg-q__amt alg-q__amtbox"><span aria-hidden="true">₱</span><input class="aui-input alg-q__amtin" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${attr(String(+tx.amount))}" aria-label="Amount that arrived for ${attr(name)}" data-was="${attr(String(+tx.amount))}"></label>`
+      : `<b class="alg-q__amt">${peso(tx.amount)}</b>`;
     return `<form class="alg-q" data-json-action="/admin/ledger/transaction/${attr(tx.id)}/confirm" data-done="${attr(`Confirmed ${name}’s ${peso(tx.amount)}.`)}">
       ${showName ? avatar(name, colorById[tx.player_id] || '', { size: 34, playerId: tx.player_id }) : ''}
       <span class="alg-q__who">${showName ? `<a class="alg-q__name" href="/admin/ledger?season=${encodeURIComponent(seasonParam(season))}&player=${encodeURIComponent(tx.player_id)}">${escHtml(name)}</a>` : ''}<span class="alg-q__sub">${escHtml(what)}</span>${rcptBadges(tx.rcpt)}</span>
@@ -89,7 +93,7 @@ export function confirmQueue(pending, colorById, { showName = true, season = '' 
         <select class="aui-input alg-q__cat" name="category" aria-label="Category for ${attr(name)}’s ${attr(peso(tx.amount))}">${opts.map(([v, l]) => `<option value="${attr(v)}"${v === cat ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>
         <span class="alg-q__shot">${shotLink(tx)}</span>
       </span>
-      <b class="alg-q__amt">${peso(tx.amount)}</b>
+      ${amt}
       <span class="alg-q__actions">
         <button type="submit" class="aui-btn aui-btn--primary aui-btn--sm alg-q__go">Confirm</button>
         ${tx.type === 'payment'
@@ -111,7 +115,9 @@ function rcptBadges(r) {
 }
 function rcptPanel(r) {
   if (!r) return '';
-  const notes = r.state === 'flag' ? r.flags.map(f => `<p class="alg-rc__note alg-rc__note--${f.tone}">${escHtml(f.text)}</p>`).join('') : '';
+  // The amount note offers the screenshot's amount for the box above (public/admin-ui.js).
+  const useAmt = f => f.key === 'amount' && r.reading?.amount ? ` <button type="button" class="alg-rc__use" data-use-amount="${attr(String(+r.reading.amount))}">Use ${peso(r.reading.amount)}</button>` : '';
+  const notes = r.state === 'flag' ? r.flags.map(f => `<p class="alg-rc__note alg-rc__note--${f.tone}">${escHtml(f.text)}${useAmt(f)}</p>`).join('') : '';
   const read = r.readLines?.length ? `<div class="alg-rc__col"><span class="alg-rc__h">The screenshot says</span>${r.readLines.map(([k, v]) => `<span class="alg-rc__line"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></span>`).join('')}</div>` : '';
   const pays = r.pays?.length ? `<div class="alg-rc__col"><span class="alg-rc__h">Confirming pays <i>(as filed now)</i></span>${r.pays.map(p => `<span class="alg-rc__line"><span>${escHtml(p.label)}</span><b>${peso(p.amount)}</b></span>`).join('')}
       <span class="alg-rc__line alg-rc__after"><span>${r.credit ? 'Credit after' : 'Owes after'}</span><b>${peso(r.credit || r.owesAfter)}</b></span></div>` : '';

@@ -16,6 +16,16 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const attrJson = o => esc(JSON.stringify(o));
 const postBtn = (label, url, { cls = 'adm-pill', body = null, ask = '', done = 'Done' } = {}) =>
   `<button type="button" class="${cls}" data-adm-post="${esc(url)}"${body ? ` data-adm-body="${attrJson(body)}"` : ''}${ask ? ` data-adm-ask="${esc(ask)}"` : ''} data-adm-done="${esc(done)}">${label}</button>`;
+// Confirm, and fixing the amount first (2026-12-21): when the screenshot shows another amount, a
+// Confirm button for each; Other amount asks what arrived (public/app.js data-adm-amount).
+function confirmBtns(t) {
+  const url = `/admin/ledger/transaction/${t.id}/confirm`;
+  const done = `${t.name}'s payment confirmed`;
+  const shot = t.rcpt?.flags?.some(f => f.key === 'amount') && t.rcpt.reading?.amount ? Number(t.rcpt.reading.amount) : null;
+  const other = `<button type="button" class="adm-pill adm-pill--quiet" data-adm-post="${esc(url)}" data-adm-amount="${esc(`How much of ${t.name}'s ${peso(t.amount)} arrived? (₱)`)}" data-adm-done="${esc(done)}">Other amount</button>`;
+  if (!shot) return `${other}${postBtn('Confirm', url, { cls: 'adm-pill adm-pay__ok', done, ask: `Confirm ${t.name}'s ${peso(t.amount)}? Only if it arrived.` })}`;
+  return `${other}${postBtn(`Confirm ${peso(t.amount)}`, url, { cls: 'adm-pill adm-pill--quiet', done, ask: `Confirm ${t.name}'s ${peso(t.amount)}, what they typed? Only if all of it arrived.` })}${postBtn(`Confirm ${peso(shot)}`, url, { cls: 'adm-pill adm-pay__ok', body: { amount: shot }, done, ask: `Confirm ${t.name}'s payment as ${peso(shot)}, what the screenshot shows? We'll tell them.` })}`;
+}
 const face = f => appAvatar({ playerId: f.playerId, initials: f.ini, ring: f.color, photoUrl: f.photoUrl });
 // "Bong C.", "Bong C. and Luis P.", "Bong C., Luis P. and 3 more"
 const nameList = names => names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
@@ -53,7 +63,7 @@ export function appAdminPaymentsPage(d) {
       <span class="adm-pay__row">
         ${t.receipt ? `<button type="button" class="adm-pill adm-pill--quiet" data-adm-receipt="${esc(t.receipt)}" data-adm-title="${esc(`${t.name} · ${peso(t.amount)}`)}">Receipt</button>` : ''}
         ${postBtn('Not received', `/admin/ledger/transaction/${t.id}/void`, { cls: 'adm-pill adm-pill--quiet', done: 'Marked not received', ask: `Didn't get ${t.name}'s ${peso(t.amount)}? We'll tell them we couldn't find it.` })}
-        ${postBtn('Confirm', `/admin/ledger/transaction/${t.id}/confirm`, { cls: 'adm-pill adm-pay__ok', done: `${t.name}'s payment confirmed`, ask: `Confirm ${t.name}'s ${peso(t.amount)}? Only if it arrived.` })}
+        ${confirmBtns(t)}
       </span>
     </div>`).join('');
   const oweRows = d.owe.map(r => {

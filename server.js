@@ -15096,9 +15096,12 @@ app.post('/admin/ledger/transaction/:id/confirm', requireAuth, express.json(), (
   // A category sent with the confirm is applied, "No category" ('') included; the season follows
   // it (setTransactionCategory).
   // (confirmPayment; a held deposit sign-up is promoted from here too).
-  const r = confirmPayment(req.params.id, { category: req.body?.category ?? null, actor: currentAdminActor(req).name });
+  // amount: what actually arrived, when the player typed something else (2026-12-21).
+  const r = confirmPayment(req.params.id, { category: req.body?.category ?? null, amount: req.body?.amount ?? null, actor: currentAdminActor(req).name });
   if (r.error) return res.status(400).json({ error: r.error });
-  res.json({ ok: true });
+  const who = displayPlayerName(getPlayerById(r.tx.player_id)?.name || '') || 'Their';
+  const amt = `₱${Number(r.tx.amount).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
+  res.json({ ok: true, message: r.changedFrom != null ? `Confirmed ${who}’s payment as ${amt}.` : `Confirmed ${who}’s ${amt}.` });
 });
 
 // Voiding a confirmed row needs a reason (kept on the row). Voiding a payment still waiting to be

@@ -1841,6 +1841,14 @@
         }
         if (ask && !b._asked && !window.confirm(ask)) return;
         var body = null; try { body = JSON.parse(b.getAttribute('data-adm-body') || 'null'); } catch (x) {}
+        // data-adm-amount: asks how much arrived (a payment confirmed at another amount); nothing sent without one.
+        if (b.getAttribute('data-adm-amount')) {
+          var amt = window.prompt(b.getAttribute('data-adm-amount'), '');
+          if (amt == null) return;
+          amt = String(amt).replace(/[₱,\s]/g, '');
+          if (!(Number(amt) > 0)) { toast('Enter the amount that arrived.', 'err'); return; }
+          body = body || {}; body.amount = Number(amt);
+        }
         // data-adm-reason: asks why (kept with the change, e.g. a voided charge); nothing sent without one.
         if (b.getAttribute('data-adm-reason')) {
           var why = window.prompt(b.getAttribute('data-adm-reason'), '');
