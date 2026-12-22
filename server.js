@@ -26382,7 +26382,8 @@ function grantFullPayRun(s) {
   const terms = fullPayRunTerms(s, playerId);
   if (!terms || terms.paidByDue < terms.total - PAID_TOLERANCE) return false;
   const block = fullPayRunRecordBlock(playerId);
-  if (block) { logSystem('full_pay_free_run_blocked', { signup_id: s.id, player_id: playerId, reason: block }); return false; }
+  // The hourly sweep and every money change land here again: log a block once per sign-up and reason.
+  if (block) { if (claimPushLog(`log:full_pay_free_run_blocked:${s.id}:${block}`)) logSystem('full_pay_free_run_blocked', { signup_id: s.id, player_id: playerId, reason: block }); return false; }
   const next = String(Number(s.season) + 1);
   // Owes ₱100+ for something else right now (the season's own leftover, up to the ₱100
   // tolerance, aside): the run is lost for good.
