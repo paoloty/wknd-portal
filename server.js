@@ -3242,6 +3242,15 @@ const sessionMw = session({
   cookie: { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 }
 });
 app.use(sessionMw);
+// An account approved without a player signs in with an empty player id. Once an admin links or
+// creates the player, open logins pick it up here, so nobody has to log out and back in.
+app.use((req, res, next) => {
+  if (req.session?.playerRegId && !req.session.playerPlayerId) {
+    const reg = getRegistration(req.session.playerRegId);
+    if (reg?.status === 'approved' && reg.player_id) req.session.playerPlayerId = reg.player_id;
+  }
+  next();
+});
 app.use(express.urlencoded({ extended: false }));
 
 // Staging and local dev serve the same pages as prod: keep every response on them out of
@@ -13560,56 +13569,65 @@ function makeSetPasswordUrl(req, regId) {
   return { token, url: `${proto}://${host}/set-password?token=${token}` };
 }
 
+// A new player record from what the registration says. The caller links it to the account.
+function createPlayerFromRegistration(reg) {
+  const [last_name = '', first_name = ''] = (reg.full_name || '').split(',').map(s => s.trim());
+  let positions = [];
+  try { positions = JSON.parse(reg.positions || '[]'); } catch {}
+  const id = crypto.randomUUID();
+  createPlayer({ id, first_name, last_name, birthday: reg.birthday || '', positions, number: reg.jersey_pref || '' });
+  mergeRegistrationIntoPlayer(id, reg);
+  return id;
+}
+
+function sendApprovedEmail(req, reg) {
+  if (!reg.email) return;
+  const name = (reg.full_name || reg.email).split(',')[1]?.trim() || reg.full_name || 'Player';
+  const { url: setPasswordUrl } = makeSetPasswordUrl(req, reg.id);
+  sendMail({ to: reg.email, ref: reg.id, ...approvedEmail({ name, setPasswordUrl }) }).catch(e => console.error('[mailer]', e.message));
+}
+
 app.post('/admin/users/:id/approve', requireAuth, express.json(), async (req, res) => {
   const reg = getRegistration(req.params.id);
   if (!reg) return res.status(404).json({ error: 'Not found' });
-  // The approve form sends player_id = a suggested match, '' (don't link) or 'other' with the
-  // picked player in player_id_other. A pick in "Search all players" wins unless a suggested
+  // The approve form sends player_id = a suggested match, 'new' (create one from the
+  // registration), '' (no player) or 'other' with the picked player in player_id_other. A pick in "Search all players" wins unless a suggested
   // match is the chosen option.
   const choice = String(req.body?.player_id || '');
   const other = String(req.body?.player_id_other || '');
-  const player_id = other && (!choice || choice === 'other') ? other : choice === 'other' ? '' : choice;
-  if (choice === 'other' && !player_id) return res.status(400).json({ error: 'Pick a player, or choose “Don’t link a player”.' });
+  const isNew = choice === 'new';
+  let player_id = isNew ? '' : other && (!choice || choice === 'other') ? other : choice === 'other' ? '' : choice;
+  if (choice === 'other' && !player_id) return res.status(400).json({ error: 'Pick a player, or choose “Create a new player”.' });
   if (player_id && !getPlayerWithTeam(player_id)) return res.status(400).json({ error: 'That player wasn’t found. Pick again.' });
-  updateRegistration(reg.id, { status: 'approved', player_id, notes: reg.notes || '', approved_at: Date.now() });
-  if (player_id) mergeRegistrationIntoPlayer(player_id, reg);
-  if (reg.email) {
-    const name = (reg.full_name || reg.email).split(',')[1]?.trim() || reg.full_name || 'Player';
-    const { url: setPasswordUrl } = makeSetPasswordUrl(req, reg.id);
-    sendMail({ to: reg.email, ref: reg.id, ...approvedEmail({ name, setPasswordUrl }) }).catch(e => console.error('[mailer]', e.message));
-  }
+  if (isNew && reg.player_id && getPlayerWithTeam(reg.player_id)) return res.status(400).json({ error: 'This account already has a player.' });
+  if (isNew) player_id = createPlayerFromRegistration(reg);
+  updateRegistration(reg.id, { status: 'approved', player_id, notes: reg.notes || (isNew ? 'Player record created from registration.' : ''), approved_at: Date.now() });
+  if (player_id && !isNew) mergeRegistrationIntoPlayer(player_id, reg);
+  sendApprovedEmail(req, reg);
   res.json({ ok: true, player_id });
 });
 
+// Approve and create a new player in one go (the approve form's player_id=new does the same).
 app.post('/admin/users/:id/create', requireAuth, express.json(), (req, res) => {
   const reg = getRegistration(req.params.id);
   if (!reg) return res.status(404).json({ error: 'Not found' });
+  if (reg.player_id && getPlayerWithTeam(reg.player_id)) return res.status(400).json({ error: 'This account already has a player.' });
+  const player_id = createPlayerFromRegistration(reg);
+  updateRegistration(reg.id, { status: 'approved', player_id, notes: 'Player record created from registration.', approved_at: Date.now() });
+  sendApprovedEmail(req, reg);
+  res.json({ ok: true, player_id });
+});
 
-  const parts     = (reg.full_name || '').split(',');
-  const last_name  = (parts[0] || '').trim();
-  const first_name = (parts[1] || '').trim();
-  let positions = [];
-  try { positions = JSON.parse(reg.positions || '[]'); } catch {}
-
-  const newPlayerId = crypto.randomUUID();
-  createPlayer({
-    id:         newPlayerId,
-    first_name,
-    last_name,
-    birthday:   reg.birthday || '',
-    positions,
-    number:     reg.jersey_pref || '',
-    status:     'active',
-  });
-
-  updateRegistration(reg.id, { status: 'approved', player_id: newPlayerId, notes: 'Player record created from registration.', approved_at: Date.now() });
-  mergeRegistrationIntoPlayer(newPlayerId, reg);
-  if (reg.email) {
-    const name = (reg.full_name || reg.email).split(',')[1]?.trim() || reg.full_name || 'Player';
-    const { url: setPasswordUrl } = makeSetPasswordUrl(req, reg.id);
-    sendMail({ to: reg.email, ref: reg.id, ...approvedEmail({ name, setPasswordUrl }) }).catch(e => console.error('[mailer]', e.message));
-  }
-  res.json({ ok: true, player_id: newPlayerId });
+// An approved account that never got a player: makes one and links it. No email, and the
+// approval (date, notes) stays as it was.
+app.post('/admin/users/:id/create-profile', requireAuth, express.json(), (req, res) => {
+  const reg = getRegistration(req.params.id);
+  if (!reg) return res.status(404).json({ error: 'Not found' });
+  if (reg.status !== 'approved') return res.status(400).json({ error: 'Approve this account first.' });
+  if (reg.player_id && getPlayerWithTeam(reg.player_id)) return res.status(400).json({ error: 'This account already has a player.' });
+  const player_id = createPlayerFromRegistration(reg);
+  relinkRegistrationPlayer(reg.id, player_id);
+  res.json({ ok: true, player_id });
 });
 
 app.post('/admin/users/:id/sync', requireSuperAdmin, express.json(), (req, res) => {
@@ -29558,8 +29576,10 @@ app.post('/papawis/emails/unsubscribe', (req, res) => {
 
 app.post('/papawis/:id/join', (req, res) => {
   if (getSetting('papawis_enabled', '0') !== '1') return res.status(404).json({ error: 'Not available.' });
-  if (!req.session?.playerRegId || !req.session?.playerPlayerId) {
-    return res.status(401).json({ error: 'Please log in to join.' });
+  if (!req.session?.playerRegId) return res.status(401).json({ error: 'Please log in to join.' });
+  // Signed in, but the account was approved without a player: logging in again won't help.
+  if (!req.session.playerPlayerId) {
+    return res.status(403).json({ error: 'Your player profile isn’t set up yet, so you can’t join a run. Message us and we’ll set it up.' });
   }
   const playerId = req.session.playerPlayerId;
   // Deleting a player's account (deletePlayer()) never touches the session store, so a

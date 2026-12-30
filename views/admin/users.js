@@ -75,6 +75,7 @@ export function adminUsersBody({ registrations = [], canViewSensitive = true, ac
       ...r,
       name: displayName(r.full_name) || r.email,
       pw,
+      noPlayer: r.status === 'approved' && !r.player_id,
       mailSt: st,
       mailBad: !!(st && EMAIL_BAD.has(st.key)),
       flags: r.bogusFlags || [],
@@ -91,6 +92,7 @@ export function adminUsersBody({ registrations = [], canViewSensitive = true, ac
     const parts = [];
     if (r.status === 'pending') parts.push(badge('Pending', 'blue'));
     if (r.status === 'rejected') parts.push(badge('Rejected', 'gray'));
+    if (r.noPlayer) parts.push(badge('No player profile', 'amber'));
     if (r.pw === 'expired') parts.push(badge('Link expired', 'red'));
     if (r.pw === 'none') parts.push(badge('No link sent', 'gray'));
     if (r.mailBad) parts.push(badge(`Email ${r.mailSt.label.toLowerCase()}`, 'red'));
@@ -103,6 +105,7 @@ export function adminUsersBody({ registrations = [], canViewSensitive = true, ac
     { key: 'all', label: 'All', test: () => true },
     { key: 'pending', label: 'Pending', test: r => r.status === 'pending' },
     { key: 'approved', label: 'Approved', test: r => r.status === 'approved' },
+    { key: 'noplayer', label: 'No player profile', test: r => r.noPlayer },
     { key: 'waiting', label: 'Awaiting password', test: r => r.pw === 'waiting' },
     { key: 'expired', label: 'Needs a link', test: r => r.pw === 'expired' || r.pw === 'none' || r.mailBad },
     { key: 'flagged', label: 'Flagged', test: r => r.flags.length > 0 },
@@ -142,6 +145,8 @@ export function adminUsersBody({ registrations = [], canViewSensitive = true, ac
     ]) + `<div class="ausers-open">${button('Open user', { kind: 'secondary', size: 'sm', href: `/admin/users/${r.id}` })}</div>`,
     rowMenu: r => [
       { label: r.status === 'pending' ? 'Review and approve' : 'Open user', href: `/admin/users/${r.id}` },
+      r.noPlayer ? { label: 'Create player profile', post: `/admin/users/${r.id}/create-profile`, done: `Player profile created for ${r.name}.`,
+        confirm: { title: `Create a player profile for ${r.name}?`, body: 'Makes a new player from their registration and links it to this account. No email is sent. If they already have a player, open the user and link that one instead.', send: 'Create profile' } } : null,
       r.player_id ? { label: 'Player profile', href: `/admin/players/${r.player_id}` } : null,
       r.status === 'approved' && r.email ? { label: r.pw === 'set' ? 'Send password reset' : 'Resend set-password link', post: `/admin/users/${r.id}/send-reset`, done: `Email sent to ${r.name}.`,
         confirm: { title: `Email ${r.name}?`, body: `A new link to ${r.pw === 'set' ? 'reset their password' : 'set their password'} goes to ${r.email_shown}.`, send: 'Send email' } } : null,

@@ -191,14 +191,16 @@ const approveScript = `<script>
     var v = r ? r.value : (picked(f) ? 'other' : '');
     if (v === 'other' && !picked(f)) {
       e.preventDefault(); e.stopImmediatePropagation();
-      if (window.adminUi) window.adminUi.toast('Pick a player in the search, or choose “Don’t link a player”.', { tone: 'error' });
+      if (window.adminUi) window.adminUi.toast('Pick a player in the search, or choose “Create a new player”.', { tone: 'error' });
       var inp = f.querySelector('[data-picker-input]'); if (inp) inp.focus();
       return;
     }
     var who = v === 'other' ? pickedName(f) : v ? r.getAttribute('data-name') : '';
-    f.setAttribute('data-confirm-body', who
-      ? 'Links them to ' + who + ', then emails a link to set their password.'
-      : 'Nobody gets linked: only the account is approved. They get an email with a link to set their password.');
+    f.setAttribute('data-confirm-body', v === 'new'
+      ? 'Makes a new player from this registration, then emails a link to set their password.'
+      : who ? 'Links them to ' + who + ', then emails a link to set their password.'
+      : 'They get NO player profile: they can log in, but can’t join Papawis or use the app until you create one. They still get the approval email.');
+    f.setAttribute('data-confirm-send', v ? 'Approve' : 'Approve without a player');
   }, true);
 })();
 </script>`;
@@ -219,14 +221,14 @@ function approveCard(reg, players, teamColor, name) {
       <div class="aui-choices aui-choices--rows">
         ${rows}
         ${opt('other', `<span class="aui-cell__stack"><span class="aui-cell__title">Someone else</span><span class="aui-cell__sub">Search every player below</span></span>`, !best && !!matches.length)}
-        ${opt('', `<span class="aui-cell__stack"><span class="aui-cell__title">Don’t link a player</span><span class="aui-cell__sub">Approve the account only</span></span>`, !matches.length)}
+        ${opt('new', `<span class="aui-cell__stack"><span class="aui-cell__title">Create a new player</span><span class="aui-cell__sub">Makes their profile from this registration</span></span>`, !matches.length)}
+        ${opt('', `<span class="aui-cell__stack"><span class="aui-cell__title">No player profile</span><span class="aui-cell__sub">Login only: can’t join Papawis or use the app</span></span>`, false)}
       </div>
       <div class="aud-approve__search">${playerPicker({ name: 'player_id_other', label: 'Search all players', multiple: false, placeholder: 'Type a name',
         options: players.map(p => ({ id: p.id, name: displayPlayerName(p.name), color: teamColor[p.team_id] || '', meta: p.team_name || '' })) })}</div>
       <div class="aui-stack aud-approve__actions">
         ${button('Approve', { kind: 'primary', type: 'submit' })}
         <div class="aui-row">
-          ${button('Create new player', { kind: 'secondary', attrs: `data-post-json="/admin/users/${attr(reg.id)}/create" data-done="Player created and ${attr(name)} approved." data-confirm data-confirm-title="Create a new player for ${attr(name)}?" data-confirm-body="Makes a player record from this registration, approves the account and emails a set-password link." data-confirm-send="Create and approve"` })}
           ${button('Reject…', { kind: 'danger', attrs: 'data-drawer-open="reject"' })}
         </div>
       </div>
@@ -236,6 +238,11 @@ function approveCard(reg, players, teamColor, name) {
 
 function avatarFor(p, teamColor) {
   return avatar(displayPlayerName(p.name), teamColor[p.team_id] || '', { size: 30, playerId: p.id });
+}
+
+// For an approved account with no player: makes one from the registration, no email.
+function createProfileAttrs(reg, name) {
+  return `data-post-json="/admin/users/${attr(reg.id)}/create-profile" data-done="Player profile created for ${attr(name)}." data-confirm data-confirm-title="Create a player profile for ${attr(name)}?" data-confirm-body="Makes a new player from their registration and links it to this account. No email is sent. If they already have a player, link that one instead." data-confirm-send="Create profile"`;
 }
 
 function accountActions(reg, isSuperAdmin, name, emailShown) {
@@ -351,6 +358,7 @@ export function adminUserDetailBody({
 
   return `<div class="aui-page aud">
     ${strip}
+    ${reg.status === 'approved' && !linkedPlayer ? banner('warn', 'No player profile: they can log in, but can’t join Papawis or use the app.', button('Create player profile', { kind: 'primary', size: 'sm', attrs: createProfileAttrs(reg, name) })) : ''}
     ${bogusFlags.length ? banner('error', `Flagged for review: ${bogusFlags.join(' · ')}`) : ''}
     ${tabsHtml}
     <div class="aui-cols">
